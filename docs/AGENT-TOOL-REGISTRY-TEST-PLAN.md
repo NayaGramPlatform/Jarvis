@@ -24,7 +24,8 @@ Use a fake `UserConfirmation` that records the call and can return either approv
 | Invalid arguments | Execute a registered tool with missing/blank message | `Rejected`; confirmation and execution are not called |
 | Confirmation denied | Valid call; confirmation returns false | `Rejected`; execution is not called |
 | Confirmation approved | Valid call; confirmation returns true | Tool executes once and its result is returned |
-| Confirmation bypass for safe tool | Valid tool explicitly has `requiresUserConfirmation = false` | Confirmation is not called; tool executes once |
+| Confirmation bypass for safe tool | Valid strictly read-only, local, non-consequential tool explicitly has `requiresUserConfirmation = false` | Confirmation is not called; tool executes once |
+| Consequential tool policy | Review a tool that changes data, contacts another person, shares information, or affects an external service | It must declare `requiresUserConfirmation = true`; bypass is not permitted |
 | Argument snapshot | Mutate the caller's original mutable map after the call is submitted/suspended at confirmation | Validation, confirmation, and execution observe the same snapshotted values |
 | Immutable argument snapshot | Attempt to cast the arguments map to a mutable map and change it from validation or confirmation | Mutation is rejected; execution receives the original validated values |
 | Cancellation | Confirmation or execution throws `CancellationException` | Cancellation propagates; it is not converted to a generic failure |
