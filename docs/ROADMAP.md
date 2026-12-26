@@ -28,7 +28,7 @@ This roadmap distinguishes committed code from planned work. A checked item mean
 - [ ] Run a clean debug build from a fresh checkout.
 - [x] Harden the manual build workflow so feature-branch runs cannot push extracted source to main or delete main's archive parts.
 - [x] Repair the workflow definition and add APK SHA-256 plus build metadata to successful build artifacts.
-- [x] Validate multipart archive numbering/continuity before joining, then validate ZIP integrity and reject absolute paths, parent-directory traversal, symbolic links, encrypted entries, duplicate paths, unsupported special files, excessive entry counts, oversized files, and suspicious compression ratios before extraction.
+- [x] Validate multipart archive numbering/continuity before joining, then validate ZIP integrity and reject malformed multipart filenames, absolute paths, NUL bytes, backslashes, parent-directory traversal, symbolic links, encrypted entries, duplicate paths, unsupported special files, excessive entry counts, oversized files, and suspicious compression ratios before extraction.
 - [ ] Validate the workflow with a successful runner after Actions quota is available; restore/build the Android project before adding automatic push/PR triggers.
 - [ ] Publish test APKs as workflow artifacts or GitHub Releases only after a successful build.
 
