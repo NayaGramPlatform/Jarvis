@@ -71,7 +71,6 @@ jobs:
           if [ "$PROJECT_DIR" != "$GITHUB_WORKSPACE" ]; then
             echo "Publishing extracted Android source files to repository root..."
             rsync -a --exclude='.git' --exclude='.gradle' --exclude='build/' --exclude='local.properties' "$PROJECT_DIR/" "$GITHUB_WORKSPACE/"
-            rm -f Jarvis-source-clean.zip.part-*
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git add -A
@@ -115,3 +114,22 @@ jobs:
           path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
+
+      # Keep the multipart archive available if extraction or Gradle build fails.
+      # Remove it only after the APK has been built and uploaded successfully.
+      - name: Clean up source archive after successful build
+        if: success()
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          parts=(Jarvis-source-clean.zip.part-*)
+          if [ "${#parts[@]}" -gt 0 ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git rm -- "${parts[@]}"
+            git commit -m "Remove temporary Jarvis source archive parts [skip ci]"
+            git push origin HEAD:main
+          else
+            echo "No multipart archive parts to clean."
+          fi
