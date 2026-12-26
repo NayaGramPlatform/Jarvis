@@ -244,5 +244,42 @@ class SourceZipValidationTests(unittest.TestCase):
                 validator.MAX_TOTAL_UNCOMPRESSED = original_limit
 
 
+    def test_fifo_entry_is_rejected(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = pathlib.Path(temporary)
+            archive = root / "fifo.zip"
+            info = zipfile.ZipInfo("pipe")
+            info.create_system = 3
+            info.external_attr = (stat.S_IFIFO | 0o600) << 16
+            with zipfile.ZipFile(archive, "w") as output:
+                output.writestr(info, "")
+            with self.assertRaisesRegex(ValueError, "special file"):
+                validator.validate_and_extract(archive, root / "out")
+
+    def test_directory_metadata_without_trailing_slash_is_rejected(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = pathlib.Path(temporary)
+            archive = root / "directory-metadata.zip"
+            info = zipfile.ZipInfo("folder")
+            info.create_system = 3
+            info.external_attr = (stat.S_IFDIR | 0o755) << 16
+            with zipfile.ZipFile(archive, "w") as output:
+                output.writestr(info, "")
+            with self.assertRaisesRegex(ValueError, "trailing slash"):
+                validator.validate_and_extract(archive, root / "out")
+
+    def test_regular_file_metadata_with_directory_suffix_is_rejected(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = pathlib.Path(temporary)
+            archive = root / "file-as-directory.zip"
+            info = zipfile.ZipInfo("folder/")
+            info.create_system = 3
+            info.external_attr = (stat.S_IFREG | 0o644) << 16
+            with zipfile.ZipFile(archive, "w") as output:
+                output.writestr(info, "")
+            with self.assertRaisesRegex(ValueError, "regular-file metadata"):
+                validator.validate_and_extract(archive, root / "out")
+
+
 if __name__ == "__main__":
     unittest.main()
