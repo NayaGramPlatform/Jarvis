@@ -86,10 +86,6 @@ jobs:
           MAX_COMPRESSION_RATIO = 1000
 
           with zipfile.ZipFile(archive) as z:
-              bad_member = z.testzip()
-              if bad_member:
-                  raise RuntimeError(f"Corrupt ZIP member: {bad_member}")
-
               members = z.infolist()
               if not members:
                   raise RuntimeError("The source ZIP is empty.")
@@ -99,17 +95,19 @@ jobs:
               seen_paths = set()
               total_uncompressed = 0
               for member in members:
-                  raw_name = member.filename
+                  # ZipInfo.filename is truncated at NUL by Python; orig_filename
+                  # preserves the central-directory name so NUL can be rejected.
+                  raw_name = member.orig_filename
                   name = pathlib.PurePosixPath(raw_name)
                   mode = member.external_attr >> 16
                   file_type = stat.S_IFMT(mode)
-              if not raw_name or "\x00" in raw_name or "\\" in raw_name or name.is_absolute() or ".." in name.parts:
+                  if not raw_name or "\x00" in raw_name or "\\" in raw_name or name.is_absolute() or ".." in name.parts:
                       raise RuntimeError(f"Unsafe archive path: {raw_name}")
                   if name.parts and name.parts[0].endswith(":"):
                       raise RuntimeError(f"Drive-qualified archive path is not allowed: {raw_name}")
                   normalized = name.as_posix().rstrip("/").casefold()
-                  if normalized in seen_paths:
-                      raise RuntimeError(f"Duplicate archive path: {raw_name}")
+                  if not normalized or normalized in seen_paths:
+                      raise RuntimeError(f"Duplicate or empty archive path: {raw_name}")
                   seen_paths.add(normalized)
                   if stat.S_ISLNK(mode) or file_type not in (0, stat.S_IFREG, stat.S_IFDIR):
                       raise RuntimeError(f"Unsupported special file in archive: {raw_name}")
@@ -128,6 +126,11 @@ jobs:
                   target = (destination / pathlib.Path(*name.parts)).resolve()
                   if target != destination and destination not in target.parents:
                       raise RuntimeError(f"Archive member escapes extraction directory: {raw_name}")
+
+              # Only read/decompress members after all metadata and path limits pass.
+              bad_member = z.testzip()
+              if bad_member:
+                  raise RuntimeError(f"Corrupt ZIP member: {bad_member}")
 
               z.extractall(destination)
 
