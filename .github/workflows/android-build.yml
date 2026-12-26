@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: android-build-${{ github.ref }}
@@ -23,7 +23,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           lfs: false
-          persist-credentials: true
+          persist-credentials: false
 
       - name: Restore and validate Android source
         shell: bash
@@ -148,17 +148,7 @@ jobs:
           echo "Detected Android project: $PROJECT_DIR"
           if [ "$PROJECT_DIR" != "$GITHUB_WORKSPACE" ]; then
             rsync -a --exclude='.git' --exclude='.gradle' --exclude='build/' --exclude='local.properties' "$PROJECT_DIR/" "$GITHUB_WORKSPACE/"
-            if [ "$GITHUB_REF" = "refs/heads/main" ]; then
-              git config user.name "github-actions[bot]"
-              git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-              git add -A
-              if ! git diff --cached --quiet; then
-                git commit -m "Add extracted Jarvis Android source [skip ci]"
-                git push origin HEAD:main
-              fi
-            else
-              echo "Feature branch: source stays in the runner workspace; repository history is unchanged."
-            fi
+            echo "Restored source stays in the isolated runner workspace; no repository write is performed."
             PROJECT_DIR="$GITHUB_WORKSPACE"
           fi
 
@@ -213,20 +203,3 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      # Never delete the only source recovery copy from a feature-branch run.
-      - name: Clean up source archive after successful main build
-        if: success() && github.ref == 'refs/heads/main'
-        shell: bash
-        run: |
-          set -euo pipefail
-          shopt -s nullglob
-          parts=(Jarvis-source-clean.zip.part-*)
-          if [ "${#parts[@]}" -gt 0 ]; then
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git rm -- "${parts[@]}"
-            git commit -m "Remove temporary Jarvis source archive parts [skip ci]"
-            git push origin HEAD:main
-          else
-            echo "No multipart archive parts to clean."
-          fi
