@@ -9,6 +9,7 @@ on:
       - "*.gradle.kts"
       - "gradle.properties"
       - "*.zip"
+      - "*.part-*"
       - "source/**"
       - ".github/workflows/android-build.yml"
   pull_request:
@@ -38,15 +39,23 @@ jobs:
           set -euo pipefail
           if [ -f "./gradlew" ]; then
             PROJECT_DIR="$GITHUB_WORKSPACE"
-          elif [ -f "Jarvis-source-clean.zip" ] || [ -f "source/Jarvis-source-clean.zip" ]; then
-            ARCHIVE="Jarvis-source-clean.zip"
-            if [ ! -f "$ARCHIVE" ]; then ARCHIVE="source/Jarvis-source-clean.zip"; fi
+          else
+            ARCHIVE=""
+            if [ -f "Jarvis-source-clean.zip" ]; then
+              ARCHIVE="Jarvis-source-clean.zip"
+            elif [ -f "source/Jarvis-source-clean.zip" ]; then
+              ARCHIVE="source/Jarvis-source-clean.zip"
+            elif compgen -G "Jarvis-source-clean.zip.part-*" > /dev/null; then
+              cat Jarvis-source-clean.zip.part-* > "$RUNNER_TEMP/Jarvis-source-clean.zip"
+              ARCHIVE="$RUNNER_TEMP/Jarvis-source-clean.zip"
+            fi
+            if [ -z "$ARCHIVE" ]; then
+              echo "::error::Android source not found. Upload the complete ZIP or all Jarvis-source-clean.zip.part-* files to the repository root."
+              exit 1
+            fi
             mkdir -p "$RUNNER_TEMP/jarvis-source"
             unzip -q "$ARCHIVE" -d "$RUNNER_TEMP/jarvis-source"
             PROJECT_DIR="$RUNNER_TEMP/jarvis-source/jarvis"
-          else
-            echo "::error::Android source not found. Add project files at repository root or upload Jarvis-source-clean.zip at repository root."
-            exit 1
           fi
           if [ ! -f "$PROJECT_DIR/gradlew" ]; then
             echo "::error::Gradle wrapper is missing from the Android project."
