@@ -64,19 +64,24 @@ class AgentToolRegistry(
         val tool = toolsById[call.toolId]
             ?: return AgentToolResult.Rejected("This action is not available.")
 
-        val validationError = tool.validate(call.arguments)
+        // Snapshot caller-owned arguments once so validation, confirmation,
+        // and execution all operate on the same values across suspension.
+        val arguments = call.arguments.toMap()
+        val safeCall = call.copy(arguments = arguments)
+
+        val validationError = tool.validate(arguments)
         if (validationError != null) {
             return AgentToolResult.Rejected(validationError)
         }
 
         if (tool.spec.requiresUserConfirmation &&
-            !confirmation.isConfirmed(call, tool.spec.description)
+            !confirmation.isConfirmed(safeCall, tool.spec.description)
         ) {
             return AgentToolResult.Rejected("Action cancelled by the user.")
         }
 
         return try {
-            tool.execute(call.arguments)
+            tool.execute(arguments)
         } catch (cancelled: java.util.concurrent.CancellationException) {
             throw cancelled
         } catch (_: Exception) {
