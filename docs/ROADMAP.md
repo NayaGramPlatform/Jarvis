@@ -30,7 +30,7 @@ This roadmap distinguishes committed code from planned work. A checked item mean
 - [ ] Run a clean debug build from a fresh checkout.
 - [x] Harden the manual build workflow with read-only repository permissions and checkout credentials disabled; restored source remains in the isolated runner workspace.
 - [x] Repair the workflow definition and add APK SHA-256 plus build metadata to successful build artifacts.
-- [x] Move ZIP validation into a reusable Python script and add standard-library unit tests for valid extraction, traversal/absolute/backslash/drive paths, case-insensitive and exact duplicates, file/directory parent conflicts, and fail-before-extract behavior.
+- [x] Move ZIP validation into a reusable Python script and add 19 standard-library unit tests for valid extraction, traversal/absolute/backslash/drive paths, embedded NUL names, symlinks, duplicate/case-colliding paths, file/directory conflicts, archive limits, clean extraction destinations, and fail-before-extract behavior.
 - [ ] Validate the workflow with a successful runner after Actions quota is available; restore/build the Android project before adding automatic push/PR triggers.
 - [ ] Publish test APKs as workflow artifacts or GitHub Releases only after a successful build.
 
@@ -56,7 +56,7 @@ This roadmap distinguishes committed code from planned work. A checked item mean
 - The repository's main branch currently contains the three source archive parts, while the Android source tree has not yet been restored.
 - The manual Actions workflow uses read-only repository permissions and disables persisted checkout credentials. Restored source is copied only into the runner workspace; the workflow no longer pushes extracted source or deletes the source archive.
 - The workflow now emits a SHA-256 checksum and build metadata alongside a successful debug APK artifact; this has been verified in the committed workflow source, not by a completed build.
-- Source restoration now checks that multipart ZIP pieces are two-digit numbered and contiguous before joining. ZIP extraction checks archive integrity and rejects unsafe paths, symbolic links, encrypted entries, duplicate paths, unsupported special files, excessive entry counts, oversized files, and suspicious compression ratios. The Python ZIP validator passed syntax compilation and synthetic valid/backslash/traversal/absolute/drive-path archive checks. It now inspects the original ZIP member name (before Python's NUL truncation) and applies metadata limits before CRC/decompression reads. These are local synthetic checks only; an actual repository archive join/extraction/build has not yet been run.
+- Source restoration now checks that multipart ZIP pieces are two-digit numbered and contiguous before joining. ZIP extraction checks archive integrity and rejects unsafe paths, embedded NUL names, symbolic links, encrypted entries, duplicate/case-colliding paths, file/directory conflicts, unsupported special files, excessive entry counts, oversized files, and suspicious compression ratios. It also refuses symbolic-link or non-empty extraction destinations. Nineteen standard-library tests are committed and run immediately after checkout in the workflow, but have not yet executed on a provisioned runner. The embedded-NUL ZIP test was separately verified against Python's ZipInfo behavior; an actual repository archive join/extraction/build has not yet been run.
 - Earlier Actions runs failed before job steps started. No successful APK build has been verified.
 
 ## Not yet confirmed
