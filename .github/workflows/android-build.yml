@@ -98,7 +98,7 @@ jobs:
                   name = pathlib.PurePosixPath(raw_name)
                   mode = member.external_attr >> 16
                   file_type = stat.S_IFMT(mode)
-                  if not raw_name or "\\\\" in raw_name or name.is_absolute() or ".." in name.parts:
+              if not raw_name or "\x00" in raw_name or "\\" in raw_name or name.is_absolute() or ".." in name.parts:
                       raise RuntimeError(f"Unsafe archive path: {raw_name}")
                   if name.parts and name.parts[0].endswith(":"):
                       raise RuntimeError(f"Drive-qualified archive path is not allowed: {raw_name}")
