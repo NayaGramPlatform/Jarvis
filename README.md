@@ -14,13 +14,15 @@ Jarvis is built with Kotlin and Jetpack Compose. The supplied source snapshot in
 
 ## Add the Android source
 
-Upload the prepared `Jarvis-source-clean.zip` file to this exact repository path:
+GitHub's browser uploader has a per-file size limit, so the prepared source archive is provided as three parts. Upload **all three files** to the repository root (not inside a folder):
 
-`source/Jarvis-source-clean.zip`
+- `Jarvis-source-clean.zip.part-00`
+- `Jarvis-source-clean.zip.part-01`
+- `Jarvis-source-clean.zip.part-02`
 
-The archive contains the Android project in its `jarvis/` directory. It excludes the local machine's `local.properties` and the machine-specific AAPT2 override. The GitHub Actions workflow can unpack this archive and build it without committing the large model and source files individually.
+The GitHub Actions workflow joins the parts back into the original ZIP, extracts the Android project from its `jarvis/` directory, and builds it. Do not rename the parts or upload only some of them. The archive excludes the local machine's `local.properties` and machine-specific AAPT2 override.
 
-Alternatively, extract the archive and place the contents of its `jarvis/` directory at the repository root.
+Alternatively, extract the archive locally and place the contents of its `jarvis/` directory at the repository root.
 
 ## Build
 
