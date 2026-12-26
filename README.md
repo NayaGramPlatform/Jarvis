@@ -4,7 +4,7 @@ A native Android voice-assistant project maintained by **NayaGramPlatform**.
 
 Jarvis is built with Kotlin and Jetpack Compose. The supplied source snapshot includes a Gemini Live voice client, Vosk-based offline wake-word components, audio routing, settings, and optional Android accessibility integration.
 
-> **Development status:** Source review and repository setup are in progress. A successful CI build, complete device test, and public-release security review have not yet been confirmed.
+> **Development status:** Repository scaffolding and a source-archive upload path are prepared. A successful CI build, complete device test, and public-release security review have not yet been confirmed.
 
 ## Repository
 
@@ -12,27 +12,31 @@ Jarvis is built with Kotlin and Jetpack Compose. The supplied source snapshot in
 - Default branch: `main`
 - Application ID in supplied source: `com.jarvis.assistant`
 
-## Source snapshot
+## Add the Android source
 
-The supplied project configuration indicates:
+Upload the prepared `Jarvis-source-clean.zip` file to this exact repository path:
 
-- Android Gradle Plugin 8.7.2
-- Kotlin 2.0.20
-- Gradle 8.9
-- JDK 17
-- compileSdk 35 / minSdk 26 / targetSdk 34
+`source/Jarvis-source-clean.zip`
 
-These values must be rechecked against the committed source before release.
+The archive contains the Android project in its `jarvis/` directory. It excludes the local machine's `local.properties` and the machine-specific AAPT2 override. The GitHub Actions workflow can unpack this archive and build it without committing the large model and source files individually.
+
+Alternatively, extract the archive and place the contents of its `jarvis/` directory at the repository root.
 
 ## Build
 
-After the Android project files are uploaded to the repository:
+After the source archive has been uploaded, open **Actions → Android Debug Build → Run workflow**, or push a commit that changes the source archive.
 
-```bash
-./gradlew --no-daemon :app:assembleDebug
-```
+The workflow will:
+1. Unpack the source archive when the project is not at repository root.
+2. Set up JDK 17 and Gradle.
+3. Run ` :app:assembleDebug `.
+4. Upload the generated APK as the `jarvis-debug-apk` workflow artifact.
 
-See [Android Build and Setup](docs/BUILD-AND-SETUP.md).
+The first build is not yet verified. See [Android Build and Setup](docs/BUILD-AND-SETUP.md).
+
+## Supplied project configuration
+
+The original source snapshot indicates Android Gradle Plugin 8.7.2, Kotlin 2.0.20, Gradle 8.9, JDK 17, compileSdk 35, minSdk 26, and targetSdk 34. Verify these against the actual source and current Android tooling before release.
 
 ## Privacy and permissions
 
