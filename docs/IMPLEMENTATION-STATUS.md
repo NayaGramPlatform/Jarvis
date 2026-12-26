@@ -27,7 +27,7 @@ This document is the project status ledger. A source file being committed is not
 - Android-first architecture and platform/privacy boundaries.
 - Kotlin allow-list registry with validation, confirmation, cancellation propagation, fail-closed exception handling, frozen tool metadata, and unmodifiable argument snapshots.
 - Registry test plan with rejection, confirmation, cancellation, exception, and argument immutability cases.
-- Manual Android build workflow with multipart ordering checks, ZIP metadata/path checks, read-only repository permissions, disabled persisted checkout credentials, and APK checksum/build metadata steps.
+- Manual Android build workflow with multipart ordering checks, a reusable Python ZIP validator, pre-extraction unit tests, read-only repository permissions, disabled persisted checkout credentials, and APK checksum/build metadata steps.
 - Roadmap and pull request updated to distinguish committed source from unverified runtime behavior.
 
 ## Priority order
@@ -46,7 +46,7 @@ This document is the project status ledger. A source file being committed is not
 1. Run Gradle wrapper validation and a clean debug build.
 2. Fix only errors demonstrated by the build output.
 3. Add lint and dependency/secret checks where compatible with the original project.
-4. Store APK, SHA-256, and build metadata as workflow artifacts.
+4. Run the archive-validator unit tests before restoring source; store APK, SHA-256, and build metadata as workflow artifacts.
 5. Keep automatic triggers disabled until a successful manual run is repeatable.
 
 **Acceptance:** successful clean debug build with downloadable APK and matching checksum.
