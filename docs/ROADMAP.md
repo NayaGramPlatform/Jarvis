@@ -1,5 +1,7 @@
 # Jarvis Roadmap
 
+For the full implementation ledger, verified evidence, acceptance criteria, and prioritized remaining work, see [IMPLEMENTATION-STATUS.md](IMPLEMENTATION-STATUS.md).
+
 This roadmap distinguishes committed code from planned work. A checked item means the corresponding source or documentation is present; it does not imply runtime integration or a successful build.
 
 ## Phase 1 — Source recovery and safe baseline
@@ -54,7 +56,7 @@ This roadmap distinguishes committed code from planned work. A checked item mean
 - The repository's main branch currently contains the three source archive parts, while the Android source tree has not yet been restored.
 - The manual Actions workflow now guards source publishing and archive cleanup so only a run on main can modify main.
 - The workflow now emits a SHA-256 checksum and build metadata alongside a successful debug APK artifact; this has been verified in the committed workflow source, not by a completed build.
-- Source restoration now checks that multipart ZIP pieces are two-digit numbered and contiguous before joining. ZIP extraction checks archive integrity and rejects unsafe paths, symbolic links, encrypted entries, duplicate paths, unsupported special files, excessive entry counts, oversized files, and suspicious compression ratios. The Python ZIP validator passed syntax compilation and synthetic valid/backslash/traversal archive checks. It now inspects the original ZIP member name (before Python's NUL truncation) and applies metadata limits before CRC/decompression reads. These are local synthetic checks only; an actual repository archive join/extraction/build has not yet been run.
+- Source restoration now checks that multipart ZIP pieces are two-digit numbered and contiguous before joining. ZIP extraction checks archive integrity and rejects unsafe paths, symbolic links, encrypted entries, duplicate paths, unsupported special files, excessive entry counts, oversized files, and suspicious compression ratios. The Python ZIP validator passed syntax compilation and synthetic valid/backslash/traversal/absolute/drive-path archive checks. It now inspects the original ZIP member name (before Python's NUL truncation) and applies metadata limits before CRC/decompression reads. These are local synthetic checks only; an actual repository archive join/extraction/build has not yet been run.
 - Earlier Actions runs failed before job steps started. No successful APK build has been verified.
 
 ## Not yet confirmed
