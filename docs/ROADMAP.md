@@ -23,7 +23,8 @@ This roadmap distinguishes committed code from planned work. A checked item mean
 ## Phase 3 — Reproducible Android build
 - [ ] Restore and verify Gradle wrapper and Android project structure.
 - [ ] Run a clean debug build from a fresh checkout.
-- [x] Harden the existing manual build workflow so feature-branch runs cannot push extracted source to main or delete main's archive parts.
+- [x] Harden the manual build workflow so feature-branch runs cannot push extracted source to main or delete main's archive parts.
+- [x] Validate ZIP integrity and reject absolute paths, parent-directory traversal, and symbolic links before extracting the source archive.
 - [ ] Validate the workflow with a successful runner after Actions quota is available; restore/build the Android project before adding automatic push/PR triggers.
 - [ ] Publish test APKs as workflow artifacts or GitHub Releases only after a successful build.
 
@@ -45,6 +46,7 @@ This roadmap distinguishes committed code from planned work. A checked item mean
 - The test plan is documentation only; no executable registry tests have been run.
 - The repository's main branch currently contains the three source archive parts, while the Android source tree has not yet been restored.
 - The manual Actions workflow now guards source publishing and archive cleanup so only a run on main can modify main.
+- ZIP extraction now checks archive integrity and rejects unsafe paths and symbolic links before extraction.
 - Earlier Actions runs failed before job steps started. No successful APK build has been verified.
 
 ## Not yet confirmed
