@@ -2,6 +2,7 @@
 
 import importlib.util
 import pathlib
+import stat
 import tempfile
 import unittest
 import zipfile
@@ -93,6 +94,96 @@ class SourceZipValidationTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 validator.validate_and_extract(archive, destination)
             self.assertEqual(list(destination.iterdir()), [])
+
+
+    def test_empty_archive_is_rejected(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = pathlib.Path(temporary)
+            archive = root / "empty.zip"
+            with zipfile.ZipFile(archive, "w"):
+                pass
+            with self.assertRaisesRegex(ValueError, "empty"):
+                validator.validate_and_extract(archive, root / "out")
+
+    def test_symbolic_link_entry_is_rejected(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = pathlib.Path(temporary)
+            archive = root / "symlink.zip"
+            info = zipfile.ZipInfo("link")
+            info.create_system = 3
+            info.external_attr = (stat.S_IFLNK | 0o777) << 16
+            with zipfile.ZipFile(archive, "w") as output:
+                output.writestr(info, "target")
+            with self.assertRaisesRegex(ValueError, "special file"):
+                validator.validate_and_extract(archive, root / "out")
+
+    def test_existing_nonempty_destination_is_rejected(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = pathlib.Path(temporary)
+            archive = self.make_zip(root, [("safe.txt", "safe")])
+            destination = root / "out"
+            destination.mkdir()
+            (destination / "keep.txt").write_text("keep")
+            with self.assertRaisesRegex(ValueError, "new or empty"):
+                validator.validate_and_extract(archive, destination)
+            self.assertEqual((destination / "keep.txt").read_text(), "keep")
+
+    def test_symlink_destination_is_rejected(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = pathlib.Path(temporary)
+            archive = self.make_zip(root, [("safe.txt", "safe")])
+            real_destination = root / "real"
+            real_destination.mkdir()
+            link_destination = root / "linked"
+            link_destination.symlink_to(real_destination, target_is_directory=True)
+            with self.assertRaisesRegex(ValueError, "symbolic link"):
+                validator.validate_and_extract(archive, link_destination)
+            self.assertEqual(list(real_destination.iterdir()), [])
+
+    def test_suspicious_compression_ratio_is_rejected(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = pathlib.Path(temporary)
+            archive = root / "ratio.zip"
+            with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_DEFLATED) as output:
+                output.writestr("repetitive.txt", "A" * 4096)
+            original_limit = validator.MAX_COMPRESSION_RATIO
+            try:
+                validator.MAX_COMPRESSION_RATIO = 2
+                with self.assertRaisesRegex(ValueError, "compression ratio"):
+                    validator.validate_and_extract(archive, root / "out")
+            finally:
+                validator.MAX_COMPRESSION_RATIO = original_limit
+
+    def test_single_file_size_limit_is_enforced(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = pathlib.Path(temporary)
+            archive = self.make_zip(root, [("large.txt", "12345")])
+            original_limit = validator.MAX_SINGLE_FILE
+            try:
+                validator.MAX_SINGLE_FILE = 4
+                with self.assertRaisesRegex(ValueError, "too large"):
+                    validator.validate_and_extract(archive, root / "out")
+            finally:
+                validator.MAX_SINGLE_FILE = original_limit
+
+    def test_entry_count_limit_is_enforced(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = pathlib.Path(temporary)
+            archive = self.make_zip(root, [("one.txt", "1"), ("two.txt", "2")])
+            original_limit = validator.MAX_ENTRIES
+            try:
+                validator.MAX_ENTRIES = 1
+                with self.assertRaisesRegex(ValueError, "too many entries"):
+                    validator.validate_and_extract(archive, root / "out")
+            finally:
+                validator.MAX_ENTRIES = original_limit
+
+    def test_noncanonical_empty_path_segment_is_rejected(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = pathlib.Path(temporary)
+            archive = self.make_zip(root, [("app//Main.kt", "bad")])
+            with self.assertRaisesRegex(ValueError, "non-canonical"):
+                validator.validate_and_extract(archive, root / "out")
 
 
 if __name__ == "__main__":
