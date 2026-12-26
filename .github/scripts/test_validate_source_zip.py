@@ -224,7 +224,7 @@ class SourceZipValidationTests(unittest.TestCase):
             archive = root / "corrupt.zip"
             with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_STORED) as output:
                 output.writestr("payload.txt", "payload-unique")
-            raw = archive.read_bytes().replace(b"payload-unique", b"payload-corrupt")
+            raw = archive.read_bytes().replace(b"payload-unique", b"payload-broken")
             archive.write_bytes(raw)
             destination = root / "out"
             with self.assertRaisesRegex(ValueError, "Corrupt ZIP member"):
