@@ -3,6 +3,7 @@
 import importlib.util
 import pathlib
 import stat
+import struct
 import tempfile
 import unittest
 import zipfile
@@ -198,6 +199,49 @@ class SourceZipValidationTests(unittest.TestCase):
             archive.write_bytes(raw.replace(b"safe.txt", b"safe\x00txt", 2))
             with self.assertRaisesRegex(ValueError, "Unsafe"):
                 validator.validate_and_extract(archive, root / "out")
+
+
+    def test_encrypted_entry_flag_is_rejected(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = pathlib.Path(temporary)
+            archive = self.make_zip(root, [("secret.txt", "payload")])
+            raw = bytearray(archive.read_bytes())
+            local_signature = b"PK\\x03\\x04"
+            central_signature = b"PK\\x01\\x02"
+            local_offset = raw.index(local_signature)
+            central_offset = raw.index(central_signature)
+            local_flags = struct.unpack_from("<H", raw, local_offset + 6)[0]
+            central_flags = struct.unpack_from("<H", raw, central_offset + 8)[0]
+            struct.pack_into("<H", raw, local_offset + 6, local_flags | 0x1)
+            struct.pack_into("<H", raw, central_offset + 8, central_flags | 0x1)
+            archive.write_bytes(raw)
+            with self.assertRaisesRegex(ValueError, "Encrypted"):
+                validator.validate_and_extract(archive, root / "out")
+
+    def test_corrupt_member_crc_is_rejected_before_extraction(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = pathlib.Path(temporary)
+            archive = root / "corrupt.zip"
+            with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_STORED) as output:
+                output.writestr("payload.txt", "payload-unique")
+            raw = archive.read_bytes().replace(b"payload-unique", b"payload-corrupt")
+            archive.write_bytes(raw)
+            destination = root / "out"
+            with self.assertRaisesRegex(ValueError, "Corrupt ZIP member"):
+                validator.validate_and_extract(archive, destination)
+            self.assertEqual(list(destination.iterdir()), [])
+
+    def test_total_uncompressed_size_limit_is_enforced(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = pathlib.Path(temporary)
+            archive = self.make_zip(root, [("one.txt", "123"), ("two.txt", "456")])
+            original_limit = validator.MAX_TOTAL_UNCOMPRESSED
+            try:
+                validator.MAX_TOTAL_UNCOMPRESSED = 5
+                with self.assertRaisesRegex(ValueError, "uncompressed size limit"):
+                    validator.validate_and_extract(archive, root / "out")
+            finally:
+                validator.MAX_TOTAL_UNCOMPRESSED = original_limit
 
 
 if __name__ == "__main__":
