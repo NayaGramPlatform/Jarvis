@@ -11,7 +11,7 @@ This document is the project status ledger. A source file being committed is not
 | Android source archive | Present on `main` as three numbered ZIP parts | Must join and restore the original project; the three tracked pieces are 18,874,368 bytes, 18,874,368 bytes, and 3,545,040 bytes respectively. Do not delete the only recovery copy until a verified build and backup exist. |
 | Android project tree | Not restored on the feature branch | Restore Gradle wrapper, app module, manifest, Kotlin sources, resources, and assets from the archive. |
 | Build workflow | Committed; manual-only; read-only token | Checkout credentials are disabled and restored source remains in runner workspace. YAML/workflow has not completed a successful GitHub Actions run. Runner/quota availability is unresolved. |
-| ZIP restoration guard | Reusable validator and 10 unit tests committed | Workflow runs the tests before extraction. The new committed test suite has not yet been executed; actual repository archive has not been joined or extracted. |
+| ZIP restoration guard | Reusable validator and 18 unit tests committed | Tests run immediately after checkout on every manual workflow path. They have not yet been executed by a provisioned runner; actual repository archive has not been joined or extracted. |
 | Agent tool registry | Standalone Kotlin source committed | Not yet compiled in the original Android project and not connected to the UI or Gemini Live. |
 | Registry tests | Test plan documented only | No executable Kotlin unit tests have run. |
 | Gemini Live / voice | Existing implementation not yet mapped | Restore source, inspect the real client/session/service classes, then integrate without replacing working voice behavior. |
@@ -27,10 +27,10 @@ This document is the project status ledger. A source file being committed is not
 - Android-first architecture and platform/privacy boundaries.
 - Kotlin allow-list registry with validation, confirmation, cancellation propagation, fail-closed exception handling, frozen tool metadata, and unmodifiable argument snapshots.
 - Registry test plan with rejection, confirmation, cancellation, exception, and argument immutability cases.
-- Manual Android build workflow with multipart ordering checks, a reusable Python ZIP validator, 10 pre-extraction unit tests, read-only repository permissions, disabled persisted checkout credentials, and APK checksum/build metadata steps.
+- Manual Android build workflow with multipart ordering checks, a reusable Python ZIP validator, 18 unit tests that run immediately after checkout, read-only repository permissions, disabled persisted checkout credentials, and APK checksum/build metadata steps.
 - Roadmap and pull request updated to distinguish committed source from unverified runtime behavior.
-- The ZIP validator rejects unsafe/non-canonical paths, duplicate and case-colliding paths, file/directory parent conflicts, special files, encrypted entries, and excessive archive sizes/ratios before extraction.
-- The committed Python test suite covers valid nested extraction and nine rejection/fail-before-extract scenarios; tests are wired into Actions but have not yet run.
+- The ZIP validator rejects unsafe/non-canonical paths, duplicate and case-colliding paths, file/directory parent conflicts, special files, encrypted entries, and excessive archive sizes/ratios before extraction. It also refuses symbolic-link or non-empty extraction destinations.
+- The committed Python test suite now has 18 cases covering valid extraction, path attacks, duplicate/case collisions, file/directory conflicts, symlink entries and destinations, archive/file/ratio limits, empty archives, and fail-before-extract behavior. Tests are wired to run immediately after checkout, but have not yet run on a provisioned GitHub runner.
 
 ## Priority order
 
