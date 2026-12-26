@@ -75,8 +75,13 @@ jobs:
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git add -A
             if ! git diff --cached --quiet; then
-              git commit -m "Add extracted Jarvis Android source [skip ci]"
-              git push origin HEAD:main
+              if [ "$GITHUB_REF" = "refs/heads/main" ]; then
+                git commit -m "Add extracted Jarvis Android source [skip ci]"
+                git push origin HEAD:main
+              else
+                echo "Not running on main; keeping restored source in the runner workspace only."
+                git reset
+              fi
             else
               echo "No source changes to commit."
             fi
@@ -124,6 +129,10 @@ jobs:
           set -euo pipefail
           shopt -s nullglob
           parts=(Jarvis-source-clean.zip.part-*)
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "Not running on main; preserving source archive parts."
+            exit 0
+          fi
           if [ "${#parts[@]}" -gt 0 ]; then
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
