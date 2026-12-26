@@ -15,6 +15,9 @@ MAX_COMPRESSION_RATIO = 1_000
 
 
 def validate_and_extract(archive: pathlib.Path, destination: pathlib.Path) -> int:
+    destination = pathlib.Path(destination)
+    if destination.is_symlink():
+        raise ValueError("Extraction destination must not be a symbolic link.")
     destination = destination.resolve()
     if destination.exists():
         if not destination.is_dir() or any(destination.iterdir()):
