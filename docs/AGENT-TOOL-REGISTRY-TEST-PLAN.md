@@ -24,6 +24,8 @@ Use a fake `UserConfirmation` that records the call and can return either approv
 | Confirmation bypass for safe tool | Valid tool explicitly has `requiresUserConfirmation = false` | Confirmation is not called; tool executes once |
 | Argument snapshot | Mutate the caller's original mutable map after the call is submitted/suspended at confirmation | Validation, confirmation, and execution observe the same snapshotted values |
 | Cancellation | Confirmation or execution throws `CancellationException` | Cancellation propagates; it is not converted to a generic failure |
+| Validation exception | Validator throws an ordinary exception | Generic `Failure` returned; confirmation and execution are not called |
+| Confirmation exception | Confirmation provider throws an ordinary exception | Generic `Failure` returned; tool execution is not called |
 | Execution exception | Tool throws an ordinary exception | Generic `Failure` returned; exception details are not exposed |
 | Available tools | Query `availableTools()` | Only registered tool specifications are returned |
 
@@ -33,7 +35,7 @@ Use a fake `UserConfirmation` that records the call and can return either approv
 2. Unknown IDs and invalid arguments fail closed.
 3. Confirmation is required by default.
 4. Only explicitly registered tool implementations can execute.
-5. Exceptions must not leak internal details into user-facing messages.
+5. Validation, confirmation, and execution exceptions must fail closed without leaking internal details into user-facing messages.
 6. Coroutine cancellation must remain observable by the caller.
 7. Android actions must be implemented as narrowly scoped tools and request only the permissions they need.
 
