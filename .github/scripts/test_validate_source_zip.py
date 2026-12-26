@@ -186,5 +186,19 @@ class SourceZipValidationTests(unittest.TestCase):
                 validator.validate_and_extract(archive, root / "out")
 
 
+    def test_embedded_nul_in_central_directory_name_is_rejected(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = pathlib.Path(temporary)
+            archive = self.make_zip(root, [("safe.txt", "safe")])
+            raw = archive.read_bytes()
+            self.assertIn(b"safe.txt", raw)
+            # Keep the filename byte length unchanged while corrupting both ZIP
+            # filename records. ZipInfo.filename truncates at NUL, but
+            # ZipInfo.orig_filename retains it for the validator to reject.
+            archive.write_bytes(raw.replace(b"safe.txt", b"safe\x00xt", 2))
+            with self.assertRaisesRegex(ValueError, "Unsafe"):
+                validator.validate_and_extract(archive, root / "out")
+
+
 if __name__ == "__main__":
     unittest.main()
