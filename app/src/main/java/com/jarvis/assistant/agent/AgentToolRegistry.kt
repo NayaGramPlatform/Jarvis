@@ -45,24 +45,40 @@ class AgentToolRegistry(
     tools: List<JarvisAgentTool>,
     private val confirmation: UserConfirmation,
 ) {
-    private val toolsById: Map<String, JarvisAgentTool>
+    private data class RegisteredTool(
+        val tool: JarvisAgentTool,
+        val spec: AgentToolSpec,
+    )
+
+    private val toolsById: Map<String, RegisteredTool>
 
     init {
-        require(tools.map { it.spec.id }.distinct().size == tools.size) {
+        // Read each spec once. A tool cannot change its ID or confirmation
+        // policy later through a custom/dynamic spec getter.
+        val registered = tools.map { tool ->
+            RegisteredTool(tool = tool, spec = tool.spec)
+        }
+        val ids = registered.map { it.spec.id }
+        require(ids.distinct().size == registered.size) {
             "Agent tool IDs must be unique"
         }
-        require(tools.all { it.spec.id.isNotBlank() }) {
-            "Agent tool IDs must not be blank"
+        require(registered.all { it.spec.id.isNotBlank() && it.spec.id == it.spec.id.trim() }) {
+            "Agent tool IDs must be non-blank and must not contain surrounding whitespace"
         }
-        toolsById = tools.associateBy { it.spec.id }
+        require(registered.all { it.spec.description.isNotBlank() }) {
+            "Agent tool descriptions must not be blank"
+        }
+        toolsById = registered.associateBy { it.spec.id }
     }
 
     fun availableTools(): List<AgentToolSpec> =
         toolsById.values.map { it.spec }
 
     suspend fun execute(call: AgentToolCall): AgentToolResult {
-        val tool = toolsById[call.toolId]
+        val registered = toolsById[call.toolId]
             ?: return AgentToolResult.Rejected("This action is not available.")
+        val tool = registered.tool
+        val spec = registered.spec
 
         // Snapshot caller-owned arguments once so validation, confirmation,
         // and execution all operate on the same values across suspension.
@@ -75,8 +91,8 @@ class AgentToolRegistry(
                 return AgentToolResult.Rejected(validationError)
             }
 
-            if (tool.spec.requiresUserConfirmation &&
-                !confirmation.isConfirmed(safeCall, tool.spec.description)
+            if (spec.requiresUserConfirmation &&
+                !confirmation.isConfirmed(safeCall, spec.description)
             ) {
                 return AgentToolResult.Rejected("Action cancelled by the user.")
             }
