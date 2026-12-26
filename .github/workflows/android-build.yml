@@ -8,6 +8,7 @@ on:
       - "gradle/**"
       - "*.gradle.kts"
       - "gradle.properties"
+      - "*.zip"
       - "source/**"
       - ".github/workflows/android-build.yml"
   pull_request:
@@ -37,12 +38,14 @@ jobs:
           set -euo pipefail
           if [ -f "./gradlew" ]; then
             PROJECT_DIR="$GITHUB_WORKSPACE"
-          elif [ -f "source/Jarvis-source-clean.zip" ]; then
+          elif [ -f "Jarvis-source-clean.zip" ] || [ -f "source/Jarvis-source-clean.zip" ]; then
+            ARCHIVE="Jarvis-source-clean.zip"
+            if [ ! -f "$ARCHIVE" ]; then ARCHIVE="source/Jarvis-source-clean.zip"; fi
             mkdir -p "$RUNNER_TEMP/jarvis-source"
-            unzip -q "source/Jarvis-source-clean.zip" -d "$RUNNER_TEMP/jarvis-source"
+            unzip -q "$ARCHIVE" -d "$RUNNER_TEMP/jarvis-source"
             PROJECT_DIR="$RUNNER_TEMP/jarvis-source/jarvis"
           else
-            echo "::error::Android source not found. Add project files at repository root or upload source/Jarvis-source-clean.zip."
+            echo "::error::Android source not found. Add project files at repository root or upload Jarvis-source-clean.zip at repository root."
             exit 1
           fi
           if [ ! -f "$PROJECT_DIR/gradlew" ]; then
