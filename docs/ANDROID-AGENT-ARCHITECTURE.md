@@ -41,7 +41,7 @@ Each tool should declare:
 2. A typed argument schema and strict validation.
 3. Required Android permission or platform capability.
 4. Whether the action is reversible or consequential.
-5. A user confirmation requirement.
+5. A user confirmation requirement. Confirmation may be omitted only for strictly read-only, local, non-consequential operations; changes to data, communications, sharing, purchases, deletion, and external-service actions always require confirmation.
 6. A visible result/error message.
 
 The model may propose a tool call, but the app—not the model—must enforce the allow-list, validate arguments, check permission state and obtain confirmation. Reject unknown tools and malformed arguments.
