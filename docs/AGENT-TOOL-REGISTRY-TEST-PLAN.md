@@ -17,6 +17,9 @@ Use a fake `UserConfirmation` that records the call and can return either approv
 |---|---|---|
 | Duplicate IDs | Construct registry with two tools sharing one ID | Constructor rejects configuration |
 | Blank ID | Construct registry with a blank tool ID | Constructor rejects configuration |
+| Whitespace-padded ID | Construct registry with an ID containing leading/trailing whitespace | Constructor rejects configuration |
+| Blank description | Construct registry with a blank tool description | Constructor rejects configuration |
+| Frozen tool policy | Tool returns a changing spec from a custom getter after registration | Registry continues using the original registered ID and confirmation policy |
 | Unknown tool | Execute a call whose ID is not registered | `Rejected`; no tool executes |
 | Invalid arguments | Execute a registered tool with missing/blank message | `Rejected`; confirmation and execution are not called |
 | Confirmation denied | Valid call; confirmation returns false | `Rejected`; execution is not called |
@@ -37,7 +40,8 @@ Use a fake `UserConfirmation` that records the call and can return either approv
 4. Only explicitly registered tool implementations can execute.
 5. Validation, confirmation, and execution exceptions must fail closed without leaking internal details into user-facing messages.
 6. Coroutine cancellation must remain observable by the caller.
-7. Android actions must be implemented as narrowly scoped tools and request only the permissions they need.
+7. Tool IDs, descriptions, and confirmation requirements are snapshotted at registration and cannot drift during execution.
+8. Android actions must be implemented as narrowly scoped tools and request only the permissions they need.
 
 ## Integration gate
 
