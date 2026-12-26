@@ -11,7 +11,7 @@ This document is the project status ledger. A source file being committed is not
 | Android source archive | Present on `main` as three numbered ZIP parts | Must join and restore the original project; the three tracked pieces are 18,874,368 bytes, 18,874,368 bytes, and 3,545,040 bytes respectively. Do not delete the only recovery copy until a verified build and backup exist. |
 | Android project tree | Not restored on the feature branch | Restore Gradle wrapper, app module, manifest, Kotlin sources, resources, and assets from the archive. |
 | Build workflow | Committed; manual-only; read-only token | Checkout credentials are disabled and restored source remains in runner workspace. YAML/workflow has not completed a successful GitHub Actions run. Runner/quota availability is unresolved. |
-| ZIP restoration guard | Reusable validator and 19 unit tests committed | Tests run immediately after checkout on every manual workflow path. They have not yet been executed by a provisioned runner; actual repository archive has not been joined or extracted. |
+| ZIP restoration guard | Reusable validator and 22 unit tests committed | Tests run immediately after checkout on every manual workflow path. They have not yet been executed by a provisioned runner; actual repository archive has not been joined or extracted. |
 | Agent tool registry | Standalone Kotlin source committed | Not yet compiled in the original Android project and not connected to the UI or Gemini Live. |
 | Registry tests | Test plan documented only | No executable Kotlin unit tests have run. |
 | Gemini Live / voice | Existing implementation not yet mapped | Restore source, inspect the real client/session/service classes, then integrate without replacing working voice behavior. |
@@ -30,7 +30,7 @@ This document is the project status ledger. A source file being committed is not
 - Manual Android build workflow with multipart ordering checks, a reusable Python ZIP validator, 18 unit tests that run immediately after checkout, read-only repository permissions, disabled persisted checkout credentials, and APK checksum/build metadata steps.
 - Roadmap and pull request updated to distinguish committed source from unverified runtime behavior.
 - The ZIP validator rejects unsafe/non-canonical paths, duplicate and case-colliding paths, file/directory parent conflicts, special files, encrypted entries, and excessive archive sizes/ratios before extraction. It also refuses symbolic-link or non-empty extraction destinations.
-- The committed Python test suite now has 18 cases covering valid extraction, path attacks, duplicate/case collisions, file/directory conflicts, symlink entries and destinations, archive/file/ratio limits, empty archives, embedded NUL member names, and fail-before-extract behavior. Tests are wired to run immediately after checkout, but have not yet run on a provisioned GitHub runner.
+- The committed Python test suite now has 18 cases covering valid extraction, path attacks, duplicate/case collisions, file/directory conflicts, symlink entries and destinations, archive/file/ratio limits, empty archives, embedded NUL member names, encrypted-entry flags, corrupt CRCs, total uncompressed-size limits, and fail-before-extract behavior. Tests are wired to run immediately after checkout, but have not yet run on a provisioned GitHub runner.
 
 ## Priority order
 
