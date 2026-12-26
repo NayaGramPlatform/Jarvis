@@ -12,6 +12,7 @@ This roadmap distinguishes committed code from planned work. A checked item mean
 ## Phase 2 — Android agent foundation
 - [x] Document Android-first architecture inspired by Open Skydive and ITACHI.
 - [x] Add a Kotlin allow-listed tool registry with validation, confirmation gates, cancellation propagation, safe failure results, and immutable argument snapshots.
+- [x] Make validator, confirmation-provider, and tool-execution exceptions fail closed without exposing internal exception details.
 - [x] Document the required registry test matrix and safety invariants.
 - [ ] Implement and run executable unit tests in the restored project's actual test framework.
 - [ ] Map existing Gemini Live voice/session classes to the agent router.
@@ -43,6 +44,7 @@ This roadmap distinguishes committed code from planned work. A checked item mean
 ## Current verified state
 - The architecture document, AgentToolRegistry.kt, and registry test-plan document are committed on feature/android-agent-foundation.
 - The registry is a standalone foundation; it is not yet wired into Gemini Live or Android UI.
+- Registry validation, confirmation, and execution now share a fail-closed exception boundary; coroutine cancellation is still rethrown.
 - The test plan is documentation only; no executable registry tests have been run.
 - The repository's main branch currently contains the three source archive parts, while the Android source tree has not yet been restored.
 - The manual Actions workflow now guards source publishing and archive cleanup so only a run on main can modify main.
