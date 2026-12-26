@@ -80,9 +80,13 @@ class AgentToolRegistry(
         val tool = registered.tool
         val spec = registered.spec
 
-        // Snapshot caller-owned arguments once so validation, confirmation,
-        // and execution all operate on the same values across suspension.
-        val arguments = call.arguments.toMap()
+        // Copy caller-owned values and wrap the snapshot as unmodifiable.
+        // A Kotlin read-only Map alone can still be backed by a mutable JVM map.
+        // This prevents caller/validator/confirmation code from changing the
+        // values that later authorization and execution observe.
+        val arguments = java.util.Collections.unmodifiableMap(
+            java.util.LinkedHashMap(call.arguments)
+        )
         val safeCall = call.copy(arguments = arguments)
 
         return try {
