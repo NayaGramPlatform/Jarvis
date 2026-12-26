@@ -1,8 +1,7 @@
 name: Android Debug Build
 run-name: Jarvis source build - ${{ github.sha }}
 
-# Temporarily manual-only while the included Actions compute/storage quota is exhausted.
-# Re-enable push/PR triggers after the quota reset.
+# Manual-only until Actions runner/quota availability is confirmed.
 on:
   workflow_dispatch:
 
@@ -15,7 +14,7 @@ concurrency:
 
 jobs:
   debug-build:
-    name: Extract source, commit Android project, build APK
+    name: Restore source and build debug APK
     runs-on: ubuntu-latest
     timeout-minutes: 60
 
@@ -26,12 +25,13 @@ jobs:
           lfs: false
           persist-credentials: true
 
-      - name: Inspect and prepare Android source
+      - name: Restore and validate Android source
         shell: bash
         run: |
           set -euo pipefail
           echo "Repository files:"
           ls -lah
+
           if [ -f "./gradlew" ]; then
             PROJECT_DIR="$GITHUB_WORKSPACE"
           else
@@ -45,21 +45,29 @@ jobs:
               cat Jarvis-source-clean.zip.part-* > "$RUNNER_TEMP/Jarvis-source-clean.zip"
               ARCHIVE="$RUNNER_TEMP/Jarvis-source-clean.zip"
             else
-              echo "::error::No source ZIP or multipart archive was found in repository root."
+              echo "::error::No source ZIP or multipart archive was found."
               exit 1
             fi
+
             echo "Archive selected: $ARCHIVE"
             python3 - "$ARCHIVE" "$RUNNER_TEMP/jarvis-source" <<'PY'
-          import pathlib, stat, sys, zipfile
+          import pathlib
+          import stat
+          import sys
+          import zipfile
+
           archive = pathlib.Path(sys.argv[1])
           destination = pathlib.Path(sys.argv[2]).resolve()
+
           with zipfile.ZipFile(archive) as z:
-              bad = z.testzip()
-              if bad:
-                  raise RuntimeError(f"Corrupt ZIP member: {bad}")
+              bad_member = z.testzip()
+              if bad_member:
+                  raise RuntimeError(f"Corrupt ZIP member: {bad_member}")
+
               members = z.infolist()
               if not members:
                   raise RuntimeError("The source ZIP is empty.")
+
               for member in members:
                   name = pathlib.PurePosixPath(member.filename)
                   mode = member.external_attr >> 16
@@ -70,69 +78,12 @@ jobs:
                   target = (destination / pathlib.Path(*name.parts)).resolve()
                   if target != destination and destination not in target.parents:
                       raise RuntimeError(f"Archive member escapes extraction directory: {member.filename}")
+
               z.extractall(destination)
+
           print("Validated and extracted source entries:", len(list(destination.rglob("*"))))
-          PY Debug Build
-run-name: Jarvis source build - ${{ github.sha }}
-
-# Temporarily manual-only while the included Actions compute/storage quota is exhausted.
-# Re-enable push/PR triggers after the quota reset.
-on:
-  workflow_dispatch:
-
-permissions:
-  contents: write
-
-concurrency:
-  group: android-build-${{ github.ref }}
-  cancel-in-progress: true
-
-jobs:
-  debug-build:
-    name: Extract source, commit Android project, build APK
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-        with:
-          lfs: false
-          persist-credentials: true
-
-      - name: Inspect and prepare Android source
-        shell: bash
-        run: |
-          set -euo pipefail
-          echo "Repository files:"
-          ls -lah
-          if [ -f "./gradlew" ]; then
-            PROJECT_DIR="$GITHUB_WORKSPACE"
-          else
-            mkdir -p "$RUNNER_TEMP/jarvis-source"
-            if [ -f "Jarvis-source-clean.zip" ]; then
-              ARCHIVE="Jarvis-source-clean.zip"
-            elif [ -f "source/Jarvis-source-clean.zip" ]; then
-              ARCHIVE="source/Jarvis-source-clean.zip"
-            elif compgen -G "Jarvis-source-clean.zip.part-*" > /dev/null; then
-              echo "Joining multipart source archive..."
-              cat Jarvis-source-clean.zip.part-* > "$RUNNER_TEMP/Jarvis-source-clean.zip"
-              ARCHIVE="$RUNNER_TEMP/Jarvis-source-clean.zip"
-            else
-              echo "::error::No source ZIP or multipart archive was found in repository root."
-              exit 1
-            fi
-            echo "Archive selected: $ARCHIVE"
-            python3 - "$ARCHIVE" "$RUNNER_TEMP/jarvis-source" <<'PY'
-          import sys, zipfile, pathlib
-          archive, destination = sys.argv[1], pathlib.Path(sys.argv[2])
-          with zipfile.ZipFile(archive) as z:
-              bad = z.testzip()
-              if bad:
-                  raise RuntimeError(f"Corrupt ZIP member: {bad}")
-              z.extractall(destination)
-          print("Extracted source entries:", len(list(destination.rglob("*"))))
           PY
+
             PROJECT_DIR="$(find "$RUNNER_TEMP/jarvis-source" -type f -name gradlew -printf '%h\n' | head -n 1)"
             if [ -z "$PROJECT_DIR" ]; then
               echo "::error::No gradlew was found after extracting the source archive."
@@ -143,21 +94,17 @@ jobs:
 
           echo "Detected Android project: $PROJECT_DIR"
           if [ "$PROJECT_DIR" != "$GITHUB_WORKSPACE" ]; then
-            echo "Publishing extracted Android source files to repository root..."
             rsync -a --exclude='.git' --exclude='.gradle' --exclude='build/' --exclude='local.properties' "$PROJECT_DIR/" "$GITHUB_WORKSPACE/"
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add -A
-            if ! git diff --cached --quiet; then
-              if [ "$GITHUB_REF" = "refs/heads/main" ]; then
+            if [ "$GITHUB_REF" = "refs/heads/main" ]; then
+              git config user.name "github-actions[bot]"
+              git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+              git add -A
+              if ! git diff --cached --quiet; then
                 git commit -m "Add extracted Jarvis Android source [skip ci]"
                 git push origin HEAD:main
-              else
-                echo "Not running on main; keeping restored source in the runner workspace only."
-                git reset
               fi
             else
-              echo "No source changes to commit."
+              echo "Feature branch: source stays in the runner workspace; repository history is unchanged."
             fi
             PROJECT_DIR="$GITHUB_WORKSPACE"
           fi
@@ -186,27 +133,41 @@ jobs:
         working-directory: ${{ env.PROJECT_DIR }}
         run: ./gradlew --no-daemon --stacktrace :app:assembleDebug
 
-      - name: Upload debug APK
+      - name: Generate build manifest and checksum
+        shell: bash
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: |
+          set -euo pipefail
+          APK="$(find app/build/outputs/apk/debug -maxdepth 1 -type f -name '*.apk' | head -n 1)"
+          test -n "$APK"
+          mkdir -p build/release-metadata
+          sha256sum "$APK" > build/release-metadata/apk-sha256.txt
+          {
+            echo "Commit: $GITHUB_SHA"
+            echo "Branch: $GITHUB_REF_NAME"
+            echo "Workflow run: $GITHUB_RUN_ID"
+            echo "Built at (UTC): $(date -u +'%Y-%m-%dT%H:%M:%SZ')"
+            echo "APK: $APK"
+          } > build/release-metadata/build-info.txt
+
+      - name: Upload debug APK and build metadata
         uses: actions/upload-artifact@v4
         with:
           name: jarvis-debug-apk
-          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/*.apk
+          path: |
+            ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/*.apk
+            ${{ env.PROJECT_DIR }}/build/release-metadata/*
           if-no-files-found: error
           retention-days: 14
 
-      # Keep the multipart archive available if extraction or Gradle build fails.
-      # Remove it only after the APK has been built and uploaded successfully.
-      - name: Clean up source archive after successful build
-        if: success()
+      # Never delete the only source recovery copy from a feature-branch run.
+      - name: Clean up source archive after successful main build
+        if: success() && github.ref == 'refs/heads/main'
         shell: bash
         run: |
           set -euo pipefail
           shopt -s nullglob
           parts=(Jarvis-source-clean.zip.part-*)
-          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
-            echo "Not running on main; preserving source archive parts."
-            exit 0
-          fi
           if [ "${#parts[@]}" -gt 0 ]; then
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
