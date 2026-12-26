@@ -50,6 +50,80 @@ jobs:
             fi
             echo "Archive selected: $ARCHIVE"
             python3 - "$ARCHIVE" "$RUNNER_TEMP/jarvis-source" <<'PY'
+          import pathlib, stat, sys, zipfile
+          archive = pathlib.Path(sys.argv[1])
+          destination = pathlib.Path(sys.argv[2]).resolve()
+          with zipfile.ZipFile(archive) as z:
+              bad = z.testzip()
+              if bad:
+                  raise RuntimeError(f"Corrupt ZIP member: {bad}")
+              members = z.infolist()
+              if not members:
+                  raise RuntimeError("The source ZIP is empty.")
+              for member in members:
+                  name = pathlib.PurePosixPath(member.filename)
+                  mode = member.external_attr >> 16
+                  if name.is_absolute() or ".." in name.parts:
+                      raise RuntimeError(f"Unsafe archive path: {member.filename}")
+                  if stat.S_ISLNK(mode):
+                      raise RuntimeError(f"Symbolic links are not allowed: {member.filename}")
+                  target = (destination / pathlib.Path(*name.parts)).resolve()
+                  if target != destination and destination not in target.parents:
+                      raise RuntimeError(f"Archive member escapes extraction directory: {member.filename}")
+              z.extractall(destination)
+          print("Validated and extracted source entries:", len(list(destination.rglob("*"))))
+          PY Debug Build
+run-name: Jarvis source build - ${{ github.sha }}
+
+# Temporarily manual-only while the included Actions compute/storage quota is exhausted.
+# Re-enable push/PR triggers after the quota reset.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  debug-build:
+    name: Extract source, commit Android project, build APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          lfs: false
+          persist-credentials: true
+
+      - name: Inspect and prepare Android source
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "Repository files:"
+          ls -lah
+          if [ -f "./gradlew" ]; then
+            PROJECT_DIR="$GITHUB_WORKSPACE"
+          else
+            mkdir -p "$RUNNER_TEMP/jarvis-source"
+            if [ -f "Jarvis-source-clean.zip" ]; then
+              ARCHIVE="Jarvis-source-clean.zip"
+            elif [ -f "source/Jarvis-source-clean.zip" ]; then
+              ARCHIVE="source/Jarvis-source-clean.zip"
+            elif compgen -G "Jarvis-source-clean.zip.part-*" > /dev/null; then
+              echo "Joining multipart source archive..."
+              cat Jarvis-source-clean.zip.part-* > "$RUNNER_TEMP/Jarvis-source-clean.zip"
+              ARCHIVE="$RUNNER_TEMP/Jarvis-source-clean.zip"
+            else
+              echo "::error::No source ZIP or multipart archive was found in repository root."
+              exit 1
+            fi
+            echo "Archive selected: $ARCHIVE"
+            python3 - "$ARCHIVE" "$RUNNER_TEMP/jarvis-source" <<'PY'
           import sys, zipfile, pathlib
           archive, destination = sys.argv[1], pathlib.Path(sys.argv[2])
           with zipfile.ZipFile(archive) as z:
