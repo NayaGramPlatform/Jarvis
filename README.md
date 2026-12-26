@@ -1,41 +1,53 @@
 # Jarvis
 
-A native Android AI voice-assistant project maintained by **NayaGramPlatform**.
+A native Android voice-assistant project maintained by **NayaGramPlatform**.
 
-> **Project status:** Repository initialized. The original application source archive still needs to be uploaded and reviewed before build workflows or feature claims can be verified.
+Jarvis is built with Kotlin and Jetpack Compose. The supplied source snapshot includes a Gemini Live voice client, Vosk-based offline wake-word components, audio routing, settings, and optional Android accessibility integration.
+
+> **Development status:** Source review and repository setup are in progress. A successful CI build, complete device test, and public-release security review have not yet been confirmed.
 
 ## Repository
 
 - Repository: https://github.com/NayaGramPlatform/Jarvis
 - Default branch: `main`
-- Visibility: Private
+- Application ID in supplied source: `com.jarvis.assistant`
 
-## Project goals
+## Source snapshot
 
-Jarvis is intended to be developed as an Android assistant. The exact feature set, supported Android versions, required permissions, AI providers, and build configuration will be documented after the source project is reviewed.
+The supplied project configuration indicates:
 
-## Getting started
+- Android Gradle Plugin 8.7.2
+- Kotlin 2.0.20
+- Gradle 8.9
+- JDK 17
+- compileSdk 35 / minSdk 26 / targetSdk 34
 
-1. Clone this repository.
-2. Open the Android project root in a compatible version of Android Studio.
-3. Allow Gradle sync to complete.
-4. Review the app's permissions and configuration before running it.
-5. Build and test on an Android device or emulator.
+These values must be rechecked against the committed source before release.
 
-These steps are provisional until the original Gradle project and its required configuration are added.
+## Build
 
-## Source and secrets
+After the Android project files are uploaded to the repository:
 
-Never commit API keys, access tokens, signing keys, passwords, `local.properties`, or private service configuration. Use local untracked configuration or GitHub Actions secrets where appropriate.
+```bash
+./gradlew --no-daemon :app:assembleDebug
+```
 
-Before making the repository public, review the source, dependencies, assets, licenses, privacy behavior, and all permissions.
+See [Android Build and Setup](docs/BUILD-AND-SETUP.md).
 
-## Project documentation
+## Privacy and permissions
 
-- [Roadmap](docs/ROADMAP.md)
-- [Contributing](CONTRIBUTING.md)
-- [Security](SECURITY.md)
+Jarvis can request microphone, contacts, calling, foreground microphone service, and Accessibility access. The supplied Gemini Live client sends audio to Google's Generative Language endpoint. Review [Privacy and Permissions](docs/PRIVACY-AND-PERMISSIONS.md) before enabling these capabilities or distributing the app.
+
+Accessibility access is optional and sensitive. It must be clearly disclosed, user-enabled, limited to the feature the user chooses, and reviewed against applicable platform policies.
+
+## Project roadmap
+
+See [Roadmap](docs/ROADMAP.md).
+
+## Contributing
+
+See [Contributing](CONTRIBUTING.md) and [Security](SECURITY.md).
 
 ## License
 
-No license has been selected yet. Until a license is added, all rights remain with the respective copyright holders; do not assume the project is open source or freely reusable.
+No project license has been selected. Until a license is added, do not assume the project is open source or freely reusable. Third-party models, libraries, and assets may have separate terms.
