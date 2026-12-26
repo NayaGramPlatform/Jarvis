@@ -40,9 +40,25 @@ jobs:
               ARCHIVE="Jarvis-source-clean.zip"
             elif [ -f "source/Jarvis-source-clean.zip" ]; then
               ARCHIVE="source/Jarvis-source-clean.zip"
-            elif compgen -G "Jarvis-source-clean.zip.part-*" > /dev/null; then
+            elif compgen -G "Jarvis-source-clean.zip.part-[0-9][0-9]" > /dev/null; then
               echo "Joining multipart source archive..."
-              cat Jarvis-source-clean.zip.part-* > "$RUNNER_TEMP/Jarvis-source-clean.zip"
+              shopt -s nullglob
+              parts=(Jarvis-source-clean.zip.part-[0-9][0-9])
+              expected_index=0
+              for part in "${parts[@]}"; do
+                printf -v expected_suffix '%02d' "$expected_index"
+                expected_name="Jarvis-source-clean.zip.part-$expected_suffix"
+                if [ "$part" != "$expected_name" ]; then
+                  echo "::error::Multipart source archive has a missing or out-of-order part; expected $expected_name but found $part."
+                  exit 1
+                fi
+                expected_index=$((expected_index + 1))
+              done
+              if [ "${#parts[@]}" -lt 2 ]; then
+                echo "::error::Multipart source archive must contain at least two numbered parts."
+                exit 1
+              fi
+              cat "${parts[@]}" > "$RUNNER_TEMP/Jarvis-source-clean.zip"
               ARCHIVE="$RUNNER_TEMP/Jarvis-source-clean.zip"
             else
               echo "::error::No source ZIP or multipart archive was found."
