@@ -44,6 +44,11 @@ jobs:
               echo "Joining multipart source archive..."
               shopt -s nullglob
               parts=(Jarvis-source-clean.zip.part-[0-9][0-9])
+              all_parts=(Jarvis-source-clean.zip.part-*)
+              if [ "${#all_parts[@]}" -ne "${#parts[@]}" ]; then
+                echo "::error::Unexpected multipart archive filename; use exactly two-digit suffixes (.part-00, .part-01, ...)."
+                exit 1
+              fi
               expected_index=0
               for part in "${parts[@]}"; do
                 printf -v expected_suffix '%02d' "$expected_index"
