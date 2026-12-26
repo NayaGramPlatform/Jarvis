@@ -77,7 +77,7 @@ class AgentToolRegistry(
 
         return try {
             tool.execute(call.arguments)
-        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+        } catch (cancelled: java.util.concurrent.CancellationException) {
             throw cancelled
         } catch (_: Exception) {
             AgentToolResult.Failure("The action could not be completed.")
