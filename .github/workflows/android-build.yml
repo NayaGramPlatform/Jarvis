@@ -123,6 +123,9 @@ jobs:
 
             echo "Archive selected: $ARCHIVE"
             python3 .github/scripts/validate_source_zip.py "$ARCHIVE" "$RUNNER_TEMP/jarvis-source"
+            # The archive is now safely extracted to RUNNER_TEMP; remove only
+            # the secondary checkout workspace, never the preserved main branch.
+            rm -rf -- source-archive
 
             PROJECT_DIR="$(find "$RUNNER_TEMP/jarvis-source" -type f -name gradlew -printf '%h\n' | head -n 1)"
             if [ -z "$PROJECT_DIR" ]; then
