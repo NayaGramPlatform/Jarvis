@@ -18,7 +18,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: android-build-${{ github.ref }}
@@ -26,15 +26,16 @@ concurrency:
 
 jobs:
   debug-build:
-    name: Build debug APK
+    name: Extract source, commit Android project, build APK
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
           lfs: false
+          persist-credentials: true
 
       - name: Inspect and prepare Android source
         shell: bash
@@ -62,15 +63,11 @@ jobs:
             python3 - "$ARCHIVE" "$RUNNER_TEMP/jarvis-source" <<'PY'
           import sys, zipfile, pathlib
           archive, destination = sys.argv[1], pathlib.Path(sys.argv[2])
-          try:
-              with zipfile.ZipFile(archive) as z:
-                  bad = z.testzip()
-                  if bad:
-                      raise RuntimeError(f"Corrupt ZIP member: {bad}")
-                  z.extractall(destination)
-          except Exception as exc:
-              print(f"::error::Source archive validation/extraction failed: {exc}")
-              raise
+          with zipfile.ZipFile(archive) as z:
+              bad = z.testzip()
+              if bad:
+                  raise RuntimeError(f"Corrupt ZIP member: {bad}")
+              z.extractall(destination)
           print("Extracted source entries:", len(list(destination.rglob("*"))))
           PY
             PROJECT_DIR="$(find "$RUNNER_TEMP/jarvis-source" -type f -name gradlew -printf '%h\n' | head -n 1)"
@@ -80,7 +77,24 @@ jobs:
               exit 1
             fi
           fi
+
           echo "Detected Android project: $PROJECT_DIR"
+          if [ "$PROJECT_DIR" != "$GITHUB_WORKSPACE" ]; then
+            echo "Publishing extracted Android source files to repository root..."
+            rsync -a --exclude='.git' --exclude='.gradle' --exclude='build/' --exclude='local.properties' "$PROJECT_DIR/" "$GITHUB_WORKSPACE/"
+            rm -f Jarvis-source-clean.zip.part-*
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add -A
+            if ! git diff --cached --quiet; then
+              git commit -m "Add extracted Jarvis Android source [skip ci]"
+              git push origin HEAD:main
+            else
+              echo "No source changes to commit."
+            fi
+            PROJECT_DIR="$GITHUB_WORKSPACE"
+          fi
+
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
           chmod +x "$PROJECT_DIR/gradlew"
           test -f "$PROJECT_DIR/settings.gradle.kts" -o -f "$PROJECT_DIR/settings.gradle"
