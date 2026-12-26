@@ -11,6 +11,12 @@ data class AgentToolCall(
     val arguments: Map<String, String>,
 )
 
+/**
+ * Set [requiresUserConfirmation] to false only for strictly read-only,
+ * local, non-consequential operations. Any operation that changes device or
+ * user data, contacts another person, shares information, or affects an
+ * external service must keep confirmation enabled.
+ */
 data class AgentToolSpec(
     val id: String,
     val description: String,
