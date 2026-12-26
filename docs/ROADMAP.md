@@ -27,7 +27,7 @@ This roadmap distinguishes committed code from planned work. A checked item mean
 - [ ] Run a clean debug build from a fresh checkout.
 - [x] Harden the manual build workflow so feature-branch runs cannot push extracted source to main or delete main's archive parts.
 - [x] Repair the workflow definition and add APK SHA-256 plus build metadata to successful build artifacts.
-- [x] Validate ZIP integrity and reject absolute paths, parent-directory traversal, and symbolic links before extracting the source archive.
+- [x] Validate ZIP integrity and reject absolute paths, parent-directory traversal, symbolic links, encrypted entries, duplicate paths, unsupported special files, excessive entry counts, oversized files, and suspicious compression ratios before extracting the source archive.
 - [ ] Validate the workflow with a successful runner after Actions quota is available; restore/build the Android project before adding automatic push/PR triggers.
 - [ ] Publish test APKs as workflow artifacts or GitHub Releases only after a successful build.
 
@@ -52,7 +52,7 @@ This roadmap distinguishes committed code from planned work. A checked item mean
 - The repository's main branch currently contains the three source archive parts, while the Android source tree has not yet been restored.
 - The manual Actions workflow now guards source publishing and archive cleanup so only a run on main can modify main.
 - The workflow now emits a SHA-256 checksum and build metadata alongside a successful debug APK artifact; this has been verified in the committed workflow source, not by a completed build.
-- ZIP extraction now checks archive integrity and rejects unsafe paths and symbolic links before extraction.
+- ZIP extraction now checks archive integrity and rejects unsafe paths, symbolic links, encrypted entries, duplicate paths, unsupported special files, excessive entry counts, oversized files, and suspicious compression ratios before extraction. The embedded Python validation script passed a syntax compilation check; an actual archive extraction/build has not yet been run.
 - Earlier Actions runs failed before job steps started. No successful APK build has been verified.
 
 ## Not yet confirmed
