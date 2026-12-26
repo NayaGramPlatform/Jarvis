@@ -1,0 +1,32 @@
+# Android / Gradle
+.gradle/
+**/build/
+local.properties
+*.hprof
+.navigation/
+
+# Android Studio / IntelliJ
+.idea/
+*.iml
+.DS_Store
+
+# Signing material and secrets
+*.jks
+*.keystore
+keystore.properties
+signing.properties
+secrets.properties
+.env
+.env.*
+!.env.example
+google-services.json
+
+# Local machine files
+*.log
+Thumbs.db
+
+# Build outputs (publish through Releases instead of source commits)
+*.apk
+*.aab
+*.ap_
+*.aab
