@@ -206,8 +206,8 @@ class SourceZipValidationTests(unittest.TestCase):
             root = pathlib.Path(temporary)
             archive = self.make_zip(root, [("secret.txt", "payload")])
             raw = bytearray(archive.read_bytes())
-            local_signature = b"PK\\x03\\x04"
-            central_signature = b"PK\\x01\\x02"
+            local_signature = b"PK\x03\x04"
+            central_signature = b"PK\x01\x02"
             local_offset = raw.index(local_signature)
             central_offset = raw.index(central_signature)
             local_flags = struct.unpack_from("<H", raw, local_offset + 6)[0]
