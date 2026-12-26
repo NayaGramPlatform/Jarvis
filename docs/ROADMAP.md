@@ -9,19 +9,19 @@ This roadmap is an initial planning document. Items are not claims that the func
 - [ ] Remove local machine configuration and any embedded secrets.
 - [ ] Confirm third-party asset and dependency licenses.
 
-## Phase 2 — Reproducible Android build
+## Phase 2 — Android agent foundation (inspired by desktop projects)\n- [ ] Map existing voice/session classes to the proposed Android agent architecture.\n- [ ] Add a typed, allow-listed Kotlin tool registry with argument validation and user confirmation.\n- [ ] Add user-controlled task and conversation history storage.\n- [ ] Add a user-started MediaProjection screen-understanding flow with visible capture status.\n- [ ] Keep Accessibility optional, disclosed, tightly scoped, and policy-reviewed.\n- [ ] Preserve original Jarvis branding; audit exact licenses before reusing any third-party code or assets.\n\n## Phase 3 — Reproducible Android build
 - [ ] Add a Gradle wrapper if missing.
 - [ ] Add a GitHub Actions debug-build workflow.
 - [ ] Verify a clean build from a fresh checkout.
 - [ ] Publish test APKs as workflow artifacts or GitHub Releases.
 
-## Phase 3 — Quality and reliability
+## Phase 4 — Quality and reliability
 - [ ] Add automated tests where practical.
 - [ ] Add lint and dependency checks.
 - [ ] Test microphone and audio behavior across supported Android versions.
 - [ ] Document permission prompts, failure states, and offline behavior.
 
-## Phase 4 — Release readiness
+## Phase 5 — Release readiness
 - [ ] Define versionName and versionCode policy.
 - [ ] Configure signing through protected GitHub Actions secrets only.
 - [ ] Review privacy policy and store disclosures.
