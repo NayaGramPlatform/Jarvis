@@ -71,71 +71,9 @@ jobs:
             fi
 
             echo "Archive selected: $ARCHIVE"
-            python3 - "$ARCHIVE" "$RUNNER_TEMP/jarvis-source" <<'PY'
-          import pathlib
-          import stat
-          import sys
-          import zipfile
-
-          archive = pathlib.Path(sys.argv[1])
-          destination = pathlib.Path(sys.argv[2]).resolve()
-
-          MAX_ENTRIES = 20000
-          MAX_TOTAL_UNCOMPRESSED = 1024 * 1024 * 1024
-          MAX_SINGLE_FILE = 512 * 1024 * 1024
-          MAX_COMPRESSION_RATIO = 1000
-
-          with zipfile.ZipFile(archive) as z:
-              members = z.infolist()
-              if not members:
-                  raise RuntimeError("The source ZIP is empty.")
-              if len(members) > MAX_ENTRIES:
-                  raise RuntimeError(f"Archive has too many entries: {len(members)}")
-
-              seen_paths = set()
-              total_uncompressed = 0
-              for member in members:
-                  # ZipInfo.filename is truncated at NUL by Python; orig_filename
-                  # preserves the central-directory name so NUL can be rejected.
-                  raw_name = member.orig_filename
-                  name = pathlib.PurePosixPath(raw_name)
-                  mode = member.external_attr >> 16
-                  file_type = stat.S_IFMT(mode)
-                  if not raw_name or "\x00" in raw_name or "\\" in raw_name or name.is_absolute() or ".." in name.parts:
-                      raise RuntimeError(f"Unsafe archive path: {raw_name}")
-                  if name.parts and name.parts[0].endswith(":"):
-                      raise RuntimeError(f"Drive-qualified archive path is not allowed: {raw_name}")
-                  normalized = name.as_posix().rstrip("/").casefold()
-                  if not normalized or normalized in seen_paths:
-                      raise RuntimeError(f"Duplicate or empty archive path: {raw_name}")
-                  seen_paths.add(normalized)
-                  if stat.S_ISLNK(mode) or file_type not in (0, stat.S_IFREG, stat.S_IFDIR):
-                      raise RuntimeError(f"Unsupported special file in archive: {raw_name}")
-                  if member.flag_bits & 0x1:
-                      raise RuntimeError(f"Encrypted ZIP entries are not supported: {raw_name}")
-                  if member.file_size > MAX_SINGLE_FILE:
-                      raise RuntimeError(f"Archive member is too large: {raw_name}")
-                  total_uncompressed += member.file_size
-                  if total_uncompressed > MAX_TOTAL_UNCOMPRESSED:
-                      raise RuntimeError("Archive exceeds the uncompressed size limit.")
-                  if member.file_size and member.compress_size == 0:
-                      raise RuntimeError(f"Invalid compressed size for: {raw_name}")
-                  if member.compress_size and member.file_size / member.compress_size > MAX_COMPRESSION_RATIO:
-                      raise RuntimeError(f"Suspicious compression ratio: {raw_name}")
-
-                  target = (destination / pathlib.Path(*name.parts)).resolve()
-                  if target != destination and destination not in target.parents:
-                      raise RuntimeError(f"Archive member escapes extraction directory: {raw_name}")
-
-              # Only read/decompress members after all metadata and path limits pass.
-              bad_member = z.testzip()
-              if bad_member:
-                  raise RuntimeError(f"Corrupt ZIP member: {bad_member}")
-
-              z.extractall(destination)
-
-          print("Validated and extracted source entries:", len(list(destination.rglob("*"))))
-          PY
+            echo "Running source archive validator unit tests..."
+            python3 -m unittest discover -s .github/scripts -p 'test_*.py' -v
+            python3 .github/scripts/validate_source_zip.py "$ARCHIVE" "$RUNNER_TEMP/jarvis-source"
 
             PROJECT_DIR="$(find "$RUNNER_TEMP/jarvis-source" -type f -name gradlew -printf '%h\n' | head -n 1)"
             if [ -z "$PROJECT_DIR" ]; then
