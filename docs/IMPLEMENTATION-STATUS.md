@@ -10,7 +10,7 @@ This document is the project status ledger. A source file being committed is not
 |---|---|---|
 | Android source archive | Present on `main` as three numbered ZIP parts | Must join and restore the original project; the three tracked pieces are 18,874,368 bytes, 18,874,368 bytes, and 3,545,040 bytes respectively. Do not delete the only recovery copy until a verified build and backup exist. |
 | Android project tree | Not restored on the feature branch | Restore Gradle wrapper, app module, manifest, Kotlin sources, resources, and assets from the archive. |
-| Build workflow | Committed; manual-only | YAML/workflow has not completed a successful GitHub Actions run. Runner/quota availability is unresolved. |
+| Build workflow | Committed; manual-only; read-only token | Checkout credentials are disabled and restored source remains in runner workspace. YAML/workflow has not completed a successful GitHub Actions run. Runner/quota availability is unresolved. |
 | ZIP restoration guard | Implemented in workflow | Python validator syntax and synthetic valid/backslash/traversal/absolute/drive-path tests passed locally. Actual repository archive has not been joined or extracted. |
 | Agent tool registry | Standalone Kotlin source committed | Not yet compiled in the original Android project and not connected to the UI or Gemini Live. |
 | Registry tests | Test plan documented only | No executable Kotlin unit tests have run. |
@@ -27,7 +27,7 @@ This document is the project status ledger. A source file being committed is not
 - Android-first architecture and platform/privacy boundaries.
 - Kotlin allow-list registry with validation, confirmation, cancellation propagation, fail-closed exception handling, frozen tool metadata, and unmodifiable argument snapshots.
 - Registry test plan with rejection, confirmation, cancellation, exception, and argument immutability cases.
-- Manual Android build workflow with multipart ordering checks, ZIP metadata/path checks, guarded main-branch source publishing/cleanup, and APK checksum/build metadata steps.
+- Manual Android build workflow with multipart ordering checks, ZIP metadata/path checks, read-only repository permissions, disabled persisted checkout credentials, and APK checksum/build metadata steps.
 - Roadmap and pull request updated to distinguish committed source from unverified runtime behavior.
 
 ## Priority order
@@ -81,7 +81,7 @@ This document is the project status ledger. A source file being committed is not
 
 - Do not invent or replace the original Android app structure before inspecting the archive.
 - Do not claim Gemini integration, Android automation, tests, APK, or AAB are complete until each is executed and verified.
-- Do not delete the multipart source archive until a second verified backup exists and a clean build succeeds.
+- Keep the multipart source archive as the recovery copy; do not delete it until a second verified backup exists and a clean build succeeds.
 - Consequential actions must require explicit user confirmation.
 - Microphone and screen capture must be user-started, visible, and stoppable.
 - Keep provider credentials out of source control, build logs, and user-facing diagnostics.
