@@ -1,33 +1,35 @@
 # Jarvis Roadmap
 
-This roadmap is an initial planning document. Items are not claims that the functionality already exists.
+This roadmap distinguishes committed code from planned work. A checked item means the corresponding source or documentation is present; it does not imply runtime integration or a successful build.
 
-## Phase 1 — Source review and safe baseline
-- [ ] Upload and inspect the original Android source.
+## Phase 1 — Source recovery and safe baseline
+- [ ] Restore the original Android project from the three-part source archive.
 - [ ] Identify the app package, Gradle/AGP/Kotlin versions, min/target SDK, and dependencies.
 - [ ] Review permissions, network calls, data storage, and privacy behavior.
 - [ ] Remove local machine configuration and any embedded secrets.
 - [ ] Confirm third-party asset and dependency licenses.
 
-## Phase 2 — Android agent foundation (inspired by desktop projects)
-- [ ] Map existing voice/session classes to the proposed Android agent architecture.
-- [ ] Add a typed, allow-listed Kotlin tool registry with argument validation and user confirmation.
+## Phase 2 — Android agent foundation
+- [x] Document Android-first architecture inspired by Open Skydive and ITACHI.
+- [x] Add a Kotlin allow-listed tool registry with validation, confirmation gates, cancellation propagation, and safe failure results.
+- [ ] Add unit tests for duplicate IDs, unknown tools, invalid arguments, confirmation rejection, cancellation, and execution failures.
+- [ ] Map existing Gemini Live voice/session classes to the agent router.
+- [ ] Connect model-proposed tool calls to the registry; the model must never execute Android actions directly.
 - [ ] Add user-controlled task and conversation history storage.
-- [ ] Add a user-started MediaProjection screen-understanding flow with visible capture status.
+- [ ] Add a user-started MediaProjection screen-understanding flow with visible capture status and a stop control.
 - [ ] Keep Accessibility optional, disclosed, tightly scoped, and policy-reviewed.
-- [ ] Preserve original Jarvis branding; audit exact licenses before reusing any third-party code or assets.
 
 ## Phase 3 — Reproducible Android build
-- [ ] Add a Gradle wrapper if missing.
-- [ ] Add a GitHub Actions debug-build workflow.
-- [ ] Verify a clean build from a fresh checkout.
-- [ ] Publish test APKs as workflow artifacts or GitHub Releases.
+- [ ] Restore and verify Gradle wrapper and Android project structure.
+- [ ] Run a clean debug build from a fresh checkout.
+- [ ] Add or repair GitHub Actions only after the source tree and build configuration are verified.
+- [ ] Publish test APKs as workflow artifacts or GitHub Releases only after a successful build.
 
 ## Phase 4 — Quality and reliability
-- [ ] Add automated tests where practical.
-- [ ] Add lint and dependency checks.
-- [ ] Test microphone and audio behavior across supported Android versions.
-- [ ] Document permission prompts, failure states, and offline behavior.
+- [ ] Add automated tests and Android lint where practical.
+- [ ] Add dependency and secret checks.
+- [ ] Test microphone, audio routing, foreground-service behavior, and permission denial states across supported Android versions.
+- [ ] Test on multiple physical devices and document known limitations.
 
 ## Phase 5 — Release readiness
 - [ ] Define versionName and versionCode policy.
@@ -35,5 +37,11 @@ This roadmap is an initial planning document. Items are not claims that the func
 - [ ] Review privacy policy and store disclosures.
 - [ ] Complete device testing before any public release.
 
+## Current verified state
+- The architecture document and AgentToolRegistry.kt are committed on feature/android-agent-foundation.
+- The registry is a standalone foundation; it is not yet wired into Gemini Live or Android UI.
+- The repository's main branch currently contains the three source archive parts, while the Android source tree has not yet been restored.
+- Earlier Actions runs failed before job steps started. No successful APK build has been verified.
+
 ## Not yet confirmed
-The exact AI provider, supported languages, voice features, accessibility behavior, and minimum Android version must be determined from the source code and project owner requirements.
+The exact AI provider capabilities, supported languages, voice behavior, minimum Android version, and existing permission model must be confirmed by inspecting the restored source.
