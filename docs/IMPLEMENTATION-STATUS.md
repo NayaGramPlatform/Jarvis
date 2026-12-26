@@ -8,7 +8,7 @@ This document is the project status ledger. A source file being committed is not
 
 | Area | Status | Evidence / next gate |
 |---|---|---|
-| Android source archive | Present on `main` as three numbered ZIP parts | Must join and restore the original project; do not delete the only recovery copy until a verified build and backup exist. |
+| Android source archive | Present on `main` as three numbered ZIP parts | Must join and restore the original project; the three tracked pieces are 18,874,368 bytes, 18,874,368 bytes, and 3,545,040 bytes respectively. Do not delete the only recovery copy until a verified build and backup exist. |
 | Android project tree | Not restored on the feature branch | Restore Gradle wrapper, app module, manifest, Kotlin sources, resources, and assets from the archive. |
 | Build workflow | Committed; manual-only | YAML/workflow has not completed a successful GitHub Actions run. Runner/quota availability is unresolved. |
 | ZIP restoration guard | Implemented in workflow | Python validator syntax and synthetic valid/backslash/traversal/absolute/drive-path tests passed locally. Actual repository archive has not been joined or extracted. |
@@ -34,7 +34,7 @@ This document is the project status ledger. A source file being committed is not
 
 ### P0 — Recover the original Android project
 1. Confirm all expected multipart pieces exist and their sizes are plausible.
-2. Join parts in numeric order and validate the resulting ZIP.
+2. Confirm the three tracked pieces remain complete (00: 18,874,368 bytes; 01: 18,874,368 bytes; 02: 3,545,040 bytes), then join in numeric order and validate the resulting ZIP.
 3. Extract into a clean workspace and inspect the full file tree.
 4. Identify package name, Gradle wrapper, AGP/Kotlin versions, min/target SDK, dependencies, existing tests, and assets.
 5. Check for secrets, machine-specific paths, duplicate/unused files, and license obligations.
