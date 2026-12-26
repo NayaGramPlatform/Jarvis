@@ -16,7 +16,11 @@ MAX_COMPRESSION_RATIO = 1_000
 
 def validate_and_extract(archive: pathlib.Path, destination: pathlib.Path) -> int:
     destination = destination.resolve()
-    destination.mkdir(parents=True, exist_ok=True)
+    if destination.exists():
+        if not destination.is_dir() or any(destination.iterdir()):
+            raise ValueError("Extraction destination must be a new or empty directory.")
+    else:
+        destination.mkdir(parents=True, exist_ok=False)
 
     with zipfile.ZipFile(archive) as source:
         members = source.infolist()
