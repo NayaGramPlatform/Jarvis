@@ -13,7 +13,8 @@ This roadmap distinguishes committed code from planned work. A checked item mean
 - [x] Document Android-first architecture inspired by Open Skydive and ITACHI.
 - [x] Add a Kotlin allow-listed tool registry with validation, confirmation gates, cancellation propagation, safe failure results, and unmodifiable argument snapshots.
 - [x] Make validator, confirmation-provider, and tool-execution exceptions fail closed without exposing internal exception details.
-- [x] Snapshot each registered tool's ID, description, and confirmation policy so dynamic tool metadata cannot weaken the registry gate.\n- [x] Wrap copied tool arguments in an unmodifiable JVM map so validator/confirmation code cannot alter values between validation and execution.
+- [x] Snapshot each registered tool's ID, description, and confirmation policy so dynamic tool metadata cannot weaken the registry gate.
+- [x] Wrap copied tool arguments in an unmodifiable JVM map so validator/confirmation code cannot alter values between validation and execution.
 - [x] Document the required registry test matrix and safety invariants.
 - [ ] Implement and run executable unit tests in the restored project's actual test framework.
 - [ ] Map existing Gemini Live voice/session classes to the agent router.
@@ -47,7 +48,8 @@ This roadmap distinguishes committed code from planned work. A checked item mean
 - The architecture document, AgentToolRegistry.kt, and registry test-plan document are committed on feature/android-agent-foundation.
 - The registry is a standalone foundation; it is not yet wired into Gemini Live or Android UI.
 - Registry validation, confirmation, and execution now share a fail-closed exception boundary; coroutine cancellation is still rethrown.
-- Registered tool metadata is captured once at registry construction, preventing a dynamic spec getter from changing a tool's ID or confirmation policy after registration.\n- Tool arguments are copied into an unmodifiable JVM map before validation; this prevents mutation between validation, confirmation, and execution. The corresponding executable test is specified but not yet run.
+- Registered tool metadata is captured once at registry construction, preventing a dynamic spec getter from changing a tool's ID or confirmation policy after registration.
+- Tool arguments are copied into an unmodifiable JVM map before validation; this prevents mutation between validation, confirmation, and execution. The corresponding executable test is specified but not yet run.
 - The test plan is documentation only; no executable registry tests have been run.
 - The repository's main branch currently contains the three source archive parts, while the Android source tree has not yet been restored.
 - The manual Actions workflow now guards source publishing and archive cleanup so only a run on main can modify main.
