@@ -28,7 +28,7 @@ This roadmap distinguishes committed code from planned work. A checked item mean
 ## Phase 3 — Reproducible Android build
 - [ ] Restore and verify Gradle wrapper and Android project structure.
 - [ ] Run a clean debug build from a fresh checkout.
-- [x] Harden the manual build workflow so feature-branch runs cannot push extracted source to main or delete main's archive parts.
+- [x] Harden the manual build workflow with read-only repository permissions and checkout credentials disabled; restored source remains in the isolated runner workspace.
 - [x] Repair the workflow definition and add APK SHA-256 plus build metadata to successful build artifacts.
 - [x] Validate multipart archive numbering/continuity before joining, then validate ZIP integrity and reject malformed multipart filenames, absolute paths, NUL bytes, backslashes, parent-directory traversal, symbolic links, encrypted entries, duplicate paths, unsupported special files, excessive entry counts, oversized files, and suspicious compression ratios before extraction.
 - [ ] Validate the workflow with a successful runner after Actions quota is available; restore/build the Android project before adding automatic push/PR triggers.
@@ -54,7 +54,7 @@ This roadmap distinguishes committed code from planned work. A checked item mean
 - Tool arguments are copied into an unmodifiable JVM map before validation; this prevents mutation between validation, confirmation, and execution. The corresponding executable test is specified but not yet run.
 - The test plan is documentation only; no executable registry tests have been run.
 - The repository's main branch currently contains the three source archive parts, while the Android source tree has not yet been restored.
-- The manual Actions workflow now guards source publishing and archive cleanup so only a run on main can modify main.
+- The manual Actions workflow uses read-only repository permissions and disables persisted checkout credentials. Restored source is copied only into the runner workspace; the workflow no longer pushes extracted source or deletes the source archive.
 - The workflow now emits a SHA-256 checksum and build metadata alongside a successful debug APK artifact; this has been verified in the committed workflow source, not by a completed build.
 - Source restoration now checks that multipart ZIP pieces are two-digit numbered and contiguous before joining. ZIP extraction checks archive integrity and rejects unsafe paths, symbolic links, encrypted entries, duplicate paths, unsupported special files, excessive entry counts, oversized files, and suspicious compression ratios. The Python ZIP validator passed syntax compilation and synthetic valid/backslash/traversal/absolute/drive-path archive checks. It now inspects the original ZIP member name (before Python's NUL truncation) and applies metadata limits before CRC/decompression reads. These are local synthetic checks only; an actual repository archive join/extraction/build has not yet been run.
 - Earlier Actions runs failed before job steps started. No successful APK build has been verified.
