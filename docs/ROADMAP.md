@@ -11,8 +11,9 @@ This roadmap distinguishes committed code from planned work. A checked item mean
 
 ## Phase 2 — Android agent foundation
 - [x] Document Android-first architecture inspired by Open Skydive and ITACHI.
-- [x] Add a Kotlin allow-listed tool registry with validation, confirmation gates, cancellation propagation, and safe failure results.
-- [ ] Add unit tests for duplicate IDs, unknown tools, invalid arguments, confirmation rejection, cancellation, and execution failures.
+- [x] Add a Kotlin allow-listed tool registry with validation, confirmation gates, cancellation propagation, safe failure results, and immutable argument snapshots.
+- [x] Document the required registry test matrix and safety invariants.
+- [ ] Implement and run executable unit tests in the restored project's actual test framework.
 - [ ] Map existing Gemini Live voice/session classes to the agent router.
 - [ ] Connect model-proposed tool calls to the registry; the model must never execute Android actions directly.
 - [ ] Add user-controlled task and conversation history storage.
@@ -38,10 +39,11 @@ This roadmap distinguishes committed code from planned work. A checked item mean
 - [ ] Complete device testing before any public release.
 
 ## Current verified state
-- The architecture document and AgentToolRegistry.kt are committed on feature/android-agent-foundation.
+- The architecture document, AgentToolRegistry.kt, and registry test-plan document are committed on feature/android-agent-foundation.
 - The registry is a standalone foundation; it is not yet wired into Gemini Live or Android UI.
+- The test plan is documentation only; no executable registry tests have been run.
 - The repository's main branch currently contains the three source archive parts, while the Android source tree has not yet been restored.
 - Earlier Actions runs failed before job steps started. No successful APK build has been verified.
 
 ## Not yet confirmed
-The exact AI provider capabilities, supported languages, voice behavior, minimum Android version, and existing permission model must be confirmed by inspecting the restored source.
+The exact AI provider capabilities, supported languages, voice behavior, minimum Android version, test framework, and existing permission model must be confirmed by inspecting the restored source.
