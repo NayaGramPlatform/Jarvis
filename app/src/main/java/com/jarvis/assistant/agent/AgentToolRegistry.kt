@@ -69,22 +69,25 @@ class AgentToolRegistry(
         val arguments = call.arguments.toMap()
         val safeCall = call.copy(arguments = arguments)
 
-        val validationError = tool.validate(arguments)
-        if (validationError != null) {
-            return AgentToolResult.Rejected(validationError)
-        }
-
-        if (tool.spec.requiresUserConfirmation &&
-            !confirmation.isConfirmed(safeCall, tool.spec.description)
-        ) {
-            return AgentToolResult.Rejected("Action cancelled by the user.")
-        }
-
         return try {
+            val validationError = tool.validate(arguments)
+            if (validationError != null) {
+                return AgentToolResult.Rejected(validationError)
+            }
+
+            if (tool.spec.requiresUserConfirmation &&
+                !confirmation.isConfirmed(safeCall, tool.spec.description)
+            ) {
+                return AgentToolResult.Rejected("Action cancelled by the user.")
+            }
+
             tool.execute(arguments)
         } catch (cancelled: java.util.concurrent.CancellationException) {
+            // Preserve structured concurrency: callers must observe cancellation.
             throw cancelled
         } catch (_: Exception) {
+            // Validation, confirmation, and execution failures all fail closed.
+            // Do not expose provider, platform, or implementation exception details.
             AgentToolResult.Failure("The action could not be completed.")
         }
     }
