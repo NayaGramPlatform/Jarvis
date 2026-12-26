@@ -195,7 +195,7 @@ class SourceZipValidationTests(unittest.TestCase):
             # Keep the filename byte length unchanged while corrupting both ZIP
             # filename records. ZipInfo.filename truncates at NUL, but
             # ZipInfo.orig_filename retains it for the validator to reject.
-            archive.write_bytes(raw.replace(b"safe.txt", b"safe\x00xt", 2))
+            archive.write_bytes(raw.replace(b"safe.txt", b"safe\x00txt", 2))
             with self.assertRaisesRegex(ValueError, "Unsafe"):
                 validator.validate_and_extract(archive, root / "out")
 
