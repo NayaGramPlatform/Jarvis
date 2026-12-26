@@ -69,11 +69,23 @@ jobs:
                 fi
                 expected_index=$((expected_index + 1))
               done
-              if [ "${#parts[@]}" -lt 2 ]; then
-                echo "::error::Multipart source archive must contain at least two numbered parts."
+              if [ "${#parts[@]}" -ne 3 ]; then
+                echo "::error::Expected exactly three preserved source archive parts."
                 exit 1
               fi
+              expected_sizes=(18874368 18874368 3545040)
+              for index in "${!parts[@]}"; do
+                actual_size="$(stat -c '%s' "${parts[$index]}")"
+                if [ "$actual_size" -ne "${expected_sizes[$index]}" ]; then
+                  echo "::error::Unexpected size for ${parts[$index]}: $actual_size bytes."
+                  exit 1
+                fi
+              done
               cat "${parts[@]}" > "$RUNNER_TEMP/Jarvis-source-clean.zip"
+              if [ "$(stat -c '%s' "$RUNNER_TEMP/Jarvis-source-clean.zip")" -ne 41293776 ]; then
+                echo "::error::Joined source archive size does not match the recorded recovery snapshot."
+                exit 1
+              fi
               ARCHIVE="$RUNNER_TEMP/Jarvis-source-clean.zip"
             elif [ -f "Jarvis-source-clean.zip" ]; then
               ARCHIVE="Jarvis-source-clean.zip"
