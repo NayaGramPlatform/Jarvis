@@ -25,6 +25,14 @@ jobs:
           lfs: false
           persist-credentials: false
 
+      - name: Checkout preserved source archive from main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          path: source-archive
+          lfs: false
+          persist-credentials: false
+
       - name: Run source archive validator unit tests
         shell: bash
         run: python3 -m unittest discover -s .github/scripts -p 'test_*.py' -v
@@ -40,7 +48,34 @@ jobs:
             PROJECT_DIR="$GITHUB_WORKSPACE"
           else
             mkdir -p "$RUNNER_TEMP/jarvis-source"
-            if [ -f "Jarvis-source-clean.zip" ]; then
+            if [ -f "source-archive/Jarvis-source-clean.zip" ]; then
+              ARCHIVE="source-archive/Jarvis-source-clean.zip"
+            elif compgen -G "source-archive/Jarvis-source-clean.zip.part-[0-9][0-9]" > /dev/null; then
+              echo "Joining preserved multipart source archive from main..."
+              shopt -s nullglob
+              parts=(source-archive/Jarvis-source-clean.zip.part-[0-9][0-9])
+              all_parts=(source-archive/Jarvis-source-clean.zip.part-*)
+              if [ "${#all_parts[@]}" -ne "${#parts[@]}" ]; then
+                echo "::error::Unexpected multipart archive filename in main."
+                exit 1
+              fi
+              expected_index=0
+              for part in "${parts[@]}"; do
+                printf -v expected_suffix '%02d' "$expected_index"
+                expected_name="source-archive/Jarvis-source-clean.zip.part-$expected_suffix"
+                if [ "$part" != "$expected_name" ]; then
+                  echo "::error::Multipart source archive has a missing or out-of-order part; expected $expected_name but found $part."
+                  exit 1
+                fi
+                expected_index=$((expected_index + 1))
+              done
+              if [ "${#parts[@]}" -lt 2 ]; then
+                echo "::error::Multipart source archive must contain at least two numbered parts."
+                exit 1
+              fi
+              cat "${parts[@]}" > "$RUNNER_TEMP/Jarvis-source-clean.zip"
+              ARCHIVE="$RUNNER_TEMP/Jarvis-source-clean.zip"
+            elif [ -f "Jarvis-source-clean.zip" ]; then
               ARCHIVE="Jarvis-source-clean.zip"
             elif [ -f "source/Jarvis-source-clean.zip" ]; then
               ARCHIVE="source/Jarvis-source-clean.zip"
