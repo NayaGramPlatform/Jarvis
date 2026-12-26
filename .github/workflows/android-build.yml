@@ -1,20 +1,9 @@
 name: Android Debug Build
 run-name: Jarvis source build - ${{ github.sha }}
 
+# Temporarily manual-only while the included Actions compute/storage quota is exhausted.
+# Re-enable push/PR triggers after the quota reset.
 on:
-  push:
-    branches: [main]
-    paths:
-      - "app/**"
-      - "gradle/**"
-      - "*.gradle.kts"
-      - "gradle.properties"
-      - "*.zip"
-      - "*.part-*"
-      - "source/**"
-      - ".github/workflows/android-build.yml"
-  pull_request:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
