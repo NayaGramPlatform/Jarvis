@@ -27,10 +27,10 @@ This document is the project status ledger. A source file being committed is not
 - Android-first architecture and platform/privacy boundaries.
 - Kotlin allow-list registry with validation, confirmation, cancellation propagation, fail-closed exception handling, frozen tool metadata, and unmodifiable argument snapshots.
 - Registry test plan with rejection, confirmation, cancellation, exception, and argument immutability cases.
-- Manual Android build workflow with multipart ordering checks, a reusable Python ZIP validator, 18 unit tests that run immediately after checkout, read-only repository permissions, disabled persisted checkout credentials, and APK checksum/build metadata steps.
+- Manual Android build workflow with multipart ordering checks, a reusable Python ZIP validator, 22 unit tests that run immediately after checkout, read-only repository permissions, disabled persisted checkout credentials, and APK checksum/build metadata steps.
 - Roadmap and pull request updated to distinguish committed source from unverified runtime behavior.
 - The ZIP validator rejects unsafe/non-canonical paths, duplicate and case-colliding paths, file/directory parent conflicts, special files, encrypted entries, and excessive archive sizes/ratios before extraction. It also refuses symbolic-link or non-empty extraction destinations.
-- The committed Python test suite now has 18 cases covering valid extraction, path attacks, duplicate/case collisions, file/directory conflicts, symlink entries and destinations, archive/file/ratio limits, empty archives, embedded NUL member names, encrypted-entry flags, corrupt CRCs, total uncompressed-size limits, and fail-before-extract behavior. Tests are wired to run immediately after checkout, but have not yet run on a provisioned GitHub runner.
+- The committed Python test suite now has 22 cases covering valid extraction, path attacks, duplicate/case collisions, file/directory conflicts, symlink entries and destinations, archive/file/ratio limits, empty archives, embedded NUL member names, encrypted-entry flags, corrupt CRCs, total uncompressed-size limits, and fail-before-extract behavior. Tests are wired to run immediately after checkout, but have not yet run on a provisioned GitHub runner.
 
 ## Priority order
 
