@@ -1,0 +1,87 @@
+# Jarvis Implementation Status
+
+Last reviewed: 2026-12-27
+
+This document is the project status ledger. A source file being committed is not proof that the feature runs on Android. Status labels below distinguish code present, local checks, and work still blocked by source recovery.
+
+## Current snapshot
+
+| Area | Status | Evidence / next gate |
+|---|---|---|
+| Android source archive | Present on `main` as three numbered ZIP parts | Must join and restore the original project; do not delete the only recovery copy until a verified build and backup exist. |
+| Android project tree | Not restored on the feature branch | Restore Gradle wrapper, app module, manifest, Kotlin sources, resources, and assets from the archive. |
+| Build workflow | Committed; manual-only | YAML/workflow has not completed a successful GitHub Actions run. Runner/quota availability is unresolved. |
+| ZIP restoration guard | Implemented in workflow | Python validator syntax and synthetic valid/backslash/traversal/absolute/drive-path tests passed locally. Actual repository archive has not been joined or extracted. |
+| Agent tool registry | Standalone Kotlin source committed | Not yet compiled in the original Android project and not connected to the UI or Gemini Live. |
+| Registry tests | Test plan documented only | No executable Kotlin unit tests have run. |
+| Gemini Live / voice | Existing implementation not yet mapped | Restore source, inspect the real client/session/service classes, then integrate without replacing working voice behavior. |
+| Android actions | Architecture only | No production Android tool implementations are verified. Use explicit permissions, allow-lists, and confirmation for consequential actions. |
+| Screen understanding | Architecture only | MediaProjection consent, visible capture state, stop control, and lifecycle handling remain unimplemented/unverified. |
+| Accessibility | Architecture only | Optional, clearly disclosed, user-enabled, narrowly scoped, and policy-reviewed; not implemented. |
+| Conversation/task history | Planned | Define local storage, retention, export, and user-controlled deletion after source review. |
+| APK / release | Not verified | No successful debug APK, checksum artifact, signed release, or Play-ready AAB has been verified. |
+| Device compatibility | Not tested | Requires physical-device tests across supported Android versions and audio/permission states. |
+
+## Work already committed
+
+- Android-first architecture and platform/privacy boundaries.
+- Kotlin allow-list registry with validation, confirmation, cancellation propagation, fail-closed exception handling, frozen tool metadata, and unmodifiable argument snapshots.
+- Registry test plan with rejection, confirmation, cancellation, exception, and argument immutability cases.
+- Manual Android build workflow with multipart ordering checks, ZIP metadata/path checks, guarded main-branch source publishing/cleanup, and APK checksum/build metadata steps.
+- Roadmap and pull request updated to distinguish committed source from unverified runtime behavior.
+
+## Priority order
+
+### P0 — Recover the original Android project
+1. Confirm all expected multipart pieces exist and their sizes are plausible.
+2. Join parts in numeric order and validate the resulting ZIP.
+3. Extract into a clean workspace and inspect the full file tree.
+4. Identify package name, Gradle wrapper, AGP/Kotlin versions, min/target SDK, dependencies, existing tests, and assets.
+5. Check for secrets, machine-specific paths, duplicate/unused files, and license obligations.
+6. Preserve an untouched recovery copy before modifying the project.
+
+**Acceptance:** the original project tree is restored, inspected, and can be built from a clean checkout or the exact remaining build errors are documented.
+
+### P1 — Establish a reproducible build
+1. Run Gradle wrapper validation and a clean debug build.
+2. Fix only errors demonstrated by the build output.
+3. Add lint and dependency/secret checks where compatible with the original project.
+4. Store APK, SHA-256, and build metadata as workflow artifacts.
+5. Keep automatic triggers disabled until a successful manual run is repeatable.
+
+**Acceptance:** successful clean debug build with downloadable APK and matching checksum.
+
+### P2 — Test and integrate Agent Core
+1. Add executable unit tests using the restored project's actual test framework.
+2. Test unknown IDs, invalid args, confirmation denied/approved, cancellation, exception handling, metadata freezing, and immutable argument snapshots.
+3. Map Gemini Live tool-call events to the registry.
+4. Ensure model output is only a proposal; app-side validation, permission checks, and confirmation remain authoritative.
+
+**Acceptance:** tests pass and a controlled, harmless demo tool completes end-to-end without bypassing confirmation rules.
+
+### P3 — Android capabilities
+1. Implement only narrowly scoped Android intents/platform APIs supported by the app's target SDK.
+2. Add permission explanation and denial/revocation handling.
+3. Implement MediaProjection only after explicit system consent, with persistent visible state and a stop action.
+4. Keep Accessibility optional and separate; do not use it for hidden monitoring or sensitive screens.
+5. Add user-controlled task/history storage with clear, export, and delete controls.
+
+**Acceptance:** each capability has an explicit permission lifecycle, visible status, failure handling, and tests.
+
+### P4 — Quality and release
+1. Test microphone, audio routing, foreground service, notification, network loss, and permission denial.
+2. Test on multiple physical devices and Android versions.
+3. Review privacy disclosures, data flow, provider transmission, licensing, and store requirements.
+4. Define versionName/versionCode and protected signing.
+5. Produce a signed release only after all release checks pass.
+
+**Acceptance:** reproducible release build, completed device matrix, privacy/license review, and release artifacts.
+
+## Important constraints
+
+- Do not invent or replace the original Android app structure before inspecting the archive.
+- Do not claim Gemini integration, Android automation, tests, APK, or AAB are complete until each is executed and verified.
+- Do not delete the multipart source archive until a second verified backup exists and a clean build succeeds.
+- Consequential actions must require explicit user confirmation.
+- Microphone and screen capture must be user-started, visible, and stoppable.
+- Keep provider credentials out of source control, build logs, and user-facing diagnostics.
