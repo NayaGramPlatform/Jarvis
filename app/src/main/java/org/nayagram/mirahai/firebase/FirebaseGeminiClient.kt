@@ -32,7 +32,7 @@ class FirebaseGeminiClient private constructor(
     fun newConversation(history: List<Pair<String, String>> = emptyList()): FirebaseChatSession {
         val transcript = ChatContextTranscript.build(history)
 
-        val initialHistory = if (transcript.isBlank()) {
+        val initialHistory = if (transcript.isNullOrBlank()) {
             emptyList()
         } else {
             listOf(
