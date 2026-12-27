@@ -9,6 +9,7 @@ import sys
 import zipfile
 
 MAX_ENTRIES = 20_000
+MAX_ARCHIVE_SIZE = 256 * 1024 * 1024
 MAX_TOTAL_UNCOMPRESSED = 1024 * 1024 * 1024
 MAX_SINGLE_FILE = 512 * 1024 * 1024
 MAX_COMPRESSION_RATIO = 1_000
@@ -24,6 +25,10 @@ def validate_and_extract(archive: pathlib.Path, destination: pathlib.Path) -> in
             raise ValueError("Extraction destination must be a new or empty directory.")
     else:
         destination.mkdir(parents=True, exist_ok=False)
+
+    archive_size = archive.stat().st_size
+    if archive_size > MAX_ARCHIVE_SIZE:
+        raise ValueError(f"Source ZIP exceeds the compressed archive size limit: {archive_size}")
 
     with zipfile.ZipFile(archive) as source:
         members = source.infolist()
@@ -59,6 +64,8 @@ def validate_and_extract(archive: pathlib.Path, destination: pathlib.Path) -> in
                 raise ValueError(f"Encrypted ZIP entries are not supported: {raw_name!r}")
 
             is_directory = is_directory_name or file_type == stat.S_IFDIR
+            if is_directory and member.file_size != 0:
+                raise ValueError(f"Directory entry contains file data: {raw_name!r}")
             if is_directory_name and file_type == stat.S_IFREG:
                 raise ValueError(f"Directory path has regular-file metadata: {raw_name!r}")
             if not is_directory and file_type == stat.S_IFDIR:
