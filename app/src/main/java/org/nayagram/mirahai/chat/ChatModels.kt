@@ -105,19 +105,15 @@ object ConversationTitleFormatter {
     const val MAX_TITLE_CHARS = 60
 
     fun sanitizeCustomTitle(raw: String): String =
-        raw.filterNot { it.isISOControl() }
+        raw.replace(Regex("""\s+"""), " ")
+            .filterNot { it.isISOControl() }
             .trim()
-            .replace(Regex("\\s+"), " ")
             .take(MAX_TITLE_CHARS)
 
     fun displayTitle(customTitle: String?, fallbackMessage: String): String {
         val cleanedCustom = customTitle?.let(::sanitizeCustomTitle).orEmpty()
         if (cleanedCustom.isNotEmpty()) return cleanedCustom
-        val fallback = fallbackMessage
-            .filterNot { it.isISOControl() }
-            .trim()
-            .replace(Regex("\\s+"), " ")
-            .take(MAX_TITLE_CHARS)
+        val fallback = sanitizeCustomTitle(fallbackMessage)
         return fallback.ifBlank { "New chat" }
     }
 }

@@ -15,9 +15,9 @@ object MemoryPolicy {
         Regex("""AIza[0-9A-Za-z_\-]{20,}"""),
         Regex("""ghp_[0-9A-Za-z]{20,}"""),
         Regex("""sk-[0-9A-Za-z_\-]{20,}"""),
-        Regex("""(?i)(password|passwd|passcode|pin|otp|cvv|cvc|secret\s*key|api\s*key|private\s*key)\s*[:=]?\s*\S*"""),
-        Regex("""(?i)(পাসওয়ার্ড|পাসওয়ার্ড|ওটিপি|পিন)"""),
-        Regex("""(?:\d[ -]*?){13,19}""") // Likely payment card number
+        Regex("""(?i)\b(password|passwd|passcode|pin|otp|cvv|cvc|secret\s*key|api\s*key|private\s*key)\b\s*[:=]?\s*\S*"""),
+        Regex("""(পাসওয়ার্ড|পাসওয়ার্ড|ওটিপি|পিন)"""),
+        Regex("""\b(?:\d[ -]*?){13,19}\b""") // Likely payment card number
     )
 
     sealed interface SaveResult {
@@ -41,9 +41,9 @@ object MemoryPolicy {
 
     fun sanitizeUserName(raw: String?): String =
         raw.orEmpty()
+            .replace(Regex("""\s+"""), " ")
             .filterNot { it.isISOControl() }
             .trim()
-            .replace(Regex("""\s+"""), " ")
             .take(MAX_USER_NAME_CHARS)
 
     fun containsLikelySensitiveData(text: String): Boolean =
@@ -57,9 +57,9 @@ object MemoryPolicy {
     ): SaveResult {
         if (!memoryEnabled) return SaveResult.MemoryDisabled
         val normalized = rawText
+            .replace(Regex("""\s+"""), " ")
             .filterNot { it.isISOControl() }
             .trim()
-            .replace(Regex("""\s+"""), " ")
             .take(MAX_NOTE_CHARS)
         if (normalized.isEmpty()) return SaveResult.Blank
         if (existingCount >= MAX_MEMORY_NOTES) return SaveResult.LimitReached
