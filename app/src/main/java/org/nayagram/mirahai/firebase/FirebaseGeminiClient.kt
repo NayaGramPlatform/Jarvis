@@ -1,5 +1,6 @@
 package org.nayagram.mirahai.firebase
 
+import android.content.Context
 import com.google.firebase.Firebase
 import com.google.firebase.ai.ai
 import com.google.firebase.ai.type.GenerativeBackend
@@ -9,12 +10,11 @@ import kotlinx.coroutines.flow.mapNotNull
 /**
  * Firebase AI Logic text client.
  *
- * This client deliberately has no API-key parameter: requests are routed
- * through Firebase AI Logic and protected by Firebase App Check.
- * Call MirahFirebase.initialize(context) before creating/using this client.
+ * There is intentionally no API-key parameter. Use create() so Firebase App
+ * Check is installed before the first Firebase AI Logic request.
  */
-class FirebaseGeminiClient(
-    modelName: String = DEFAULT_MODEL
+class FirebaseGeminiClient private constructor(
+    modelName: String
 ) {
     private val model = Firebase.ai(
         backend = GenerativeBackend.googleAI()
@@ -34,5 +34,19 @@ class FirebaseGeminiClient(
     companion object {
         // Centralized so model selection can later move to Remote Config.
         const val DEFAULT_MODEL = "gemini-4-hydrogen"
+
+        /**
+         * Returns null when the Firebase app has not been registered/configured.
+         * The caller should show a setup message rather than falling back to an
+         * embedded Gemini API key.
+         */
+        fun create(
+            context: Context,
+            modelName: String = DEFAULT_MODEL
+        ): FirebaseGeminiClient? {
+            require(modelName.isNotBlank()) { "Model name must not be blank." }
+            if (!MirahFirebase.initialize(context.applicationContext)) return null
+            return FirebaseGeminiClient(modelName)
+        }
     }
 }
