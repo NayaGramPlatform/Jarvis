@@ -1,6 +1,19 @@
 # Android Build and Setup
 
-The supplied source snapshot uses:
+## Project layout
+
+The Android project lives at the repository root and uses a standard Gradle multi-module layout:
+
+- `settings.gradle.kts` — declares the `:app` module.
+- `build.gradle.kts` — pins Android Gradle Plugin and Kotlin plugin versions.
+- `app/build.gradle.kts` — Android application configuration and dependencies.
+- `app/src/main/AndroidManifest.xml` — application components and permissions.
+- `app/src/main/java/com/jarvis/assistant/` — Kotlin source.
+- `app/src/main/res/` — Android resources.
+- `app/src/main/assets/model-en-us/` — Vosk US-English model.
+- `gradle/wrapper/` — Gradle wrapper files.
+
+## Toolchain
 
 - Android Gradle Plugin: 8.7.2
 - Kotlin: 2.0.20
@@ -15,22 +28,28 @@ The supplied source snapshot uses:
 
 1. Install Android Studio with Android SDK Platform 35 and JDK 17.
 2. Open the repository root (the folder containing `settings.gradle.kts`).
-3. Remove any machine-specific `local.properties`; Android Studio can recreate it locally.
-4. Ensure `gradle.properties` contains no hard-coded SDK or AAPT2 paths from another device.
+3. Let Android Studio create a local `local.properties`; never commit that machine-specific file.
+4. Confirm there are no local SDK paths or credentials in Gradle properties.
 5. Run:
 
 ```bash
 ./gradlew --no-daemon :app:assembleDebug
 ```
 
-The debug APK is normally written to `app/build/outputs/apk/debug/`.
+The debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
+
+## GitHub Actions
+
+The `Android Debug Build` workflow runs on pushes to `main`, pull requests targeting `main`, and manual dispatch. It validates the expected project layout, builds `:app:assembleDebug`, and uploads the debug APK plus its SHA-256 checksum as a 14-day artifact.
+
+The workflow does not sign a Play Store release. No successful CI build has yet been confirmed for the restored layout.
 
 ## Offline wake-word model
 
-The supplied bundle includes a Vosk US-English model under `app/src/main/assets/model-en-us/`. It is large and should be handled separately from normal source commits if repository size limits are a concern. The app's wake-word feature needs this model at runtime. A build without it may compile, but offline wake-word detection will not be functional.
+The Vosk US-English model is bundled under `app/src/main/assets/model-en-us/`. The wake-word feature depends on these assets. Do not remove or replace them without validating runtime behavior.
 
-Only redistribute the model after checking its upstream license and attribution requirements. Do not replace it with an unverified download.
+The model files are third-party assets attributed in the included model README to Alpha Cephei Inc. Confirm the upstream model licence and redistribution requirements before distributing the app or model binaries.
 
-## CI
+## Recovery archive
 
-The repository includes a GitHub Actions debug-build workflow. It can run after the Android source tree is uploaded to the repository. The workflow produces a temporary APK artifact; it does not sign a Play Store release.
+The three `Jarvis-source-clean.zip.part-*` files remain temporarily as a recovery backup. They are not used by the normal build workflow. Remove them only after a clean build and a separate verified backup exist.
