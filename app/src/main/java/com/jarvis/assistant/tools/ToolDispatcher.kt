@@ -104,7 +104,7 @@ class ToolDispatcher(
                 number = args.int("number"),
                 label = args.str("label"),
                 mode = args.str("mode", "tap"),
-                userConfirmed = args.bool("user_confirmed", false)
+                userConfirmed = false // Model-supplied consent is never trusted.
             )
             "type_text" -> screenInspector.typeText(
                 number = args.int("number"),
