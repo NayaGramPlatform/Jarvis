@@ -44,3 +44,10 @@ This is still a standalone foundation. Its trusted UI callback is not yet wired 
 `AgentAuthorizationPolicy.kt` and `OneShotApprovalGate.kt` are model-independent security foundations. They do **not** yet replace the legacy dispatch path in the recovered app archive. The recovered app source is not currently present as a complete Android project tree on this branch, so the legacy call sites have not been patched or build-verified here.
 
 Do not describe the legacy consent vulnerability as fixed until the trusted Android confirmation UI is wired into the dispatcher and tests prove that model-supplied consent fields cannot authorize an action.
+
+
+## Visible confirmation UI component
+
+`AgentActionConfirmationDialog.kt` adds a reusable Compose dialog with explicit Approve and Cancel actions. It displays the exact human-readable action description supplied by the app layer and dismisses through the cancellation callback.
+
+The dialog is committed as a standalone component. It is **not yet connected** to the live tool-dispatch path; the app-level state holder must stage the request, show the dialog, call `approveFromTrustedUi` only from the Approve button callback, then consume the one-shot approval before executing. The Cancel and system-dismiss callbacks must clear the pending request. No risky action should execute while this wiring is incomplete.
