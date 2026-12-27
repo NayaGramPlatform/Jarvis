@@ -10,6 +10,18 @@ import org.junit.Test
 class OneShotApprovalGateTest {
 
     @Test
+    fun approvalGateRejectsReadOnlyAndUnknownTools() {
+        val gate = OneShotApprovalGate(newId = { "approval-invalid-tool" })
+
+        assertThrows(IllegalArgumentException::class.java) {
+            gate.stage(AgentToolCall("inspect_screen", emptyMap()), "Inspect screen")
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            gate.stage(AgentToolCall("unknown_tool", emptyMap()), "Run unknown tool")
+        }
+    }
+
+    @Test
     fun approvalIsBoundToExactToolAndArgumentsAndConsumedOnce() {
         var now = 1_000L
         val gate = OneShotApprovalGate(
