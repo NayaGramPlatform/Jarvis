@@ -35,6 +35,9 @@ class OneShotApprovalGate(
     )
 
     private val entries = LinkedHashMap<String, Entry>()
+    // Never recycle an approval ID during this gate's lifetime: a delayed UI
+    // callback from an older dialog must not target a newer request.
+    private val issuedApprovalIds = HashSet<String>()
 
     init {
         require(ttlMillis in 1..MAX_TTL_MILLIS) { "Approval lifetime must be between 1 ms and 2 minutes." }
@@ -49,7 +52,9 @@ class OneShotApprovalGate(
         // Keep only the newest pending request to prevent stale approvals stacking up.
         entries.clear()
         val id = newId()
-        require(id.isNotBlank() && id !in entries) { "Approval ID must be unique and non-blank." }
+        require(id.isNotBlank() && issuedApprovalIds.add(id)) {
+            "Approval ID must be unique and non-blank for this gate lifetime."
+        }
         val snapshot = immutableSnapshot(call.arguments)
         val expiry = Math.addExact(nowMillis(), ttlMillis)
         entries[id] = Entry(call.toolId, snapshot, fingerprint(call.toolId, snapshot), expiry)
