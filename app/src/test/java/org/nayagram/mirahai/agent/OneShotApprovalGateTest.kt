@@ -10,6 +10,27 @@ import org.junit.Test
 class OneShotApprovalGateTest {
 
     @Test
+    fun approvalDescriptionIsSanitizedAndLengthLimited() {
+        val gate = OneShotApprovalGate(newId = { "approval-safe-description" })
+        val pending = gate.stage(
+            AgentToolCall("open_url", mapOf("url" to "https://example.com")),
+            "  Open\n  example.com\u0000  " + "x".repeat(200),
+        )
+
+        assertFalse(pending.displayDescription.any { it.isISOControl() })
+        assertTrue(pending.displayDescription.startsWith("Open example.com"))
+        assertEquals(OneShotApprovalGate.MAX_DESCRIPTION_LENGTH, pending.displayDescription.length)
+    }
+
+    @Test
+    fun approvalDescriptionContainingOnlyControlCharactersIsRejected() {
+        val gate = OneShotApprovalGate(newId = { "approval-control-description" })
+        assertThrows(IllegalArgumentException::class.java) {
+            gate.stage(AgentToolCall("open_url", mapOf("url" to "https://example.com")), "\u0000\n\t")
+        }
+    }
+
+    @Test
     fun approvalGateRejectsReadOnlyAndUnknownTools() {
         val gate = OneShotApprovalGate(newId = { "approval-invalid-tool" })
 
