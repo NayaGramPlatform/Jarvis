@@ -36,6 +36,22 @@ New JVM tests cover the 700-point sphere invariant, configurable point counts, p
 
 Remaining UI checks: verify the exact five-row settings layout on small screens, confirm API-key test timeout and error paths on-device, verify status/navigation bar contrast on OEM devices, and inspect all remaining screens for any non-monochrome styling.
 
+## Gemini Live, voice switching, and offline wake word — source integrated, device validation pending
+
+The Phase 3–5 implementation is present in the Android source tree:
+
+- **Gemini Live transport:** one model constant (models/gemini-3.1-flash-live-preview), the BidiGenerateContent WebSocket endpoint, AUDIO response setup, selected prebuilt voice, PromptBuilder system instruction, 600 ms automatic activity detection, input transcription, and function declarations.
+- **WebSocket frames and errors:** both text and binary frames are parsed as UTF-8 JSON; closing codes and HTTP failure codes are surfaced through the transient status callback.
+- **Microphone capture:** 16 kHz mono PCM, 640-byte/20 ms chunks, VOICE_COMMUNICATION with MIC fallback, RECORDSTATE_RECORDING validation, optional AEC/NS, and the initial 180 ms send mute.
+- **Playback and routing:** 24 kHz mono streaming AudioTrack, low-latency mode, urgent-audio playback thread, generation-based interruption/queue flush, transient communication audio focus, and headset-aware speaker routing.
+- **Session lifecycle:** connection chime, 10-second idle timeout, bounded transient reconnects, and a voice-switch reconnect path.
+- **Voice preview and switching:** preview saves the selected voice, sends the requested sample turn, streams the response, and closes the preview session; set_voice validates against the eight supported voices and persists the selection.
+- **Offline wake word:** the Vosk English model is bundled under assets/model-en-us/, model file extensions are configured as uncompressed Android assets, the model is copied recursively to app-private storage once, and the wake listener runs through a microphone foreground service.
+
+A reconnect race was found during review: callbacks from a socket being replaced could arrive after the new socket connected and incorrectly stop the active session. The session now ignores callbacks from stale socket instances, detaches the old socket before closing it, and applies a two-retry limit to transient close/goAway/failure reconnects.
+
+**Verification boundary:** these are source-level findings, not proof of live API connectivity or device audio behavior. A successful clean Gradle build, Gemini API test with a real key, physical-device routing/AEC checks, background wake-word checks, and OEM-specific foreground-service checks are still pending.
+
 ## Agent safety foundation — present, not integrated
 
 The following files have been brought into the Android source tree:
