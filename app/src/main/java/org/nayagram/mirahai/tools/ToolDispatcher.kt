@@ -69,8 +69,9 @@ class ToolDispatcher(
 
         // Reject unknown tool names distinctly; never let an unregistered tool
         // reach execution or masquerade as a user-approval request.
-        val risk = ToolRiskClassifier.riskFor(name)
-            ?: return recordAndReturn(name, fail("unknown_tool", "This tool is not registered."))
+        if (ToolRiskClassifier.riskFor(name) == null) {
+            return recordAndReturn(name, fail("unknown_tool", "This tool is not registered."))
+        }
 
         // Fail closed for every consequential tool until a trusted Compose
         // approval is connected. Model-supplied consent fields are ignored.
