@@ -35,7 +35,7 @@ class WakeWordEngine(private val context: Context) {
                 return false
             }
 
-            val grammar = """["hey jarvis","ok jarvis","jarvis","[unk]"]"""
+            val grammar = """["hey mirah","hey jarvis","ok jarvis","jarvis","[unk]"]"""
             val rec = try {
                 Recognizer(model, SAMPLE_RATE.toFloat(), grammar)
             } catch (_: Throwable) {
@@ -86,7 +86,7 @@ class WakeWordEngine(private val context: Context) {
                         }
                     }
                 }
-            }, "JarvisWakeWord")
+            }, "MirahWakeWord")
             recordThread = thread
             thread.start()
             return true
