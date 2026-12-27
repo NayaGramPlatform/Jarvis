@@ -30,7 +30,7 @@ The signed release workflow is [android-release.yml](.github/workflows/android-r
 
 ## Firebase AI Logic foundation
 
-The repository includes the Firebase AI Logic Android SDK, a build-aware App Check initializer, and an initial text/streaming client. The Firebase Android client configuration is present at `app/google-services.json`; restrict its Android API key to the app package, signing fingerprints, and required APIs. The new client is not yet connected to the chat UI, and the existing Gemini Live WebSocket voice path has not yet been migrated. See [Firebase AI Logic setup](docs/FIREBASE-AI-LOGIC-SETUP.md) for the required console configuration and current migration boundary.
+The repository includes the Firebase AI Logic Android SDK, a build-aware App Check initializer, and an initial text/streaming client. The Firebase Android client configuration is present at `app/google-services.json`; restrict its Android API key to the app package, signing fingerprints, and required APIs. The Firebase text client now exposes an in-memory multi-turn chat session with serialized streaming requests, but it is not yet connected to a chat UI or persistent history. The existing Gemini Live WebSocket voice path has not yet been migrated. See [Firebase AI Logic setup](docs/FIREBASE-AI-LOGIC-SETUP.md) for the required console configuration and current migration boundary.
 
 ## Agent safety foundation
 
