@@ -20,6 +20,9 @@ class FirebaseGeminiClient private constructor(
         backend = GenerativeBackend.googleAI()
     ).generativeModel(modelName)
 
+    /** Starts an isolated multi-turn conversation; history stays in this session's memory. */
+    fun newConversation(): FirebaseChatSession = FirebaseChatSession(model.startChat())
+
     suspend fun generateText(prompt: String): String {
         require(prompt.isNotBlank()) { "Prompt must not be blank." }
         return model.generateContent(prompt).text.orEmpty()
