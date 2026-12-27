@@ -1,22 +1,16 @@
 # Jarvis — NayaGramPlatform
 
-Native Android voice assistant built with Kotlin and Jetpack Compose.
+Jarvis is a native Android voice-assistant project built with Kotlin and Jetpack Compose.
 
 ## Android project
 
-The repository uses the standard Gradle multi-module layout:
+- **Application ID:** `com.jarvis.assistant`
+- **Module:** `:app`
+- **Toolchain:** JDK 17, Gradle 8.9, Android Gradle Plugin 8.7.2, Kotlin 2.0.20
+- **SDK:** compileSdk 35, minSdk 26, targetSdk 34
+- **Voice:** Gemini Live network voice session and on-device Vosk wake-word model
 
-- `app/` — Android application module.
-- `app/src/main/java/com/jarvis/assistant/` — Kotlin source.
-- `app/src/main/res/` — Android resources.
-- `app/src/main/assets/model-en-us/` — bundled Vosk US-English model.
-- `gradle/wrapper/` — pinned Gradle wrapper.
-
-**Application ID:** `com.jarvis.assistant`
-
-**Toolchain:** JDK 17, Gradle 8.9, Android Gradle Plugin 8.7.2, Kotlin 2.0.20, compileSdk 35, minSdk 26, targetSdk 34.
-
-## Build a debug APK
+## Build
 
 Open the repository root in Android Studio, or run:
 
@@ -24,32 +18,39 @@ Open the repository root in Android Studio, or run:
 ./gradlew --no-daemon :app:assembleDebug
 ```
 
-The APK is generated at:
+Expected output:
 
 `app/build/outputs/apk/debug/app-debug.apk`
 
-GitHub Actions runs the same build for pushes to `main`, pull requests, and manual dispatch. The APK is uploaded as a temporary workflow artifact; it is not a Play Store-signed release.
+GitHub Actions builds a debug APK and uploads it with a SHA-256 checksum as a temporary artifact. A debug APK is not a Play Store-signed release.
 
-## Voice and network behavior
+## Agent safety foundation
 
-Jarvis includes Gemini Live connectivity and an on-device Vosk wake-word model. Live voice requests send audio to Google's Generative Language service. Review the privacy and permission documentation before enabling network voice, microphone, contacts, calling, or optional Accessibility features.
+The `agent/` package contains a typed tool registry, risk policy, one-shot approval gate, and reusable Compose confirmation dialog. These are foundational components; **they are not yet wired into the legacy Gemini Live `ToolDispatcher`**.
 
-## Security status
+The legacy dispatcher still accepts model-supplied `user_confirmed` Boolean arguments for consequential screen taps and contact calls. Do not treat those actions as safely authorized until the app uses trusted UI confirmation bound to the exact action and target, consumes approval once, and has executable tests.
 
-This repository is under active development. Device-changing and externally consequential actions must be gated by a trusted, visible in-app confirmation—not by a model-supplied Boolean or prompt instruction. The legacy tool-dispatch consent path still requires remediation and verification before distributing the app.
+See:
+- [Agent architecture](docs/ANDROID-AGENT-ARCHITECTURE.md)
+- [Consent boundary audit](docs/SECURITY-CONSENT-BOUNDARY-AUDIT.md)
+- [Agent test plan](docs/AGENT-TOOL-REGISTRY-TEST-PLAN.md)
 
-## Source archive backup
+## Privacy and permissions
 
-The multipart `Jarvis-source-clean.zip.part-*` files are retained temporarily as a recovery backup. They are not used by the normal build workflow and should only be removed after a clean build and a separate backup have been verified.
+Gemini Live sends microphone audio to Google's Generative Language service. The Vosk wake-word model is on-device; the overall assistant is not fully offline. Review [Privacy and permissions](docs/PRIVACY-AND-PERMISSIONS.md) before enabling microphone, contacts, phone, or Accessibility features.
+
+## Recovery backup
+
+The multipart `Jarvis-source-clean.zip.part-*` archive is retained temporarily as a recovery backup. It is not used by the normal build workflow. Keep it until a clean build and a separate backup have both been verified.
 
 ## Documentation
 
 - [Build and setup](docs/BUILD-AND-SETUP.md)
-- [Privacy and permissions](docs/PRIVACY-AND-PERMISSIONS.md)
+- [Implementation status](docs/IMPLEMENTATION-STATUS.md)
 - [Roadmap](docs/ROADMAP.md)
+- [Security policy](SECURITY.md)
 - [Contributing](CONTRIBUTING.md)
-- [Security](SECURITY.md)
 
-## Licence
+## Licensing
 
-No project-wide licence has been selected. Do not assume the project or bundled model assets are freely reusable. Third-party libraries and model files may have separate terms.
+No project-wide licence has been selected. Do not assume the project or bundled third-party model assets are freely reusable. Review each dependency and asset's terms before redistribution.
