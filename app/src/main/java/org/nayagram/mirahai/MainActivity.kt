@@ -107,7 +107,7 @@ class MainActivity : ComponentActivity() {
                             fadeIn(animationSpec = tween(220)) togetherWith
                                 fadeOut(animationSpec = tween(180))
                         },
-                        label = "jarvis_nav"
+                        label = "mirah_nav"
                     ) { currentRoute ->
                         when (currentRoute) {
                             Route.HOME -> HomeScreen(
@@ -260,7 +260,7 @@ private fun BatteryExemptionOverlay(
             )
             Spacer(modifier = Modifier.height(14.dp))
             Text(
-                text = "Allow unrestricted battery use so Jarvis can keep listening for \"hey jarvis\" when the screen is off.",
+                text = "Allow unrestricted battery use so Mirah can keep listening for \"Hey Mirah\" when the screen is off. You can change this anytime in system settings.",
                 style = JarvisTypography.bodyLight,
                 color = palette.secondary
             )
