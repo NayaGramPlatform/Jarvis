@@ -155,6 +155,25 @@ class SourceZipValidationTests(unittest.TestCase):
             finally:
                 validator.MAX_COMPRESSION_RATIO = original_limit
 
+    def test_compressed_archive_size_limit_is_enforced(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = pathlib.Path(temporary)
+            archive = self.make_zip(root, [("safe.txt", "safe")])
+            original_limit = validator.MAX_ARCHIVE_SIZE
+            try:
+                validator.MAX_ARCHIVE_SIZE = archive.stat().st_size - 1
+                with self.assertRaisesRegex(ValueError, "archive size limit"):
+                    validator.validate_and_extract(archive, root / "out")
+            finally:
+                validator.MAX_ARCHIVE_SIZE = original_limit
+
+    def test_directory_entry_with_file_data_is_rejected(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = pathlib.Path(temporary)
+            archive = self.make_zip(root, [("folder/", "unexpected")])
+            with self.assertRaisesRegex(ValueError, "contains file data"):
+                validator.validate_and_extract(archive, root / "out")
+
     def test_single_file_size_limit_is_enforced(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = pathlib.Path(temporary)
