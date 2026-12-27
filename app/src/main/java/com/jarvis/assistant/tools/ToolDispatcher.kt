@@ -139,7 +139,7 @@ class ToolDispatcher(
             )
             "call_contact" -> directTools.callContact(
                 name = args.str("name"),
-                userConfirmed = args.bool("user_confirmed", false)
+                userConfirmed = false // No model-provided approval is accepted.
             )
             "set_voice" -> handleSetVoice(args.str("name"))
             "task_done" -> {
