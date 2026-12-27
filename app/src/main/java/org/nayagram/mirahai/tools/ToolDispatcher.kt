@@ -60,6 +60,7 @@ class ToolDispatcher(
         )
     }
 
+    @Synchronized
     fun dispatch(name: String, args: JsonObject): JsonObject {
         if (cancelled.get()) {
             return recordAndReturn(name, fail("cancelled", "Stopped by user."))
