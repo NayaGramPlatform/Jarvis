@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import org.nayagram.mirahai.agent.AgentActionConfirmationDialog
 import org.nayagram.mirahai.firebase.MirahFirebase
+import org.nayagram.mirahai.ui.chat.FirebaseChatScreen
 import org.nayagram.mirahai.service.JarvisController
 import org.nayagram.mirahai.ui.home.HomeScreen
 import org.nayagram.mirahai.ui.settings.AccessibilityExplainerView
@@ -60,6 +61,7 @@ class MainActivity : ComponentActivity() {
 
     private enum class Route {
         HOME,
+        CHAT,
         SETTINGS,
         API_KEY,
         VOICE_PICKER,
@@ -100,7 +102,7 @@ class MainActivity : ComponentActivity() {
             BackHandler(enabled = route != Route.HOME) {
                 route = when (route) {
                     Route.API_KEY, Route.VOICE_PICKER, Route.ACCESSIBILITY_EXPLAINER -> Route.SETTINGS
-                    Route.SETTINGS -> Route.HOME
+                    Route.CHAT, Route.SETTINGS -> Route.HOME
                     Route.HOME -> Route.HOME
                 }
             }
@@ -116,13 +118,18 @@ class MainActivity : ComponentActivity() {
                         label = "mirah_nav"
                     ) { currentRoute ->
                         when (currentRoute) {
+                            Route.CHAT -> FirebaseChatScreen(
+                                onBack = { route = Route.HOME }
+                            )
+
                             Route.HOME -> HomeScreen(
                                 orbState = orbState,
                                 audioLevel = audioLevel,
                                 hasApiKey = hasApiKey,
                                 transientError = transientError,
                                 onOrbTap = { controller.toggleManualSession() },
-                                onOpenSettings = { route = Route.SETTINGS }
+                                onOpenSettings = { route = Route.SETTINGS },
+                                onOpenChat = { route = Route.CHAT }
                             )
 
                             Route.SETTINGS -> SettingsScreen(
