@@ -3,11 +3,9 @@ package org.nayagram.mirahai.ui.chat
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.weight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -32,8 +30,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.Dispatchers
 import org.nayagram.mirahai.data.ChatHistoryStore
 import org.nayagram.mirahai.firebase.FirebaseChatSession
 import org.nayagram.mirahai.firebase.FirebaseGeminiClient
@@ -134,7 +130,6 @@ fun FirebaseChatScreen(onBack: () -> Unit) {
                     busy = false
                     messages.clear()
                     error = null
-                    messages.clear()
                     session = client?.newConversation()
                     scope.launch {
                         conversationId = historyStore.newConversationId()
