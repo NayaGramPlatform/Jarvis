@@ -78,4 +78,42 @@ class OneShotApprovalGateTest {
         assertTrue(gate.approveFromTrustedUi(second.approvalId))
         assertEquals(secondCall.arguments, gate.consume(second.approvalId, secondCall)?.arguments)
     }
+
+    @Test
+    fun approvalCannotBeConsumedForDifferentTool() {
+        val gate = OneShotApprovalGate(newId = { "approval-wrong-tool" })
+        val original = AgentToolCall("open_url", mapOf("url" to "https://safe.example"))
+        val otherTool = AgentToolCall("call_contact", mapOf("name" to "Alex"))
+        val pending = gate.stage(original, "Open safe.example")
+
+        assertTrue(gate.approveFromTrustedUi(pending.approvalId))
+        assertNull(gate.consume(pending.approvalId, otherTool))
+        assertNull(gate.consume(pending.approvalId, original))
+    }
+
+    @Test
+    fun pendingRequestCannotBeConsumedBeforeTrustedApproval() {
+        val gate = OneShotApprovalGate(newId = { "approval-not-yet-approved" })
+        val call = AgentToolCall("set_timer", mapOf("seconds" to "60"))
+        val pending = gate.stage(call, "Set a timer")
+
+        assertNull(gate.consume(pending.approvalId, call))
+        assertTrue(gate.approveFromTrustedUi(pending.approvalId))
+        assertEquals(call.arguments, gate.consume(pending.approvalId, call)?.arguments)
+    }
+
+    @Test
+    fun stagedArgumentsAreAnImmutableSnapshotOfCallerInput() {
+        val mutableArguments = linkedMapOf("url" to "https://original.example")
+        val gate = OneShotApprovalGate(newId = { "approval-snapshot" })
+        val call = AgentToolCall("open_url", mutableArguments)
+        val pending = gate.stage(call, "Open original.example")
+
+        mutableArguments["url"] = "https://changed.example"
+        assertTrue(gate.approveFromTrustedUi(pending.approvalId))
+        val approved = gate.consume(pending.approvalId, call)
+
+        assertEquals("https://original.example", approved?.arguments?.get("url"))
+    }
+
 }
