@@ -18,6 +18,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -31,6 +32,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import org.nayagram.mirahai.data.ChatHistoryStore
 import org.nayagram.mirahai.firebase.FirebaseChatSession
 import org.nayagram.mirahai.firebase.FirebaseGeminiClient
 
@@ -41,6 +45,7 @@ private data class ChatLine(val id: Long, val isUser: Boolean, val text: String)
 fun FirebaseChatScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val client = remember(context) { FirebaseGeminiClient.create(context) }
+    val historyStore = remember(context) { ChatHistoryStore(context) }
     val messages = remember { mutableStateListOf<ChatLine>() }
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
@@ -50,11 +55,32 @@ fun FirebaseChatScreen(onBack: () -> Unit) {
     var error by remember { mutableStateOf<String?>(null) }
     var activeJob by remember { mutableStateOf<Job?>(null) }
     var nextId by remember { mutableStateOf(1L) }
+    var conversationId by remember { mutableStateOf<String?>(null) }
+    var historyReady by remember { mutableStateOf(false) }
+
+    LaunchedEffect(historyStore) {
+        val restoredId = historyStore.latestConversationId()
+        val selectedId = restoredId ?: historyStore.newConversationId()
+        conversationId = selectedId
+        val saved = historyStore.loadMessages(selectedId)
+        messages.clear()
+        saved.forEach { item ->
+            messages.add(
+                ChatLine(
+                    id = nextId++,
+                    isUser = item.role == ChatHistoryStore.ROLE_USER,
+                    text = item.content
+                )
+            )
+        }
+        historyReady = true
+    }
 
     fun send() {
         val prompt = input.trim()
         val activeSession = session
-        if (prompt.isBlank() || busy || activeSession == null) return
+        val activeConversationId = conversationId
+        if (prompt.isBlank() || busy || activeSession == null || activeConversationId == null || !historyReady) return
         input = ""
         error = null
         messages.add(ChatLine(nextId++, true, prompt))
@@ -64,11 +90,15 @@ fun FirebaseChatScreen(onBack: () -> Unit) {
         activeJob = scope.launch {
             val response = StringBuilder()
             try {
+                historyStore.saveMessage(activeConversationId, ChatHistoryStore.ROLE_USER, prompt)
                 activeSession.streamMessage(prompt).collect { chunk ->
                     response.append(chunk)
                     val index = messages.indexOfFirst { it.id == answerId }
                     if (index >= 0) messages[index] = ChatLine(answerId, false, response.toString())
                     if (messages.isNotEmpty()) listState.animateScrollToItem(messages.lastIndex)
+                }
+                if (response.isNotEmpty()) {
+                    historyStore.saveMessage(activeConversationId, ChatHistoryStore.ROLE_ASSISTANT, response.toString())
                 }
                 if (response.isEmpty()) {
                     val index = messages.indexOfFirst { it.id == answerId }
@@ -104,9 +134,14 @@ fun FirebaseChatScreen(onBack: () -> Unit) {
                     busy = false
                     messages.clear()
                     error = null
+                    messages.clear()
                     session = client?.newConversation()
+                    scope.launch {
+                        conversationId = historyStore.newConversationId()
+                        historyReady = true
+                    }
                 },
-                enabled = !busy
+                enabled = !busy && historyReady
             ) { Text("New") }
         }
 
@@ -117,7 +152,7 @@ fun FirebaseChatScreen(onBack: () -> Unit) {
             )
         } else {
             Text(
-                "Streaming · Bengali and English",
+                "Streaming · Bengali and English · saved on this device",
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.secondary
             )
@@ -144,6 +179,11 @@ fun FirebaseChatScreen(onBack: () -> Unit) {
             }
         }
 
+        Text(
+            "Saved locally on this device. Starting a restored chat creates a fresh AI context.",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.secondary
+        )
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         if (busy) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -160,13 +200,13 @@ fun FirebaseChatScreen(onBack: () -> Unit) {
                 value = input,
                 onValueChange = { input = it },
                 modifier = Modifier.weight(1f),
-                enabled = client != null && !busy,
+                enabled = client != null && !busy && historyReady,
                 placeholder = { Text("Message in Bangla or English…") },
                 maxLines = 4
             )
             Button(
                 onClick = { send() },
-                enabled = client != null && !busy && input.isNotBlank()
+                enabled = client != null && !busy && historyReady && input.isNotBlank()
             ) { Text("Send") }
         }
     }
