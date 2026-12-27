@@ -58,3 +58,10 @@ The dialog is committed as a standalone component. It is **not yet connected** t
 The gate now copies staged and consumed argument maps into unmodifiable snapshots and uses overflow-checked expiry arithmetic. A blank approval ID is rejected. This reduces accidental mutation and invalid-expiry edge cases in the standalone approval primitive.
 
 Verification status: source committed; GitHub file read-back and content review are the available checks in this environment. No Kotlin unit test or Android build has been executed. The gate is still not wired into the legacy dispatcher, so this does not close the original model-controlled-consent issue.
+
+
+## Local standalone Kotlin smoke check (2026-12-27)
+
+A standalone Kotlin/JVM smoke harness was compiled with the locally available Kotlin compiler and exercised the current approval-gate behavior: exact-action approval, replay rejection, missing-approval rejection, argument-tampering rejection, expiry, invalid TTL, overflow-safe expiry, and unmodifiable returned arguments. The harness passed.
+
+Scope limitation: this was an isolated JVM smoke check, not the Android/Gradle project build and not an executable test committed to the Android test source set. It does not establish UI/dispatcher integration. The complete Android project is still absent from the feature branch, and no APK has been built.
