@@ -10,6 +10,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Previews a chosen voice by opening a short Gemini Live session and streaming a single sample line.
@@ -20,10 +21,12 @@ class VoicePreviewPlayer(
 ) {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private var currentClient: GeminiLiveClient? = null
-    private var currentPlayer: PcmPlayer? = null
-    private var currentRouter: AudioSessionRouter? = null
-    private var timeoutJob: Job? = null
+    private val generation = AtomicLong(0L)
+
+    @Volatile private var currentClient: GeminiLiveClient? = null
+    @Volatile private var currentPlayer: PcmPlayer? = null
+    @Volatile private var currentRouter: AudioSessionRouter? = null
+    @Volatile private var timeoutJob: Job? = null
 
     fun playPreview(
         voiceName: String,
@@ -31,6 +34,7 @@ class VoicePreviewPlayer(
         onError: (String) -> Unit
     ) {
         stop()
+        val previewGeneration = generation.incrementAndGet()
         prefs.setVoice(voiceName)
 
         val apiKey = prefs.getApiKey()
@@ -51,8 +55,10 @@ class VoicePreviewPlayer(
 
         timeoutJob = scope.launch {
             delay(12_000L)
-            stop()
-            onState(null)
+            if (generation.get() == previewGeneration && currentClient === client) {
+                stop()
+                onState(null)
+            }
         }
 
         client.connect(
@@ -62,22 +68,28 @@ class VoicePreviewPlayer(
             includeTools = false,
             listener = object : GeminiLiveClient.Listener {
                 override fun onSetupComplete() {
+                    if (!isCurrent(previewGeneration, client)) return
                     client.sendClientUserText("Say only: Hi, this is my new voice.")
                 }
 
                 override fun onAudioChunk(pcmBytes: ByteArray) {
+                    if (!isCurrent(previewGeneration, client)) return
                     player.enqueue(pcmBytes)
                 }
 
                 override fun onInterrupted() {
+                    if (!isCurrent(previewGeneration, client)) return
                     player.interrupt()
                 }
 
                 override fun onTurnComplete() {
+                    if (!isCurrent(previewGeneration, client)) return
                     scope.launch {
                         player.awaitDrain(6_000L)
-                        stop()
-                        onState(null)
+                        if (isCurrent(previewGeneration, client)) {
+                            stop()
+                            onState(null)
+                        }
                     }
                 }
 
@@ -86,11 +98,13 @@ class VoicePreviewPlayer(
                 override fun onGoAway() {}
 
                 override fun onClosed(code: Int, reason: String) {
+                    if (!isCurrent(previewGeneration, client)) return
                     stop()
                     onState(null)
                 }
 
                 override fun onFailure(errorSummary: String, isTransient: Boolean) {
+                    if (!isCurrent(previewGeneration, client)) return
                     stop()
                     onError(errorSummary)
                     onState(null)
@@ -99,14 +113,27 @@ class VoicePreviewPlayer(
         )
     }
 
+    private fun isCurrent(id: Long, client: GeminiLiveClient): Boolean {
+        return generation.get() == id && currentClient === client
+    }
+
+    @Synchronized
     fun stop() {
+        generation.incrementAndGet()
         timeoutJob?.cancel()
         timeoutJob = null
-        runCatching { currentClient?.close(1000, "preview_done") }
+
+        // Detach resources before closing: late callbacks from the previous preview
+        // must never stop or update a newer preview session.
+        val oldClient = currentClient
+        val oldPlayer = currentPlayer
+        val oldRouter = currentRouter
         currentClient = null
-        runCatching { currentPlayer?.stop() }
         currentPlayer = null
-        runCatching { currentRouter?.release() }
         currentRouter = null
+
+        runCatching { oldClient?.close(1000, "preview_done") }
+        runCatching { oldPlayer?.stop() }
+        runCatching { oldRouter?.release() }
     }
 }
