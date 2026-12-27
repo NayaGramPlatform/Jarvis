@@ -23,7 +23,8 @@ import java.util.concurrent.atomic.AtomicReference
 class ToolDispatcher(
     context: Context,
     private val prefs: JarvisPreferences,
-    private val onVoiceSwitched: (String) -> Unit
+    private val onVoiceSwitched: (String) -> Unit,
+    private val trustedApprovalVerifier: ((toolName: String, args: Map<String, String>) -> Boolean)? = null
 ) {
 
     data class AuditEntry(val timestampMs: Long, val tool: String, val ok: Boolean)

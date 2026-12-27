@@ -71,8 +71,7 @@ class MirahMemoryStore(context: Context) {
         if (!isMemoryEnabled()) return ""
         val notes = _notesFlow.value
         if (notes.isEmpty()) return ""
-        return notes.joinToString("
-") { "- ${it.text}" }
+        return notes.joinToString("\n") { "- ${it.text}" }
     }
 
     private fun loadNotesInternal(): List<MemoryNote> {

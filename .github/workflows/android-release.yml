@@ -245,7 +245,7 @@ jobs:
         env:
           RELEASE_STORE_FILE: ${{ runner.temp }}/mirah-ai-release.jks
           RELEASE_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          RELEASE_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          RELEASE_STORE_PASSWORD: ${{ secrets.KEY_PASSWORD }}
           RELEASE_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD_2 }}
         run: |
           set -euo pipefail

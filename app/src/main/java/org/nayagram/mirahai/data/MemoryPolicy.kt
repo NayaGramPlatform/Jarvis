@@ -43,7 +43,7 @@ object MemoryPolicy {
         raw.orEmpty()
             .filterNot { it.isISOControl() }
             .trim()
-            .replace(Regex("\s+"), " ")
+            .replace(Regex("""\s+"""), " ")
             .take(MAX_USER_NAME_CHARS)
 
     fun containsLikelySensitiveData(text: String): Boolean =
@@ -59,7 +59,7 @@ object MemoryPolicy {
         val normalized = rawText
             .filterNot { it.isISOControl() }
             .trim()
-            .replace(Regex("\s+"), " ")
+            .replace(Regex("""\s+"""), " ")
             .take(MAX_NOTE_CHARS)
         if (normalized.isEmpty()) return SaveResult.Blank
         if (existingCount >= MAX_MEMORY_NOTES) return SaveResult.LimitReached
