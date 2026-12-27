@@ -4,6 +4,24 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+// Read signing values from Gradle -P properties first, then environment variables.
+fun signingValue(propertyName: String, environmentName: String): String? =
+    providers.gradleProperty(propertyName).orNull
+        ?: providers.environmentVariable(environmentName).orNull
+
+val releaseStoreFilePath = signingValue("RELEASE_STORE_FILE", "RELEASE_STORE_FILE")
+val releaseKeyAlias = signingValue("RELEASE_KEY_ALIAS", "RELEASE_KEY_ALIAS")
+val releaseStorePassword = signingValue("RELEASE_STORE_PASSWORD", "RELEASE_STORE_PASSWORD")
+val releaseKeyPassword = signingValue("RELEASE_KEY_PASSWORD", "RELEASE_KEY_PASSWORD")
+val releaseStoreFile = releaseStoreFilePath?.takeIf { it.isNotBlank() }?.let(::file)
+val hasReleaseKeystore = releaseStoreFile?.isFile == true
+
+if (hasReleaseKeystore) {
+    require(!releaseKeyAlias.isNullOrBlank()) { "RELEASE_KEY_ALIAS is required when the release keystore exists." }
+    require(!releaseStorePassword.isNullOrBlank()) { "RELEASE_STORE_PASSWORD is required when the release keystore exists." }
+    require(!releaseKeyPassword.isNullOrBlank()) { "RELEASE_KEY_PASSWORD is required when the release keystore exists." }
+}
+
 android {
     namespace = "com.jarvis.assistant"
     compileSdk = 35
@@ -16,9 +34,24 @@ android {
         versionName = "1.0"
     }
 
+    signingConfigs {
+        if (hasReleaseKeystore) {
+            create("release") {
+                storeFile = releaseStoreFile
+                storeType = "JKS"
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
+            if (hasReleaseKeystore) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
     }
 
