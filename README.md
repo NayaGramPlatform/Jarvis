@@ -28,6 +28,10 @@ GitHub Actions builds a debug APK and uploads it with a SHA-256 checksum as a te
 
 The signed release workflow is [android-release.yml](.github/workflows/android-release.yml). It expects the repository Actions secrets `KEYSTORE_BASE64`, `KEY_ALIAS`, `KEY_PASSWORD`, and `KEY_PASSWORD_2`. Never commit the keystore or secret values.
 
+## Firebase AI Logic foundation
+
+The repository includes the Firebase AI Logic Android SDK, a build-aware App Check initializer, and an initial text/streaming client. Add the private `app/google-services.json` for the Firebase project before using Firebase AI Logic. The new client is not yet connected to the chat UI, and the existing Gemini Live WebSocket voice path has not yet been migrated. See [Firebase AI Logic setup](docs/FIREBASE-AI-LOGIC-SETUP.md) for the required console configuration and current migration boundary.
+
 ## Agent safety foundation
 
 The `agent/` package contains a typed tool registry, risk policy, one-shot approval gate, and reusable Compose confirmation dialog. These are foundational components; **they are not yet wired into the legacy Gemini Live `ToolDispatcher`**.
