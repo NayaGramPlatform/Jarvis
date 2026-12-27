@@ -51,3 +51,10 @@ Do not describe the legacy consent vulnerability as fixed until the trusted Andr
 `AgentActionConfirmationDialog.kt` adds a reusable Compose dialog with explicit Approve and Cancel actions. It displays the exact human-readable action description supplied by the app layer and dismisses through the cancellation callback.
 
 The dialog is committed as a standalone component. It is **not yet connected** to the live tool-dispatch path; the app-level state holder must stage the request, show the dialog, call `approveFromTrustedUi` only from the Approve button callback, then consume the one-shot approval before executing. The Cancel and system-dismiss callbacks must clear the pending request. No risky action should execute while this wiring is incomplete.
+
+
+## One-shot gate hardening update
+
+The gate now copies staged and consumed argument maps into unmodifiable snapshots and uses overflow-checked expiry arithmetic. A blank approval ID is rejected. This reduces accidental mutation and invalid-expiry edge cases in the standalone approval primitive.
+
+Verification status: source committed; GitHub file read-back and content review are the available checks in this environment. No Kotlin unit test or Android build has been executed. The gate is still not wired into the legacy dispatcher, so this does not close the original model-controlled-consent issue.
