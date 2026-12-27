@@ -4,7 +4,7 @@ on:
   push:
     branches: [JMasterT]
   pull_request:
-    branches: [main]
+    branches: [JMasterT]
   workflow_dispatch:
 
 permissions:
@@ -28,7 +28,7 @@ jobs:
         run: python3 -m unittest discover -s .github/scripts -p 'test_*.py' -v
 
   debug-build:
-    needs: validator-tests:
+    needs: validator-tests
     name: Verify and build Android debug APK
     runs-on: ubuntu-latest
     timeout-minutes: 60
