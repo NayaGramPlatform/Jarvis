@@ -75,6 +75,7 @@ fun FirebaseChatScreen(onBack: () -> Unit) {
                 )
             )
         }
+        session = client?.newConversation(saved.map { it.role to it.content })
         historyItems = historyStore.listConversations()
         historyReady = true
     }
@@ -207,7 +208,9 @@ fun FirebaseChatScreen(onBack: () -> Unit) {
                                                         )
                                                     }
                                                     conversationId = item.id
-                                                    session = client?.newConversation()
+                                                    session = client?.newConversation(
+                                                        restored.map { it.role to it.content }
+                                                    )
                                                     historyReady = true
                                                     showHistory = false
                                                 }
