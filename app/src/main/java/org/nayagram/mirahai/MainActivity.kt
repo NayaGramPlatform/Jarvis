@@ -44,6 +44,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import org.nayagram.mirahai.agent.AgentActionConfirmationDialog
 import org.nayagram.mirahai.service.JarvisController
 import org.nayagram.mirahai.ui.home.HomeScreen
 import org.nayagram.mirahai.ui.settings.AccessibilityExplainerView
@@ -88,6 +89,7 @@ class MainActivity : ComponentActivity() {
             val selectedVoice by controller.prefs.voiceFlow.collectAsState()
             val wakeWordEnabled by controller.prefs.wakeWordEnabledFlow.collectAsState()
             val transientError by controller.transientError.collectAsState()
+            val pendingActionApproval by controller.pendingActionApproval.collectAsState()
 
             var route by remember { mutableStateOf(Route.HOME) }
 
@@ -163,6 +165,12 @@ class MainActivity : ComponentActivity() {
                             )
                         }
                     }
+
+                    AgentActionConfirmationDialog(
+                        pending = pendingActionApproval,
+                        onApprove = controller::approveAction,
+                        onCancel = controller::cancelActionApproval
+                    )
 
                     if (showBatteryPrompt) {
                         BatteryExemptionOverlay(
