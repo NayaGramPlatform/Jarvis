@@ -45,7 +45,8 @@ fun HomeScreen(
     hasApiKey: Boolean,
     transientError: String?,
     onOrbTap: () -> Unit,
-    onOpenSettings: () -> Unit
+    onOpenSettings: () -> Unit,
+    onOpenChat: () -> Unit
 ) {
     val palette = LocalJarvisPalette.current
 
@@ -71,6 +72,20 @@ fun HomeScreen(
             .safeDrawingPadding()
             .padding(horizontal = 24.dp, vertical = 20.dp)
     ) {
+        Text(
+            text = "chat",
+            style = JarvisTypography.statusMono,
+            color = palette.secondary,
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onOpenChat
+                )
+                .padding(4.dp)
+        )
+
         Text(
             text = "settings",
             style = JarvisTypography.statusMono,
