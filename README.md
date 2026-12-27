@@ -2,12 +2,12 @@
 
 Mirah AI is a native Android voice-assistant project built with Kotlin and Jetpack Compose.
 
-> **Brand migration status:** The user-facing app label and Gradle root project are now Mirah AI. The Android namespace and application ID are intentionally still `com.jarvis.assistant` until the Kotlin package, manifest references, resources, and build checks can be migrated together safely. The planned Play Store application ID is `org.nayagram.mirahai`.
+> **Brand migration status:** The user-facing app label and Gradle root project are now Mirah AI. The Android namespace and application ID are intentionally still `org.nayagram.mirahai` until the Kotlin package, manifest references, resources, and build checks can be migrated together safely. The planned Play Store application ID is `org.nayagram.mirahai`.
 
 ## Android project
 
-- **Current application ID:** `com.jarvis.assistant`
-- **Planned application ID:** `org.nayagram.mirahai` (not applied yet)
+- **Current application ID:** `org.nayagram.mirahai`
+- 
 - **Module:** `:app`
 - **Toolchain:** JDK 17, Gradle 8.9, Android Gradle Plugin 8.7.2, Kotlin 2.0.20
 - **SDK:** compileSdk 35, minSdk 26, targetSdk 34

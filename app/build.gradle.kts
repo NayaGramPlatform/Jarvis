@@ -23,11 +23,11 @@ if (hasReleaseKeystore) {
 }
 
 android {
-    namespace = "com.jarvis.assistant"
+    namespace = "org.nayagram.mirahai"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.jarvis.assistant"
+        applicationId = "org.nayagram.mirahai"
         minSdk = 26
         targetSdk = 34
         versionCode = 1
