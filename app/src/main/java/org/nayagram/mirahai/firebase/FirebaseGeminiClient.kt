@@ -30,11 +30,7 @@ class FirebaseGeminiClient private constructor(
      * Only a bounded recent window is sent to avoid unbounded prompt growth.
      */
     fun newConversation(history: List<Pair<String, String>> = emptyList()): FirebaseChatSession {
-        val recent = history.takeLast(MAX_RESTORED_TURNS)
-        val transcript = recent.joinToString("\n\n") { (role, text) ->
-            val speaker = if (role == "user") "User" else "Assistant"
-            "$speaker: $text"
-        }.takeLast(MAX_RESTORED_CONTEXT_CHARS)
+        val transcript = ChatContextTranscript.build(history)
 
         val initialHistory = if (transcript.isBlank()) {
             emptyList()
@@ -67,8 +63,6 @@ class FirebaseGeminiClient private constructor(
     companion object {
         // Centralized so model selection can later move to Remote Config.
         const val DEFAULT_MODEL = "gemini-4-hydrogen"
-        private const val MAX_RESTORED_TURNS = 24
-        private const val MAX_RESTORED_CONTEXT_CHARS = 18_000
 
         /**
          * Returns null when the Firebase app has not been registered/configured.
