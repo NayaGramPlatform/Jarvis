@@ -55,3 +55,25 @@ Before adding Android-specific tool implementations:
 - run the tests and record the actual command and result.
 
 Do not mark these cases complete until executable tests pass in the restored project.
+
+
+## One-shot approval gate cases
+
+The approval gate must also be tested independently with an injected clock and deterministic ID generator.
+
+| Case | Setup / action | Expected result |
+|---|---|---|
+| Exact approval | Stage a tool call, approve from trusted UI, consume the same call | One approved action is returned |
+| No approval | Stage then consume without calling the trusted UI approval method | Rejected; no approved action |
+| Argument tampering | Approve, then consume with a changed argument | Rejected and approval consumed |
+| Tool substitution | Approve one tool, then consume another tool ID | Rejected and approval consumed |
+| Replay | Consume a valid approval, then consume it again | Second consume rejected |
+| Expiry | Advance injected clock to or beyond expiry before approval/consume | Rejected |
+| Cancellation | Cancel pending approval before consume | Rejected |
+| New request replaces old | Stage a second request while one is pending | Previous approval cannot be used |
+| Invalid lifetime | Construct with zero or greater-than-maximum lifetime | Constructor rejects configuration |
+| Invalid ID | ID generator returns blank or colliding ID | Stage rejects configuration |
+| Snapshot isolation | Mutate caller map after staging and attempt to mutate returned approved arguments | Stored and returned values remain immutable |
+| Overflow safety | Inject a clock value that would overflow when TTL is added | Stage fails closed rather than creating an invalid expiry |
+
+These are required test cases, not evidence of executed tests. The gate and Compose dialog remain standalone until wired into the restored Android application flow.
