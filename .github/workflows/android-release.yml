@@ -49,22 +49,131 @@ jobs:
               exit 1
             fi
           done
-          KEYSTORE_PATH="$RUNNER_TEMP/mirah-ai-release.jks"
-          printf '%s' "$KEYSTORE_BASE64" | tr -d '\r\n ' | base64 --decode > "$KEYSTORE_PATH"
-          test -s "$KEYSTORE_PATH"
-          CLEAN_ALIAS=$(printf '%s' "$KEY_ALIAS" | tr -d '\r\n')
-          CLEAN_STORE_PASS=$(printf '%s' "$KEY_PASSWORD" | tr -d '\r\n')
-          CLEAN_KEY_PASS=$(printf '%s' "$KEY_PASSWORD_2" | tr -d '\r\n')
-          keytool -list -keystore "$KEYSTORE_PATH" -storetype JKS \
-            -storepass "$CLEAN_STORE_PASS" -alias "$CLEAN_ALIAS" >/dev/null
-          if ! keytool -certreq -keystore "$KEYSTORE_PATH" -storetype JKS \
-            -storepass "$CLEAN_STORE_PASS" -alias "$CLEAN_ALIAS" -keypass "$CLEAN_KEY_PASS" -file /dev/null >/dev/null 2>&1; then
-            if ! keytool -certreq -keystore "$KEYSTORE_PATH" -storetype JKS \
-              -storepass "$CLEAN_STORE_PASS" -alias "$CLEAN_ALIAS" -keypass "$CLEAN_STORE_PASS" -file /dev/null >/dev/null 2>&1; then
-              echo "::error::Could not unlock private key with KEY_PASSWORD_2 or KEY_PASSWORD."
-              exit 1
-            fi
+
+          KEYSTORE_PATH="$RUNNER_TEMP/mirah-ai-release.keystore"
+          if ! printf '%s' "$KEYSTORE_BASE64" | tr -d '\r\n ' | base64 --decode > "$KEYSTORE_PATH" 2>"$RUNNER_TEMP/b64.err"; then
+            echo "::error::KEYSTORE_BASE64 is not valid base64."
+            cat "$RUNNER_TEMP/b64.err"
+            rm -f "$RUNNER_TEMP/b64.err"
+            exit 1
           fi
+          rm -f "$RUNNER_TEMP/b64.err"
+
+          if [[ ! -s "$KEYSTORE_PATH" ]]; then
+            echo "::error::Decoded keystore file is empty."
+            exit 1
+          fi
+
+          DETECTED_FORMAT=$(python3 - "$KEYSTORE_PATH" <<'PY'
+          import sys
+          with open(sys.argv[1], "rb") as f:
+              head = f.read(4)
+          if head == b"\xfe\xed\xfe\xed":
+              print("JKS")
+          elif head.startswith(b"\x30\x82") or head.startswith(b"\x30\x80"):
+              print("PKCS12")
+          elif head.startswith(b"\xce\xce\xce\xce"):
+              print("JCEKS")
+          else:
+              print("UNKNOWN")
+          PY
+          )
+          echo "Detected keystore binary format: $DETECTED_FORMAT (bytes: $(wc -c < "$KEYSTORE_PATH"))"
+
+          if [[ "$DETECTED_FORMAT" == "UNKNOWN" ]]; then
+            echo "::error::Decoded KEYSTORE_BASE64 does not look like a valid JKS, PKCS12, or JCEKS keystore."
+            exit 1
+          fi
+
+          CLEAN_ALIAS=$(printf '%s' "$KEY_ALIAS" | tr -d '\r\n')
+          PASS1=$(printf '%s' "$KEY_PASSWORD" | tr -d '\r\n')
+          PASS2=$(printf '%s' "$KEY_PASSWORD_2" | tr -d '\r\n')
+
+          CANDIDATE_TYPES=("$DETECTED_FORMAT")
+          for t in JKS PKCS12; do
+            if [[ "$t" != "$DETECTED_FORMAT" ]]; then
+              CANDIDATE_TYPES+=("$t")
+            fi
+          done
+
+          OPEN_STORE_TYPE=""
+          STORE_PASS_MODE=""
+          LAST_ERR=""
+
+          for t in "${CANDIDATE_TYPES[@]}"; do
+            for mode in pass1 pass2; do
+              CAND_PASS="$PASS1"
+              if [[ "$mode" == "pass2" ]]; then
+                CAND_PASS="$PASS2"
+              fi
+              if OUT=$(keytool -list -keystore "$KEYSTORE_PATH" -storetype "$t" -storepass "$CAND_PASS" 2>&1); then
+                OPEN_STORE_TYPE="$t"
+                STORE_PASS_MODE="$mode"
+                break 2
+              else
+                LAST_ERR="$OUT"
+              fi
+            done
+          done
+
+          if [[ -z "$OPEN_STORE_TYPE" ]]; then
+            SAFE_ERR=$(printf '%s' "$LAST_ERR" | sed 's/Alias <[^>]*>/Alias <***>/g')
+            echo "::error::Could not open keystore ($DETECTED_FORMAT) with KEY_PASSWORD or KEY_PASSWORD_2."
+            echo "keytool diagnostic: $SAFE_ERR"
+            exit 1
+          fi
+          echo "Keystore opened successfully as $OPEN_STORE_TYPE using $STORE_PASS_MODE."
+
+          if [[ "$STORE_PASS_MODE" == "pass1" ]]; then
+            OPEN_STORE_PASS="$PASS1"
+          else
+            OPEN_STORE_PASS="$PASS2"
+          fi
+
+          if ! OUT=$(keytool -list -keystore "$KEYSTORE_PATH" -storetype "$OPEN_STORE_TYPE" -storepass "$OPEN_STORE_PASS" -alias "$CLEAN_ALIAS" 2>&1); then
+            SAFE_ERR=$(printf '%s' "$OUT" | sed 's/Alias <[^>]*>/Alias <***>/g')
+            echo "::error::KEY_ALIAS was not found in the keystore."
+            echo "keytool diagnostic: $SAFE_ERR"
+            exit 1
+          fi
+
+          ENTRY_TYPE=$(keytool -list -keystore "$KEYSTORE_PATH" -storetype "$OPEN_STORE_TYPE" -storepass "$OPEN_STORE_PASS" -alias "$CLEAN_ALIAS" 2>&1 | grep -i 'PrivateKeyEntry' || true)
+          if [[ -z "$ENTRY_TYPE" ]]; then
+            echo "::error::KEY_ALIAS exists in the keystore, but it is not a PrivateKeyEntry."
+            exit 1
+          fi
+          echo "Alias verified as a PrivateKeyEntry."
+
+          CSR_TEST="$RUNNER_TEMP/key-check.csr"
+          KEY_PASS_MODE=""
+          KEY_ERR=""
+          for mode in pass2 pass1; do
+            CAND_KEY_PASS="$PASS2"
+            if [[ "$mode" == "pass1" ]]; then
+              CAND_KEY_PASS="$PASS1"
+            fi
+            rm -f "$CSR_TEST"
+            if OUT=$(keytool -certreq -keystore "$KEYSTORE_PATH" -storetype "$OPEN_STORE_TYPE" \
+              -storepass "$OPEN_STORE_PASS" -alias "$CLEAN_ALIAS" -keypass "$CAND_KEY_PASS" -file "$CSR_TEST" 2>&1); then
+              KEY_PASS_MODE="$mode"
+              break
+            else
+              KEY_ERR="$OUT"
+            fi
+          done
+          rm -f "$CSR_TEST"
+
+          if [[ -z "$KEY_PASS_MODE" ]]; then
+            SAFE_ERR=$(printf '%s' "$KEY_ERR" | sed 's/Alias <[^>]*>/Alias <***>/g')
+            echo "::error::Could not unlock private key with KEY_PASSWORD_2 or KEY_PASSWORD."
+            echo "keytool diagnostic: $SAFE_ERR"
+            exit 1
+          fi
+
+          echo "Verified private key unlock using $KEY_PASS_MODE."
+          echo "RELEASE_STORE_TYPE=$OPEN_STORE_TYPE" >> "$GITHUB_ENV"
+          echo "RELEASE_STORE_PASS_MODE=$STORE_PASS_MODE" >> "$GITHUB_ENV"
+          echo "RELEASE_KEY_PASS_MODE=$KEY_PASS_MODE" >> "$GITHUB_ENV"
           echo "Release keystore decoded and verified."
 
       - name: Make Gradle wrapper executable
@@ -73,22 +182,32 @@ jobs:
       - name: Build signed release APK and AAB
         shell: bash
         env:
-          RELEASE_STORE_FILE: ${{ runner.temp }}/mirah-ai-release.jks
+          RELEASE_STORE_FILE: ${{ runner.temp }}/mirah-ai-release.keystore
           RELEASE_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          RELEASE_STORE_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-          RELEASE_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD_2 }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          KEY_PASSWORD_2: ${{ secrets.KEY_PASSWORD_2 }}
         run: |
           set -euo pipefail
           test -s "$RELEASE_STORE_FILE"
           CLEAN_ALIAS=$(printf '%s' "$RELEASE_KEY_ALIAS" | tr -d '\r\n')
-          CLEAN_STORE_PASS=$(printf '%s' "$RELEASE_STORE_PASSWORD" | tr -d '\r\n')
-          CLEAN_KEY_PASS=$(printf '%s' "$RELEASE_KEY_PASSWORD" | tr -d '\r\n')
-          if ! keytool -certreq -keystore "$RELEASE_STORE_FILE" -storetype JKS \
-            -storepass "$CLEAN_STORE_PASS" -alias "$CLEAN_ALIAS" -keypass "$CLEAN_KEY_PASS" -file /dev/null >/dev/null 2>&1; then
-            CLEAN_KEY_PASS="$CLEAN_STORE_PASS"
+          PASS1=$(printf '%s' "$KEY_PASSWORD" | tr -d '\r\n')
+          PASS2=$(printf '%s' "$KEY_PASSWORD_2" | tr -d '\r\n')
+
+          if [[ "$RELEASE_STORE_PASS_MODE" == "pass1" ]]; then
+            CLEAN_STORE_PASS="$PASS1"
+          else
+            CLEAN_STORE_PASS="$PASS2"
           fi
+
+          if [[ "$RELEASE_KEY_PASS_MODE" == "pass1" ]]; then
+            CLEAN_KEY_PASS="$PASS1"
+          else
+            CLEAN_KEY_PASS="$PASS2"
+          fi
+
           ./gradlew --no-daemon --stacktrace \
             -PRELEASE_STORE_FILE="$RELEASE_STORE_FILE" \
+            -PRELEASE_STORE_TYPE="$RELEASE_STORE_TYPE" \
             -PRELEASE_KEY_ALIAS="$CLEAN_ALIAS" \
             -PRELEASE_STORE_PASSWORD="$CLEAN_STORE_PASS" \
             -PRELEASE_KEY_PASSWORD="$CLEAN_KEY_PASS" \
@@ -121,4 +240,4 @@ jobs:
         if: always()
         shell: bash
         run: |
-          rm -f "$RUNNER_TEMP/mirah-ai-release.jks"
+          rm -f "$RUNNER_TEMP/mirah-ai-release.keystore" "$RUNNER_TEMP/mirah-ai-release.jks" "$RUNNER_TEMP/key-check.csr" "$RUNNER_TEMP/b64.err"

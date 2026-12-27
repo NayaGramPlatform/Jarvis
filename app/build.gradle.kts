@@ -10,6 +10,7 @@ fun signingValue(propertyName: String, environmentName: String): String? =
         ?: providers.environmentVariable(environmentName).orNull
 
 val releaseStoreFilePath = signingValue("RELEASE_STORE_FILE", "RELEASE_STORE_FILE")
+val releaseStoreType = signingValue("RELEASE_STORE_TYPE", "RELEASE_STORE_TYPE")
 val releaseKeyAlias = signingValue("RELEASE_KEY_ALIAS", "RELEASE_KEY_ALIAS")
 val releaseStorePassword = signingValue("RELEASE_STORE_PASSWORD", "RELEASE_STORE_PASSWORD")
 val releaseKeyPassword = signingValue("RELEASE_KEY_PASSWORD", "RELEASE_KEY_PASSWORD")
@@ -38,7 +39,9 @@ android {
         if (hasReleaseKeystore) {
             create("release") {
                 storeFile = releaseStoreFile
-                storeType = "JKS"
+                if (!releaseStoreType.isNullOrBlank()) {
+                    storeType = releaseStoreType
+                }
                 storePassword = releaseStorePassword
                 keyAlias = releaseKeyAlias
                 keyPassword = releaseKeyPassword
