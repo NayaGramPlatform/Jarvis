@@ -1,16 +1,16 @@
 # Firebase AI Logic setup for Mirah AI
 
-This repository now contains the Firebase AI Logic Android SDK foundation. Firebase project registration is intentionally a developer-console step; no Firebase project configuration or API secrets are committed.
+This repository contains the Firebase AI Logic Android SDK foundation and the Firebase Android client configuration for project `mirah-ai`. The `google-services.json` file contains public client configuration (including an Android API key); it is not a server credential. Never place a Gemini Developer API key, service-account key, or other server secret in this file or in the Android app.
 
 ## 1. Register the Android app
 
 1. Open the Firebase Console and create or select the Mirah AI Firebase project.
 2. Add an Android app with the exact package name `org.nayagram.mirahai`.
 3. Download the generated `google-services.json`.
-4. Place it at `app/google-services.json` on the developer's local checkout or provide it to the build environment as a protected file.
-5. Do not commit this file to the public repository. It is ignored by `.gitignore`.
+4. The registered configuration for `org.nayagram.mirahai` is already stored at `app/google-services.json`.
+5. In Google Cloud Console, restrict the Android API key to the Mirah AI Android application (package name and signing-certificate fingerprints for each distribution certificate) and only the APIs the app actually needs. Recheck restrictions when adding a new signing certificate or package.
 
-The Google Services Gradle plugin is applied only when `app/google-services.json` exists. This keeps source-only CI builds possible before the Firebase project is connected.
+The Google Services Gradle plugin is applied only when `app/google-services.json` exists. The supplied Firebase configuration includes the production package plus two separately registered package variants; the current app build uses `org.nayagram.mirahai`.
 
 ## 2. Enable Firebase AI Logic
 
@@ -21,6 +21,7 @@ In Firebase Console, open **AI Services → AI Logic → Get started** and selec
 - Debug builds install `DebugAppCheckProviderFactory`. Run a debug build, copy the generated debug token from Logcat, and register it in Firebase Console under App Check → Apps → Manage debug tokens.
 - Release builds install `PlayIntegrityAppCheckProviderFactory`. Register the Android app with Play Integrity in Firebase Console and configure the required Play Console / app-signing association.
 - Never put a debug token in source control or ship a debug build to users.
+- The release workflow uses the repository's existing `KEYSTORE_BASE64`, `KEY_ALIAS`, `STORE_PASSWORD`, and `KEY_PASSWORD_2` secrets. Keep all signing values in GitHub Actions Secrets; never commit signing files or passwords.
 
 ## 4. Current code boundary
 
