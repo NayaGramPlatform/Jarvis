@@ -16,6 +16,10 @@ MAX_COMPRESSION_RATIO = 1_000
 
 
 def validate_and_extract(archive: pathlib.Path, destination: pathlib.Path) -> int:
+    archive_size = archive.stat().st_size
+    if archive_size > MAX_ARCHIVE_SIZE:
+        raise ValueError(f"Source ZIP exceeds the compressed archive size limit: {archive_size}")
+
     destination = pathlib.Path(destination)
     if destination.is_symlink():
         raise ValueError("Extraction destination must not be a symbolic link.")
@@ -25,10 +29,6 @@ def validate_and_extract(archive: pathlib.Path, destination: pathlib.Path) -> in
             raise ValueError("Extraction destination must be a new or empty directory.")
     else:
         destination.mkdir(parents=True, exist_ok=False)
-
-    archive_size = archive.stat().st_size
-    if archive_size > MAX_ARCHIVE_SIZE:
-        raise ValueError(f"Source ZIP exceeds the compressed archive size limit: {archive_size}")
 
     with zipfile.ZipFile(archive) as source:
         members = source.infolist()
