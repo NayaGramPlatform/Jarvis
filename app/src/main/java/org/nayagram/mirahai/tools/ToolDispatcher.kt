@@ -4,6 +4,7 @@ import android.content.Context
 import com.google.gson.JsonObject
 import org.nayagram.mirahai.data.JarvisConstants
 import org.nayagram.mirahai.data.JarvisPreferences
+import org.nayagram.mirahai.agent.ToolRiskClassifier
 import java.util.ArrayDeque
 import java.util.concurrent.Callable
 import java.util.concurrent.CancellationException
@@ -66,10 +67,16 @@ class ToolDispatcher(
             return recordAndReturn(name, fail("cancelled", "Stopped by user."))
         }
 
-        // Fail closed until the trusted Compose approval dialog is wired into this dispatcher.
-        // Model arguments (including user_confirmed/approved) are never authorization.
-        if (name != "inspect_screen" && name != "wait" && name != "task_done") {
-            return recordAndReturn(name, fail("approval_required", "This action is temporarily blocked until you approve it through the trusted Mirah AI confirmation UI."))
+        // Fail closed for every consequential or unknown tool until a trusted
+        // Compose approval is connected. Model-supplied consent fields are ignored.
+        if (ToolRiskClassifier.requiresTrustedApproval(name)) {
+            return recordAndReturn(
+                name,
+                fail(
+                    "approval_required",
+                    "This action is temporarily blocked until you approve it through the trusted Mirah AI confirmation UI."
+                )
+            )
         }
 
         if (name != "task_done" && stepsUsed >= MAX_STEPS) {
