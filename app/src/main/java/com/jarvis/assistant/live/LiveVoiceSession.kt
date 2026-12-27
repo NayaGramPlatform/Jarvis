@@ -195,13 +195,17 @@ class LiveVoiceSession(
 
                 override fun onGoAway() {
                     if (client !== newClient) return
-                    if (active.get()) reconnectQuietly()
+                    scheduleTransientReconnect(newClient, "server going away")
                 }
 
                 override fun onClosed(code: Int, reason: String) {
                     if (client !== newClient) return
                     if (!active.get()) return
-                    if (code != 1000 && code != 1001) {
+                    if (code == 1001) {
+                        scheduleTransientReconnect(newClient, "server going away")
+                        return
+                    }
+                    if (code != 1000) {
                         val note = if (reason.isNotBlank()) "ws $code ${reason.take(20)}" else "ws $code"
                         onError(note.lowercase())
                     }
@@ -211,12 +215,8 @@ class LiveVoiceSession(
                 override fun onFailure(errorSummary: String, isTransient: Boolean) {
                     if (client !== newClient) return
                     if (!active.get()) return
-                    if (isTransient && reconnectCount < MAX_RECONNECTS) {
-                        reconnectCount++
-                        scope.launch {
-                            delay(350L)
-                            if (active.get()) reconnectQuietly()
-                        }
+                    if (isTransient) {
+                        scheduleTransientReconnect(newClient, errorSummary)
                     } else {
                         onError(errorSummary)
                         stopInternal(notify = true)
@@ -257,6 +257,22 @@ class LiveVoiceSession(
                 if (!pcmPlayer.isPlaying()) {
                     updateState(OrbState.LISTENING)
                 }
+            }
+        }
+    }
+
+    private fun scheduleTransientReconnect(sourceClient: GeminiLiveClient, reason: String) {
+        if (!active.get() || client !== sourceClient) return
+        if (reconnectCount >= MAX_RECONNECTS) {
+            onError(reason.take(32).lowercase())
+            stopInternal(notify = true)
+            return
+        }
+        reconnectCount++
+        scope.launch {
+            delay(350L)
+            if (active.get() && client === sourceClient) {
+                reconnectQuietly()
             }
         }
     }
