@@ -45,6 +45,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import org.nayagram.mirahai.agent.AgentActionConfirmationDialog
+import org.nayagram.mirahai.firebase.MirahFirebase
 import org.nayagram.mirahai.service.JarvisController
 import org.nayagram.mirahai.ui.home.HomeScreen
 import org.nayagram.mirahai.ui.settings.AccessibilityExplainerView
@@ -77,6 +78,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Install the build-appropriate App Check provider before Firebase AI requests.
+        // This is a no-op when the developer has not added google-services.json yet.
+        MirahFirebase.initialize(applicationContext)
         controller = JarvisController.getInstance(applicationContext)
         requestStartupPermissions()
 
