@@ -124,4 +124,34 @@ class OneShotApprovalGateTest {
         }.isFailure)
     }
 
+
+    @Test
+    fun clearingGateInvalidatesAlreadyApprovedAction() {
+        val gate = OneShotApprovalGate(newId = { "approval-cleared" })
+        val call = AgentToolCall("set_timer", mapOf("seconds" to "90"))
+        val pending = gate.stage(call, "Set a timer")
+
+        assertTrue(gate.approveFromTrustedUi(pending.approvalId))
+        gate.clear()
+
+        assertNull(gate.consume(pending.approvalId, call))
+        assertFalse(gate.approveFromTrustedUi(pending.approvalId))
+    }
+
+    @Test
+    fun approvalExpiresEvenIfTrustedUiApprovedBeforeExpiry() {
+        var now = 1_000L
+        val gate = OneShotApprovalGate(
+            ttlMillis = 500L,
+            nowMillis = { now },
+            newId = { "approval-expired-after-approve" },
+        )
+        val call = AgentToolCall("open_app", mapOf("app_name" to "Calculator"))
+        val pending = gate.stage(call, "Open Calculator")
+
+        assertTrue(gate.approveFromTrustedUi(pending.approvalId))
+        now = 1_500L
+
+        assertNull(gate.consume(pending.approvalId, call))
+    }
 }
