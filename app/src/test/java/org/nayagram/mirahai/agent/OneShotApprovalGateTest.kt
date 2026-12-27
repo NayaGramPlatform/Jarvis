@@ -103,7 +103,8 @@ class OneShotApprovalGateTest {
 
     @Test
     fun stagingNewApprovalInvalidatesPreviousPendingRequest() {
-        val gate = OneShotApprovalGate(newId = { "approval-5" })
+        var id = 0
+        val gate = OneShotApprovalGate(newId = { "approval-5-${++id}" })
         val first = gate.stage(AgentToolCall("open_url", mapOf("url" to "https://one.example")), "Open one")
         val secondCall = AgentToolCall("open_url", mapOf("url" to "https://two.example"))
         val second = gate.stage(secondCall, "Open two")
