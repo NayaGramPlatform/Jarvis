@@ -40,6 +40,7 @@ class JarvisController private constructor(context: Context) {
         MutableStateFlow<OneShotApprovalGate.PendingApproval?>(null)
     val pendingActionApproval: StateFlow<OneShotApprovalGate.PendingApproval?> =
         _pendingActionApproval.asStateFlow()
+    private var approvalExpiryJob: Job? = null
     private val micExecutor = Executors.newSingleThreadExecutor()
 
     private val wakeWordEngine = WakeWordEngine(appContext)
@@ -132,13 +133,27 @@ class JarvisController private constructor(context: Context) {
         displayDescription: String
     ): OneShotApprovalGate.PendingApproval {
         val pending = actionApprovalGate.stage(call, displayDescription)
+        approvalExpiryJob?.cancel()
         _pendingActionApproval.value = pending
+        // Keep the visible dialog in sync with the gate's 30-second default TTL.
+        // Expiry clears UI state; the gate independently rejects expired approval.
+        approvalExpiryJob = scope.launch {
+            val remaining = (pending.expiresAtMillis - (System.nanoTime() / 1_000_000L))
+                .coerceAtLeast(0L)
+            delay(remaining)
+            if (_pendingActionApproval.value?.approvalId == pending.approvalId) {
+                actionApprovalGate.cancel(pending.approvalId)
+                _pendingActionApproval.value = null
+            }
+        }
         return pending
     }
 
     /** Called only from the trusted in-app Approve button. */
     fun approveAction(approvalId: String) {
         if (actionApprovalGate.approveFromTrustedUi(approvalId)) {
+            approvalExpiryJob?.cancel()
+            approvalExpiryJob = null
             _pendingActionApproval.value = null
         }
     }
@@ -147,6 +162,8 @@ class JarvisController private constructor(context: Context) {
     fun cancelActionApproval(approvalId: String) {
         actionApprovalGate.cancel(approvalId)
         if (_pendingActionApproval.value?.approvalId == approvalId) {
+            approvalExpiryJob?.cancel()
+            approvalExpiryJob = null
             _pendingActionApproval.value = null
         }
     }
@@ -159,6 +176,8 @@ class JarvisController private constructor(context: Context) {
         actionApprovalGate.consume(approvalId, call)
 
     private fun clearActionApproval() {
+        approvalExpiryJob?.cancel()
+        approvalExpiryJob = null
         _pendingActionApproval.value?.let { actionApprovalGate.cancel(it.approvalId) }
         _pendingActionApproval.value = null
         actionApprovalGate.clear()
