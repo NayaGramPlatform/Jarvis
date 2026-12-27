@@ -118,7 +118,10 @@ class OneShotApprovalGateTest {
         val approved = gate.consume(pending.approvalId, unchangedApprovedCall)
 
         assertEquals("https://original.example", approved?.arguments?.get("url"))
-        assertFalse(approved?.arguments is MutableMap<*, *>)
+        assertTrue(runCatching {
+            @Suppress("UNCHECKED_CAST")
+            (approved!!.arguments as MutableMap<String, String>)["url"] = "https://tampered.example"
+        }.isFailure)
     }
 
 }
