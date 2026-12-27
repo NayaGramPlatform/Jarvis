@@ -294,7 +294,7 @@ fun FirebaseChatScreen(onBack: () -> Unit) {
         }
 
         Text(
-            "Saved locally on this device. Starting a restored chat creates a fresh AI context.",
+            "Saved on this device. Reopened chats restore recent messages as AI context.",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.secondary
         )
