@@ -2,12 +2,17 @@ name: Mirah AI Release
 
 on:
   workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (optional, e.g. v1.0). Defaults to v<versionName> from app/build.gradle.kts."
+        required: false
+        type: string
   push:
     tags:
       - "v*"
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: mirah-ai-release-${{ github.ref }}
@@ -33,6 +38,27 @@ jobs:
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@48b5f213c81028ace310571dc5ec0fbbca0b2947 # v4
+
+      - name: Resolve release tag
+        id: meta
+        shell: bash
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
+            RELEASE_TAG="${GITHUB_REF_NAME}"
+          elif [[ -n "${INPUT_TAG:-}" ]]; then
+            RELEASE_TAG="${INPUT_TAG}"
+          else
+            VERSION_NAME=$(sed -nE 's/.*versionName[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' app/build.gradle.kts | head -n 1)
+            if [[ -z "$VERSION_NAME" ]]; then
+              VERSION_NAME="1.0"
+            fi
+            RELEASE_TAG="v${VERSION_NAME}"
+          fi
+          echo "Release tag: $RELEASE_TAG"
+          echo "tag=$RELEASE_TAG" >> "$GITHUB_OUTPUT"
 
       - name: Decode and verify release keystore
         shell: bash
@@ -115,7 +141,6 @@ jobs:
           store_pass = os.environ["KEY_PASSWORD"].rstrip("\r\n")
           key_pass = os.environ["KEY_PASSWORD_2"].rstrip("\r\n")
 
-          # Check opening keystore (tries JKS/PKCS12 auto-detection and exact password first).
           env = dict(os.environ)
           env["TMP_SP"] = store_pass
           r = subprocess.run(
@@ -127,7 +152,6 @@ jobs:
               print(f"keytool diagnostic: {(r.stdout + ' ' + r.stderr).strip()}")
               sys.exit(1)
 
-          # Verify alias exists as a PrivateKeyEntry.
           r_alias = subprocess.run(
               ["keytool", "-list", "-keystore", ks_path, "-storetype", fmt, "-storepass:env", "TMP_SP", "-alias", alias],
               capture_output=True, text=True, env=env
@@ -136,7 +160,6 @@ jobs:
               print("::error::KEY_ALIAS was not found as a PrivateKeyEntry in the keystore.")
               sys.exit(1)
 
-          # Verify private key unlocks with KEY_PASSWORD_2.
           with tempfile.NamedTemporaryFile(suffix=".csr", delete=False) as tf:
               csr_path = tf.name
           try:
@@ -179,31 +202,83 @@ jobs:
             -PRELEASE_STORE_TYPE="$RELEASE_STORE_TYPE" \
             :app:testDebugUnitTest :app:assembleRelease :app:bundleRelease
 
-      - name: Verify release signatures and checksums
+      - name: Verify release signatures and prepare release assets
         shell: bash
+        env:
+          RELEASE_TAG: ${{ steps.meta.outputs.tag }}
         run: |
           set -euo pipefail
-          APK=$(ls app/build/outputs/apk/release/*.apk | head -n 1)
-          AAB=$(ls app/build/outputs/bundle/release/*.aab | head -n 1)
-          test -s "$APK"
-          test -s "$AAB"
-          jarsigner -verify -verbose:summary "$APK"
-          jarsigner -verify -verbose:summary "$AAB"
-          sha256sum "$APK" "$AAB" | tee release-checksums.sha256
+          RAW_APK=$(ls app/build/outputs/apk/release/*.apk | head -n 1)
+          RAW_AAB=$(ls app/build/outputs/bundle/release/*.aab | head -n 1)
+          test -s "$RAW_APK"
+          test -s "$RAW_AAB"
+          jarsigner -verify -verbose:summary "$RAW_APK"
+          jarsigner -verify -verbose:summary "$RAW_AAB"
 
-      - name: Upload signed APK and AAB
+          mkdir -p release-assets
+          OUT_APK="release-assets/MirahAI-${RELEASE_TAG}-release.apk"
+          OUT_AAB="release-assets/MirahAI-${RELEASE_TAG}-release.aab"
+          cp "$RAW_APK" "$OUT_APK"
+          cp "$RAW_AAB" "$OUT_AAB"
+          (cd release-assets && sha256sum "MirahAI-${RELEASE_TAG}-release.apk" "MirahAI-${RELEASE_TAG}-release.aab" > release-checksums.sha256)
+          cat release-assets/release-checksums.sha256
+
+      - name: Upload signed APK and AAB artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: mirah-ai-release-${{ github.ref_name }}
+          name: mirah-ai-release-${{ steps.meta.outputs.tag }}
           path: |
-            app/build/outputs/apk/release/*.apk
-            app/build/outputs/bundle/release/*.aab
-            release-checksums.sha256
+            release-assets/*.apk
+            release-assets/*.aab
+            release-assets/release-checksums.sha256
           if-no-files-found: error
           retention-days: 30
+
+      - name: Publish GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ steps.meta.outputs.tag }}
+          TARGET_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          APK_ASSET="release-assets/MirahAI-${RELEASE_TAG}-release.apk"
+          AAB_ASSET="release-assets/MirahAI-${RELEASE_TAG}-release.aab"
+          SUM_ASSET="release-assets/release-checksums.sha256"
+
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            echo "Updating existing release $RELEASE_TAG..."
+            gh release upload "$RELEASE_TAG" "$APK_ASSET" "$AAB_ASSET" "$SUM_ASSET" --clobber
+          else
+            echo "Creating GitHub Release $RELEASE_TAG..."
+            NOTES_FILE="$RUNNER_TEMP/release-notes.md"
+            {
+              echo "Signed Android release builds for **Mirah AI** (\`org.nayagram.mirahai\`)."
+              echo ""
+              echo "### SHA-256 Checksums"
+              echo '```text'
+              cat "$SUM_ASSET"
+              echo '```'
+            } > "$NOTES_FILE"
+
+            if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
+              gh release create "$RELEASE_TAG" "$APK_ASSET" "$AAB_ASSET" "$SUM_ASSET" \
+                --title "Mirah AI ${RELEASE_TAG}" \
+                --notes-file "$NOTES_FILE" \
+                --generate-notes
+            else
+              gh release create "$RELEASE_TAG" "$APK_ASSET" "$AAB_ASSET" "$SUM_ASSET" \
+                --target "$TARGET_SHA" \
+                --title "Mirah AI ${RELEASE_TAG}" \
+                --notes-file "$NOTES_FILE" \
+                --generate-notes
+            fi
+            rm -f "$NOTES_FILE"
+          fi
 
       - name: Always remove temporary keystore
         if: always()
         shell: bash
         run: |
-          rm -f "$RUNNER_TEMP/mirah-ai-release.jks" "$RUNNER_TEMP/b64.err"
+          rm -f "$RUNNER_TEMP/mirah-ai-release.jks" "$RUNNER_TEMP/b64.err" "$RUNNER_TEMP/release-notes.md"
