@@ -26,7 +26,7 @@ class JarvisForegroundService : Service() {
         super.onCreate()
         ensureChannel()
         val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
-        wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Jarvis::WakeWordLock").apply {
+        wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Mirah::WakeWordLock").apply {
             setReferenceCounted(false)
             acquire()
         }
@@ -89,7 +89,7 @@ class JarvisForegroundService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val subtitle = if (taskRunning) "running phone task" else "listening for hey jarvis"
+        val subtitle = if (taskRunning) "running phone task" else "listening for Hey Mirah"
         val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
             .setContentTitle(getString(R.string.app_name))
@@ -131,7 +131,7 @@ class JarvisForegroundService : Service() {
     }
 
     companion object {
-        private const val CHANNEL_ID = "jarvis_wake_channel"
+        private const val CHANNEL_ID = "mirah_wake_channel"
         private const val NOTIFICATION_ID = 1001
         private const val ACTION_STOP_TASK = "org.nayagram.mirahai.ACTION_STOP_TASK"
         private const val ACTION_UPDATE_TASK = "org.nayagram.mirahai.ACTION_UPDATE_TASK"
