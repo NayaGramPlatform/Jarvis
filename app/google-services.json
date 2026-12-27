@@ -1,0 +1,67 @@
+{
+  "project_info": {
+    "project_number": "390317001374",
+    "project_id": "mirah-ai",
+    "storage_bucket": "mirah-ai.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:390317001374:android:c2c8d4df19f254d729c98f",
+        "android_client_info": {
+          "package_name": "org.nayagram.mirahai"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAqMMYmHwMIrBZgf5_4rHaGD1NH8LGIe8U"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:390317001374:android:1168510584eeff9629c98f",
+        "android_client_info": {
+          "package_name": "org.nayagram.mirahai.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAqMMYmHwMIrBZgf5_4rHaGD1NH8LGIe8U"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:390317001374:android:637af3d7ca998df829c98f",
+        "android_client_info": {
+          "package_name": "org.nayagram.mirahai.beta"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAqMMYmHwMIrBZgf5_4rHaGD1NH8LGIe8U"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
