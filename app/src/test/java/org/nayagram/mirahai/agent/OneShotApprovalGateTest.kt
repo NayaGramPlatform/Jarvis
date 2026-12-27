@@ -111,9 +111,14 @@ class OneShotApprovalGateTest {
 
         mutableArguments["url"] = "https://changed.example"
         assertTrue(gate.approveFromTrustedUi(pending.approvalId))
-        val approved = gate.consume(pending.approvalId, call)
+        val unchangedApprovedCall = AgentToolCall(
+            "open_url",
+            mapOf("url" to "https://original.example"),
+        )
+        val approved = gate.consume(pending.approvalId, unchangedApprovedCall)
 
         assertEquals("https://original.example", approved?.arguments?.get("url"))
+        assertFalse(approved?.arguments is MutableMap<*, *>)
     }
 
 }
