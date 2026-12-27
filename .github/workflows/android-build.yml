@@ -1,4 +1,4 @@
-name: Android Debug Build
+name: Mirah AI Android Debug Build
 
 on:
   push:
@@ -83,7 +83,7 @@ jobs:
       - name: Upload debug APK and checksum
         uses: actions/upload-artifact@v4
         with:
-          name: jarvis-debug-apk
+          name: mirah-ai-debug-apk
           path: |
             app/build/outputs/apk/debug/app-debug.apk
             app-debug.apk.sha256
