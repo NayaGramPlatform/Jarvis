@@ -1,17 +1,13 @@
 package org.nayagram.mirahai.firebase
 
 import android.content.Context
+import android.content.pm.ApplicationInfo
 import com.google.firebase.FirebaseApp
 import com.google.firebase.appcheck.FirebaseAppCheck
-import com.google.firebase.appcheck.debug.DebugAppCheckProviderFactory
-import com.google.firebase.appcheck.playintegrity.PlayIntegrityAppCheckProviderFactory
-import android.content.pm.ApplicationInfo
 
 /**
  * Initializes Firebase App Check before any Firebase AI Logic request.
- *
- * Firebase configuration is supplied by the developer's local
- * app/google-services.json and is intentionally not committed.
+ * Firebase configuration is supplied through app/google-services.json.
  */
 object MirahFirebase {
     @Volatile
@@ -26,16 +22,12 @@ object MirahFirebase {
             ?: return false
 
         val appCheck = FirebaseAppCheck.getInstance(app)
-        val isDebuggable = context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
-        if (isDebuggable) {
-            appCheck.installAppCheckProviderFactory(
-                DebugAppCheckProviderFactory.getInstance()
-            )
-        } else {
-            appCheck.installAppCheckProviderFactory(
-                PlayIntegrityAppCheckProviderFactory.getInstance()
-            )
-        }
+        val isDebuggable =
+            context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
+
+        // Provider implementation lives in the matching Android build-type
+        // source set so debug-only classes are not referenced by release code.
+        MirahAppCheck.install(appCheck, isDebuggable)
 
         initialized = true
         return true
