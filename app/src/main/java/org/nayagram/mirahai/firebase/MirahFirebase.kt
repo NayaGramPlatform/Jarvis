@@ -5,7 +5,7 @@ import com.google.firebase.FirebaseApp
 import com.google.firebase.appcheck.FirebaseAppCheck
 import com.google.firebase.appcheck.debug.DebugAppCheckProviderFactory
 import com.google.firebase.appcheck.playintegrity.PlayIntegrityAppCheckProviderFactory
-import org.nayagram.mirahai.BuildConfig
+import android.content.pm.ApplicationInfo
 
 /**
  * Initializes Firebase App Check before any Firebase AI Logic request.
@@ -26,7 +26,8 @@ object MirahFirebase {
             ?: return false
 
         val appCheck = FirebaseAppCheck.getInstance(app)
-        if (BuildConfig.DEBUG) {
+        val isDebuggable = context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
+        if (isDebuggable) {
             appCheck.installAppCheckProviderFactory(
                 DebugAppCheckProviderFactory.getInstance()
             )
