@@ -19,8 +19,7 @@ object ToolDeclarations {
                     props = mapOf(
                         "number" to prop("integer", "1-based element number from inspect_screen"),
                         "label" to prop("string", "Exact element label from inspect_screen"),
-                        "mode" to prop("string", "tap or long_press", listOf("tap", "long_press")),
-                        "user_confirmed" to prop("boolean", "True only after user confirms a risky action")
+                        "mode" to prop("string", "tap or long_press", listOf("tap", "long_press"))
                     ),
                     required = listOf("number", "label")
                 )
@@ -156,10 +155,9 @@ object ToolDeclarations {
             add(
                 decl(
                     "call_contact",
-                    "Call a contact by name or phone number.",
+                    "Temporarily unavailable: calling requires trusted in-app confirmation, which is not yet integrated.",
                     props = mapOf(
-                        "name" to prop("string", "Contact name or phone number"),
-                        "user_confirmed" to prop("boolean", "True after user confirms an uncalled contact")
+                        "name" to prop("string", "Contact name or phone number")
                     ),
                     required = listOf("name")
                 )
