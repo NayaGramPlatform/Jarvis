@@ -14,7 +14,7 @@ The `fix/android-project-layout` branch restores the Android project to the stan
 - Vosk US-English model under `app/src/main/assets/model-en-us/`.
 - Android debug-build GitHub Actions workflow.
 
-Machine-specific `local.properties` is excluded. The multipart source ZIP is retained as a temporary recovery backup and is not consumed by the normal build workflow.
+Machine-specific `local.properties` is excluded. The multipart source ZIP parts were removed from current branch trees to reduce repository weight. Historical Git objects may remain in earlier commits.
 
 ## Existing app source
 
@@ -39,7 +39,7 @@ The following files have been brought into the Android source tree:
 
 They provide typed tool registration, risk classification, trusted one-shot approval primitives, and a reusable Compose confirmation dialog.
 
-**Important:** The legacy `tools/ToolDispatcher.kt` still reads model-supplied `user_confirmed` values for `tap` and `call_contact`. The new foundation is not connected to `JarvisController`, `LiveVoiceSession`, or the legacy dispatcher. This is an open security issue, not a completed fix.
+**Important:** The legacy dispatcher no longer trusts model-supplied `user_confirmed` values: risky screen taps are always denied, and contact calling fails closed before requesting Contacts/CALL_PHONE permissions. The trusted approval UI is still not connected to `JarvisController`, `LiveVoiceSession`, or the dispatcher. This is containment, not a completed confirmation workflow.
 
 ## CI and build status
 
@@ -63,11 +63,6 @@ The first PR workflow attempt ended before any job step ran (`runner_id=0`, no r
 7. Add the six owner-supplied PDF prompt documents if they are still intended to be part of the repository.
 8. Complete privacy policy, store disclosures, versioning, signing, and device compatibility tests.
 
-## Backup deletion policy
+## Repository size cleanup
 
-Do not remove the multipart source archive until:
-- a clean build from a fresh checkout succeeds;
-- the resulting APK is verified;
-- a second independent backup is confirmed.
-
-The archive is a recovery asset, not a runtime dependency.
+The multipart source ZIP parts were removed from current branch trees. Historical Git objects may remain in earlier commits; rewriting history is a separate coordinated maintenance task.
