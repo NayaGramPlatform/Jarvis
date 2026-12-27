@@ -181,6 +181,15 @@ class DirectTools(private val context: Context) {
         val query = name.trim()
         if (query.isEmpty()) return fail("invalid_arg", "Contact name or number is required.")
 
+        // Fail closed until trusted in-app confirmation is wired into the dispatcher.
+        // Do not request Contacts/CALL_PHONE permissions before trusted approval exists.
+        if (!userConfirmed) {
+            return fail(
+                "confirmation_unavailable",
+                "Calling is temporarily disabled until trusted in-app approval is integrated."
+            )
+        }
+
         val granted = runBlocking {
             PermissionProxyActivity.ensurePermissions(
                 context,
