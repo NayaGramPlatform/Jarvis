@@ -124,33 +124,43 @@ fun FirebaseChatScreen(onBack: () -> Unit) {
         modifier = Modifier.fillMaxSize().padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Button(onClick = onBack, enabled = !busy) { Text("Back") }
-            Text("Mirah AI · Chat", style = MaterialTheme.typography.titleMedium)
-            Button(onClick = { showHistory = true }, enabled = !busy && historyReady) {
-                Text("History")
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Button(onClick = onBack, enabled = !busy) { Text("Back") }
+                Text("Mirah AI · Chat", style = MaterialTheme.typography.titleMedium)
             }
-            Button(
-                onClick = {
-                    activeJob?.cancel()
-                    activeJob = null
-                    busy = false
-                    messages.clear()
-                    input = ""
-                    error = null
-                    historyReady = false
-                    session = client?.newConversation()
-                    scope.launch {
-                        conversationId = historyStore.newConversationId()
-                        historyItems = historyStore.listConversations()
-                        historyReady = true
-                    }
-                },
-                enabled = !busy && historyReady
-            ) { Text("New") }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Button(
+                    modifier = Modifier.weight(1f),
+                    onClick = { showHistory = true },
+                    enabled = !busy && historyReady
+                ) { Text("History") }
+                Button(
+                    modifier = Modifier.weight(1f),
+                    onClick = {
+                        activeJob?.cancel()
+                        activeJob = null
+                        busy = false
+                        messages.clear()
+                        input = ""
+                        error = null
+                        historyReady = false
+                        session = client?.newConversation()
+                        scope.launch {
+                            conversationId = historyStore.newConversationId()
+                            historyItems = historyStore.listConversations()
+                            historyReady = true
+                        }
+                    },
+                    enabled = !busy && historyReady
+                ) { Text("New Chat") }
+            }
         }
 
         if (showHistory) {
