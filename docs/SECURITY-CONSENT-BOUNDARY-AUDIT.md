@@ -27,8 +27,20 @@ Relevant source paths in the recovered archive:
 6. Request runtime permissions only after the user has approved the exact action.
 7. Until the confirmation UI is integrated and tested, fail closed for risky taps and outbound calls rather than trusting the model Boolean.
 
+## New approval-gate foundation
+
+`OneShotApprovalGate.kt` has now been added to the feature branch. It:
+
+- snapshots the exact tool ID and argument map;
+- permits only the trusted app/UI layer to mark a pending approval as approved;
+- expires approvals after 30 seconds by default (maximum two minutes);
+- consumes an approval once and rejects replay, expiry, or argument/tool mismatch;
+- keeps approval IDs out of model arguments by contract.
+
+This is still a standalone foundation. Its trusted UI callback is not yet wired into `MainActivity`, `JarvisController`, `LiveVoiceSession`, or the legacy `ToolDispatcher`.
+
 ## Current branch status
 
-`AgentAuthorizationPolicy.kt` adds a model-independent policy contract. It is a foundation only; it does **not** yet replace the legacy dispatch path in the recovered app archive. The recovered app source is not currently present as a complete Android project tree on this branch, so the legacy call sites have not been patched or build-verified here.
+`AgentAuthorizationPolicy.kt` and `OneShotApprovalGate.kt` are model-independent security foundations. They do **not** yet replace the legacy dispatch path in the recovered app archive. The recovered app source is not currently present as a complete Android project tree on this branch, so the legacy call sites have not been patched or build-verified here.
 
 Do not describe the legacy consent vulnerability as fixed until the trusted Android confirmation UI is wired into the dispatcher and tests prove that model-supplied consent fields cannot authorize an action.
