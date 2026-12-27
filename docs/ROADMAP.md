@@ -30,7 +30,7 @@ This roadmap distinguishes committed code from planned work. A checked item mean
 - [ ] Run a clean debug build from a fresh checkout.
 - [x] Harden the manual build workflow with read-only repository permissions and checkout credentials disabled; restored source remains in the isolated runner workspace.
 - [x] Repair the workflow definition and add APK SHA-256 plus build metadata to successful build artifacts.
-- [x] Move ZIP validation into a reusable Python script and add 25 standard-library unit tests for valid extraction, traversal/absolute/backslash/drive paths, embedded NUL names, symlinks, duplicate/case-colliding paths, file/directory conflicts, archive limits, clean extraction destinations, and fail-before-extract behavior.
+- [x] Move ZIP validation into a reusable Python script and add 27 standard-library unit tests for valid extraction, traversal/absolute/backslash/drive paths, embedded NUL names, symlinks, duplicate/case-colliding paths, file/directory conflicts, archive limits, clean extraction destinations, and fail-before-extract behavior.
 - [ ] Validate the workflow with a successful runner after Actions quota is available; restore/build the Android project before adding automatic push/PR triggers.
 - [ ] Publish test APKs as workflow artifacts or GitHub Releases only after a successful build.
 
