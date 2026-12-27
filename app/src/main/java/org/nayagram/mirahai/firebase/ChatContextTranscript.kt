@@ -13,7 +13,6 @@ internal object ChatContextTranscript {
 
     fun build(messages: List<Pair<String, String>>): String? {
         val transcript = messages
-            .asSequence()
             .filter { (role, text) ->
                 (role == "user" || role == "assistant") && text.isNotBlank()
             }
