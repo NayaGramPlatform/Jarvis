@@ -51,6 +51,10 @@ import org.nayagram.mirahai.service.JarvisController
 import org.nayagram.mirahai.ui.home.HomeScreen
 import org.nayagram.mirahai.ui.settings.AccessibilityExplainerView
 import org.nayagram.mirahai.ui.settings.ApiKeyEntryView
+import org.nayagram.mirahai.data.ChatHistoryStore
+import org.nayagram.mirahai.data.MemoryPolicy
+import org.nayagram.mirahai.data.MirahMemoryStore
+import org.nayagram.mirahai.ui.settings.MemoryPrivacyScreen
 import org.nayagram.mirahai.ui.settings.SettingsScreen
 import org.nayagram.mirahai.ui.settings.VoicePickerScreen
 import org.nayagram.mirahai.ui.theme.JarvisTheme
@@ -65,6 +69,7 @@ class MainActivity : ComponentActivity() {
         SETTINGS,
         API_KEY,
         VOICE_PICKER,
+        MEMORY_PRIVACY,
         ACCESSIBILITY_EXPLAINER
     }
 
@@ -94,6 +99,10 @@ class MainActivity : ComponentActivity() {
             val maskedKey by controller.prefs.maskedApiKeyFlow.collectAsState()
             val selectedVoice by controller.prefs.voiceFlow.collectAsState()
             val wakeWordEnabled by controller.prefs.wakeWordEnabledFlow.collectAsState()
+            val selectedLanguage by controller.prefs.languageFlow.collectAsState()
+            val memoryStore = remember { MirahMemoryStore(applicationContext) }
+            val historyStore = remember { ChatHistoryStore(applicationContext) }
+            val memoryEnabled by memoryStore.memoryEnabledFlow.collectAsState()
             val transientError by controller.transientError.collectAsState()
             val pendingActionApproval by controller.pendingActionApproval.collectAsState()
 
@@ -101,7 +110,7 @@ class MainActivity : ComponentActivity() {
 
             BackHandler(enabled = route != Route.HOME) {
                 route = when (route) {
-                    Route.API_KEY, Route.VOICE_PICKER, Route.ACCESSIBILITY_EXPLAINER -> Route.SETTINGS
+                    Route.API_KEY, Route.VOICE_PICKER, Route.MEMORY_PRIVACY, Route.ACCESSIBILITY_EXPLAINER -> Route.SETTINGS
                     Route.CHAT, Route.SETTINGS -> Route.HOME
                     Route.HOME -> Route.HOME
                 }
@@ -119,6 +128,9 @@ class MainActivity : ComponentActivity() {
                     ) { currentRoute ->
                         when (currentRoute) {
                             Route.CHAT -> FirebaseChatScreen(
+                                prefs = controller.prefs,
+                                memoryStore = memoryStore,
+                                historyStore = historyStore,
                                 onBack = { route = Route.HOME }
                             )
 
@@ -135,11 +147,19 @@ class MainActivity : ComponentActivity() {
                             Route.SETTINGS -> SettingsScreen(
                                 maskedApiKey = maskedKey,
                                 selectedVoice = selectedVoice,
+                                selectedLanguage = selectedLanguage,
+                                memoryEnabled = memoryEnabled,
                                 wakeWordEnabled = wakeWordEnabled,
                                 isDarkTheme = isDark,
                                 onBack = { route = Route.HOME },
                                 onOpenApiKey = { route = Route.API_KEY },
                                 onOpenVoicePicker = { route = Route.VOICE_PICKER },
+                                onCycleLanguage = {
+                                    val langs = MemoryPolicy.SUPPORTED_LANGUAGES
+                                    val next = langs[(langs.indexOf(selectedLanguage) + 1) % langs.size]
+                                    controller.prefs.setLanguage(next)
+                                },
+                                onOpenMemoryPrivacy = { route = Route.MEMORY_PRIVACY },
                                 onToggleWakeWord = { enabled ->
                                     controller.prefs.setWakeWordEnabled(enabled)
                                     controller.syncWakeWordServiceState()
@@ -150,6 +170,12 @@ class MainActivity : ComponentActivity() {
                                 onOpenPhoneControlExplainer = {
                                     route = Route.ACCESSIBILITY_EXPLAINER
                                 }
+                            )
+                            Route.MEMORY_PRIVACY -> MemoryPrivacyScreen(
+                                prefs = controller.prefs,
+                                memoryStore = memoryStore,
+                                historyStore = historyStore,
+                                onBack = { route = Route.SETTINGS }
                             )
 
                             Route.API_KEY -> ApiKeyEntryView(

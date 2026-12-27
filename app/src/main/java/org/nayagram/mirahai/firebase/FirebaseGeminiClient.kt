@@ -3,35 +3,47 @@ package org.nayagram.mirahai.firebase
 import android.content.Context
 import com.google.firebase.Firebase
 import com.google.firebase.ai.ai
+import com.google.firebase.ai.type.Content
 import com.google.firebase.ai.type.GenerativeBackend
 import com.google.firebase.ai.type.content
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.mapNotNull
 
 /**
- * Firebase AI Logic text client.
+ * Firebase AI Logic text and multimodal client.
  *
  * There is intentionally no API-key parameter. Use create() so Firebase App
  * Check is installed before the first Firebase AI Logic request.
  */
 class FirebaseGeminiClient private constructor(
-    modelName: String
+    modelName: String,
+    systemPrompt: String?
 ) {
+    private val systemInstruction: Content? = systemPrompt
+        ?.trim()
+        ?.takeIf { it.isNotEmpty() }
+        ?.let { prompt ->
+            content(role = "system") {
+                text(prompt)
+            }
+        }
+
     private val model = Firebase.ai(
         backend = GenerativeBackend.googleAI()
-    ).generativeModel(modelName)
+    ).generativeModel(
+        modelName = modelName,
+        systemInstruction = systemInstruction
+    )
 
     /**
      * Starts a conversation, optionally rebuilding context from the local archive.
      *
-     * Gemini 4 Hydrogen does not support prefilled model turns. To remain
-     * compatible, archived turns are supplied as one clearly delimited user
-     * context block rather than alternating prefilled user/model Content turns.
-     * Only a bounded recent window is sent to avoid unbounded prompt growth.
+     * Gemini 4 Hydrogen does not support prefilled model turns, so archived
+     * turns are passed through ChatContextTranscript as one clearly delimited
+     * user context block rather than alternating user/model Content turns.
      */
     fun newConversation(history: List<Pair<String, String>> = emptyList()): FirebaseChatSession {
         val transcript = ChatContextTranscript.build(history)
-
         val initialHistory = if (transcript.isNullOrBlank()) {
             emptyList()
         } else {
@@ -71,11 +83,37 @@ class FirebaseGeminiClient private constructor(
          */
         fun create(
             context: Context,
-            modelName: String = DEFAULT_MODEL
+            modelName: String = DEFAULT_MODEL,
+            systemPrompt: String? = null
         ): FirebaseGeminiClient? {
             require(modelName.isNotBlank()) { "Model name must not be blank." }
             if (!MirahFirebase.initialize(context.applicationContext)) return null
-            return FirebaseGeminiClient(modelName)
+            return FirebaseGeminiClient(modelName, systemPrompt)
+        }
+
+        fun buildChatSystemPrompt(
+            userName: String = "",
+            languagePreference: String = "auto",
+            memoryContext: String = ""
+        ): String {
+            val langLine = when (languagePreference.trim().lowercase()) {
+                "bn" -> "Always reply clearly in natural Bengali (বাংলা), keeping technical code/terms accurate."
+                "en" -> "Always reply clearly in concise English."
+                else -> "Automatically match the user's language: reply in Bengali (বাংলা) when written in Bengali, or English when written in English."
+            }
+            return buildString {
+                appendLine("You are Mirah AI, a helpful, concise, privacy-conscious Android assistant created by NayaGram Platform.")
+                appendLine(langLine)
+                appendLine("Format longer answers cleanly with Markdown headings, short bullets, and fenced code blocks when useful.")
+                appendLine("Never claim to have executed a device action without explicit user confirmation in the app UI.")
+                if (userName.isNotBlank()) {
+                    appendLine("User's name: $userName")
+                }
+                if (memoryContext.isNotBlank()) {
+                    appendLine("User-approved memory notes:")
+                    appendLine(memoryContext)
+                }
+            }.trim()
         }
     }
 }

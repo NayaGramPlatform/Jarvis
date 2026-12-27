@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -26,22 +28,25 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import org.nayagram.mirahai.data.MemoryPolicy
 import org.nayagram.mirahai.service.JarvisAccessibilityService
 import org.nayagram.mirahai.ui.theme.JarvisTypography
 import org.nayagram.mirahai.ui.theme.LocalJarvisPalette
 
-/**
- * Full-screen left-aligned monochrome settings with exactly 5 rows separated by 1 px hairlines.
- */
+/** Full-screen Mirah AI settings with accessible rows separated by subtle hairlines. */
 @Composable
 fun SettingsScreen(
     maskedApiKey: String,
     selectedVoice: String,
+    selectedLanguage: String,
+    memoryEnabled: Boolean,
     wakeWordEnabled: Boolean,
     isDarkTheme: Boolean,
     onBack: () -> Unit,
     onOpenApiKey: () -> Unit,
     onOpenVoicePicker: () -> Unit,
+    onCycleLanguage: () -> Unit,
+    onOpenMemoryPrivacy: () -> Unit,
     onToggleWakeWord: (Boolean) -> Unit,
     onToggleTheme: (Boolean) -> Unit,
     onOpenPhoneControlExplainer: () -> Unit
@@ -49,7 +54,6 @@ fun SettingsScreen(
     val palette = LocalJarvisPalette.current
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-
     var accessibilityOn by remember {
         mutableStateOf(JarvisAccessibilityService.isEnabled(context))
     }
@@ -69,31 +73,37 @@ fun SettingsScreen(
             .fillMaxSize()
             .background(palette.background)
             .safeDrawingPadding()
+            .verticalScroll(rememberScrollState())
             .padding(horizontal = 24.dp, vertical = 12.dp)
     ) {
         SettingsTopBar(title = "settings", backLabel = "done", onBack = onBack)
-
-        Spacer(modifier = Modifier.height(24.dp))
+        Spacer(modifier = Modifier.height(20.dp))
 
         HairlineDivider()
-
-        // Row 1 - api key
         SettingsActionRow(
-            label = "api key",
+            label = "api key (live voice)",
             value = maskedApiKey,
             onClick = onOpenApiKey
         )
         HairlineDivider()
-
-        // Row 2 - voice
         SettingsActionRow(
             label = "voice",
             value = selectedVoice.lowercase(),
             onClick = onOpenVoicePicker
         )
         HairlineDivider()
-
-        // Row 3 - wake word
+        SettingsActionRow(
+            label = "language",
+            value = MemoryPolicy.languageDisplayLabel(selectedLanguage),
+            onClick = onCycleLanguage
+        )
+        HairlineDivider()
+        SettingsActionRow(
+            label = "memory & privacy",
+            value = if (memoryEnabled) "on" else "off",
+            onClick = onOpenMemoryPrivacy
+        )
+        HairlineDivider()
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -116,16 +126,12 @@ fun SettingsScreen(
             )
         }
         HairlineDivider()
-
-        // Row 4 - theme
         SettingsActionRow(
             label = "theme",
-            value = if (isDarkTheme) "black" else "white",
+            value = if (isDarkTheme) "plum dark" else "white",
             onClick = { onToggleTheme(!isDarkTheme) }
         )
         HairlineDivider()
-
-        // Row 5 - phone control
         SettingsActionRow(
             label = "phone control",
             value = if (accessibilityOn) "on" else "off",
@@ -162,7 +168,7 @@ private fun SettingsActionRow(
         Text(
             text = value,
             style = JarvisTypography.statusMono,
-            color = palette.secondary
+            color = palette.accent
         )
     }
 }

@@ -46,6 +46,12 @@ class JarvisPreferences(context: Context) {
     private val _isDarkThemeFlow = MutableStateFlow(isDarkTheme())
     val isDarkThemeFlow: StateFlow<Boolean> = _isDarkThemeFlow.asStateFlow()
 
+    private val _userNameFlow = MutableStateFlow(getUserName())
+    val userNameFlow: StateFlow<String> = _userNameFlow.asStateFlow()
+
+    private val _languageFlow = MutableStateFlow(getLanguage())
+    val languageFlow: StateFlow<String> = _languageFlow.asStateFlow()
+
     fun getApiKey(): String? = securePrefs.getString(KEY_API_KEY, null)?.trim()?.ifBlank { null }
 
     fun setApiKey(rawKey: String) {
@@ -92,9 +98,23 @@ class JarvisPreferences(context: Context) {
         _isDarkThemeFlow.value = isDark
     }
 
-    fun getUserName(): String = prefs.getString(KEY_USER_NAME, "")?.trim().orEmpty()
+    fun getUserName(): String =
+        MemoryPolicy.sanitizeUserName(prefs.getString(KEY_USER_NAME, ""))
 
-    fun getLanguage(): String = prefs.getString(KEY_LANGUAGE, "auto")?.trim().orEmpty().ifBlank { "auto" }
+    fun setUserName(rawName: String) {
+        val cleaned = MemoryPolicy.sanitizeUserName(rawName)
+        prefs.edit().putString(KEY_USER_NAME, cleaned).apply()
+        _userNameFlow.value = cleaned
+    }
+
+    fun getLanguage(): String =
+        MemoryPolicy.normalizeLanguage(prefs.getString(KEY_LANGUAGE, "auto"))
+
+    fun setLanguage(rawLanguage: String) {
+        val normalized = MemoryPolicy.normalizeLanguage(rawLanguage)
+        prefs.edit().putString(KEY_LANGUAGE, normalized).apply()
+        _languageFlow.value = normalized
+    }
 
     fun hasShownBatteryPrompt(): Boolean = prefs.getBoolean(KEY_BATTERY_PROMPT_SHOWN, false)
 

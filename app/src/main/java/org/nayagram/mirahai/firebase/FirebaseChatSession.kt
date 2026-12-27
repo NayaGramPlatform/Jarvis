@@ -1,6 +1,7 @@
 package org.nayagram.mirahai.firebase
 
 import com.google.firebase.ai.Chat
+import com.google.firebase.ai.type.content
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.flow
@@ -12,7 +13,7 @@ import kotlinx.coroutines.sync.withLock
  *
  * Firebase Chat owns the successful turn history for this session. This class
  * serializes requests because the SDK rejects overlapping requests on one Chat.
- * Persistence/export are intentionally handled by a separate app data layer.
+ * Persistence/export are handled by ChatHistoryStore.
  */
 class FirebaseChatSession internal constructor(
     private val chat: Chat
@@ -35,6 +36,35 @@ class FirebaseChatSession internal constructor(
         return flow {
             requestMutex.withLock {
                 chat.sendMessageStream(message).collect { response ->
+                    response.text
+                        ?.takeIf { it.isNotBlank() }
+                        ?.let { emit(it) }
+                }
+            }
+        }
+    }
+
+    /**
+     * Streams a response grounded on an attached image, screenshot, PDF, or text file.
+     * Callers must validate MIME type and size with AttachmentValidator beforehand.
+     */
+    fun streamAttachment(
+        prompt: String,
+        bytes: ByteArray,
+        mimeType: String
+    ): Flow<String> {
+        require(bytes.isNotEmpty()) { "Attachment must not be empty." }
+        require(mimeType.isNotBlank()) { "Attachment MIME type must not be blank." }
+        val effectivePrompt = prompt.trim().ifBlank {
+            "Analyze this attachment clearly in the same language as my preference (Bengali or English)."
+        }
+        val payload = content("user") {
+            inlineData(bytes, mimeType)
+            text(effectivePrompt)
+        }
+        return flow {
+            requestMutex.withLock {
+                chat.sendMessageStream(payload).collect { response ->
                     response.text
                         ?.takeIf { it.isNotBlank() }
                         ?.let { emit(it) }

@@ -24,22 +24,39 @@ data class JarvisPalette(
     val primary: Color,
     val secondary: Color,
     val divider: Color,
-    val isDark: Boolean
+    val isDark: Boolean,
+    val surface: Color = background,
+    val accent: Color = Color(0xFF7C3AED),
+    val cyan: Color = Color(0xFF0891B2),
+    val onAccent: Color = Color(0xFFFFFFFF),
+    val error: Color = Color(0xFFDC2626)
 )
 
+/** Mirah AI dark theme: deep plum-night canvas, crisp white ink, violet & subtle cyan accents. */
 val DarkJarvisPalette = JarvisPalette(
-    background = Color(0xFF000000),
-    primary = Color(0xFFFFFFFF),
-    secondary = Color(0xFF808080),
-    divider = Color(0xFF262626),
+    background = Color(0xFF0D0917),
+    surface = Color(0xFF171128),
+    primary = Color(0xFFF7F5FC),
+    secondary = Color(0xFFB4A9CF),
+    divider = Color(0xFF2D214A),
+    accent = Color(0xFF9B6DFF),
+    cyan = Color(0xFF22D3EE),
+    onAccent = Color(0xFF120924),
+    error = Color(0xFFF87171),
     isDark = true
 )
 
+/** Mirah AI light theme: crisp white canvas, soft lilac surface, royal purple & subtle cyan accents. */
 val LightJarvisPalette = JarvisPalette(
     background = Color(0xFFFFFFFF),
-    primary = Color(0xFF000000),
-    secondary = Color(0xFF808080),
-    divider = Color(0xFFD9D9D9),
+    surface = Color(0xFFF6F3FF),
+    primary = Color(0xFF1A1033),
+    secondary = Color(0xFF5A4F75),
+    divider = Color(0xFFE3DCF2),
+    accent = Color(0xFF6D28D9),
+    cyan = Color(0xFF0891B2),
+    onAccent = Color(0xFFFFFFFF),
+    error = Color(0xFFB91C1C),
     isDark = false
 )
 
@@ -48,23 +65,23 @@ val LocalJarvisPalette = staticCompositionLocalOf { DarkJarvisPalette }
 object JarvisTypography {
     val bodyLight = TextStyle(
         fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Light,
+        fontWeight = FontWeight.Normal,
         fontSize = 16.sp,
-        lineHeight = 22.sp
+        lineHeight = 23.sp
     )
 
     val titleLight = TextStyle(
         fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Light,
+        fontWeight = FontWeight.SemiBold,
         fontSize = 20.sp,
         lineHeight = 26.sp
     )
 
     val statusMono = TextStyle(
         fontFamily = FontFamily.Monospace,
-        fontWeight = FontWeight.Normal,
+        fontWeight = FontWeight.Medium,
         fontSize = 12.sp,
-        letterSpacing = 2.4.sp
+        letterSpacing = 1.6.sp
     )
 }
 
@@ -75,7 +92,6 @@ fun JarvisTheme(
 ) {
     val palette = if (isDark) DarkJarvisPalette else LightJarvisPalette
     val view = LocalView.current
-
     if (!view.isInEditMode) {
         SideEffect {
             val activity = view.context as? Activity ?: return@SideEffect
@@ -91,25 +107,33 @@ fun JarvisTheme(
 
     val materialColors = if (isDark) {
         darkColorScheme(
-            primary = palette.primary,
-            onPrimary = palette.background,
+            primary = palette.accent,
+            onPrimary = palette.onAccent,
+            secondary = palette.cyan,
+            onSecondary = palette.onAccent,
             background = palette.background,
             onBackground = palette.primary,
-            surface = palette.background,
+            surface = palette.surface,
             onSurface = palette.primary,
-            secondary = palette.secondary,
-            outline = palette.divider
+            surfaceVariant = palette.surface,
+            onSurfaceVariant = palette.secondary,
+            outline = palette.divider,
+            error = palette.error
         )
     } else {
         lightColorScheme(
-            primary = palette.primary,
-            onPrimary = palette.background,
+            primary = palette.accent,
+            onPrimary = palette.onAccent,
+            secondary = palette.cyan,
+            onSecondary = Color.White,
             background = palette.background,
             onBackground = palette.primary,
-            surface = palette.background,
+            surface = palette.surface,
             onSurface = palette.primary,
-            secondary = palette.secondary,
-            outline = palette.divider
+            surfaceVariant = palette.surface,
+            onSurfaceVariant = palette.secondary,
+            outline = palette.divider,
+            error = palette.error
         )
     }
 

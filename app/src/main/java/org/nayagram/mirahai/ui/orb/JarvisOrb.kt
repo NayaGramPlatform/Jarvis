@@ -13,6 +13,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -140,8 +141,9 @@ fun JarvisOrb(
             val depthNorm = ((pt.depth + 1f) * 0.5f).coerceIn(0f, 1f)
             val radius = baseDotPx * (0.45f + 0.85f * depthNorm) * pt.perspective
             val alpha = ((0.18f + 0.82f * depthNorm) * orbAlpha).coerceIn(0.05f, 1f)
+            val dotTint = lerp(palette.accent, palette.cyan, depthNorm * 0.55f)
             drawCircle(
-                color = palette.primary.copy(alpha = alpha),
+                color = dotTint.copy(alpha = alpha),
                 radius = radius,
                 center = Offset(pt.screenX, pt.screenY)
             )

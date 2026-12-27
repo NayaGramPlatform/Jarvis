@@ -1,57 +1,139 @@
 package org.nayagram.mirahai.ui.chat
 
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Bundle
+import android.provider.OpenableColumns
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+import android.speech.tts.TextToSpeech
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.nayagram.mirahai.chat.AttachmentValidator
+import org.nayagram.mirahai.chat.ChatErrorFormatter
+import org.nayagram.mirahai.chat.LanguageDetector
+import org.nayagram.mirahai.chat.MarkdownBlock
+import org.nayagram.mirahai.chat.MarkdownBlockParser
 import org.nayagram.mirahai.data.ChatHistoryStore
+import org.nayagram.mirahai.data.JarvisPreferences
+import org.nayagram.mirahai.data.MirahMemoryStore
 import org.nayagram.mirahai.firebase.FirebaseChatSession
 import org.nayagram.mirahai.firebase.FirebaseGeminiClient
+import org.nayagram.mirahai.ui.theme.JarvisTypography
+import org.nayagram.mirahai.ui.theme.LocalJarvisPalette
+import java.util.Locale
 
-private data class ChatLine(val id: Long, val isUser: Boolean, val text: String)
+private data class ChatLine(
+    val id: Long,
+    val isUser: Boolean,
+    val text: String,
+    val attachmentLabel: String? = null
+)
 
-/** Streaming Firebase AI Logic chat. Turns remain in the active in-memory SDK session. */
+private data class PendingAttachment(
+    val displayName: String,
+    val mimeType: String,
+    val bytes: ByteArray,
+    val isImage: Boolean
+)
+
+/**
+ * Advanced Mirah AI chat backed by Firebase AI Logic:
+ * streaming, multi-turn restored context, rename/delete history, copy/share/regenerate,
+ * Markdown & code blocks, image/PDF/screenshot analysis, and bilingual voice controls.
+ */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun FirebaseChatScreen(onBack: () -> Unit) {
+fun FirebaseChatScreen(
+    prefs: JarvisPreferences,
+    memoryStore: MirahMemoryStore,
+    historyStore: ChatHistoryStore,
+    onBack: () -> Unit
+) {
     val context = LocalContext.current
-    val client = remember(context) { FirebaseGeminiClient.create(context) }
-    val historyStore = remember(context) { ChatHistoryStore(context) }
-    val messages = remember { mutableStateListOf<ChatLine>() }
-    val listState = rememberLazyListState()
+    val clipboard = LocalClipboardManager.current
+    val palette = LocalJarvisPalette.current
     val scope = rememberCoroutineScope()
+    val listState = rememberLazyListState()
+
+    val preferredLanguage by prefs.languageFlow.collectAsState()
+    val userName by prefs.userNameFlow.collectAsState()
+    val memoryEnabled by memoryStore.memoryEnabledFlow.collectAsState()
+    val memoryNotes by memoryStore.notesFlow.collectAsState()
+
+    val systemPrompt = remember(userName, preferredLanguage, memoryEnabled, memoryNotes) {
+        FirebaseGeminiClient.buildChatSystemPrompt(
+            userName = userName,
+            languagePreference = preferredLanguage,
+            memoryContext = if (memoryEnabled) memoryStore.buildPromptContext() else ""
+        )
+    }
+    val client = remember(context, systemPrompt) {
+        FirebaseGeminiClient.create(context, systemPrompt = systemPrompt)
+    }
+
+    val messages = remember { mutableStateListOf<ChatLine>() }
     var session by remember(client) { mutableStateOf<FirebaseChatSession?>(client?.newConversation()) }
     var input by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var statusNotice by remember { mutableStateOf<String?>(null) }
     var activeJob by remember { mutableStateOf<Job?>(null) }
     var nextId by remember { mutableStateOf(1L) }
     var conversationId by remember { mutableStateOf<String?>(null) }
@@ -59,43 +141,238 @@ fun FirebaseChatScreen(onBack: () -> Unit) {
     var historyItems by remember { mutableStateOf<List<ChatHistoryStore.ConversationSummary>>(emptyList()) }
     var showHistory by remember { mutableStateOf(false) }
     var pendingDeleteId by remember { mutableStateOf<String?>(null) }
+    var renameTarget by remember { mutableStateOf<ChatHistoryStore.ConversationSummary?>(null) }
+    var renameDraft by remember { mutableStateOf("") }
+    var lastFailedPrompt by remember { mutableStateOf<String?>(null) }
+    var pendingAttachment by remember { mutableStateOf<PendingAttachment?>(null) }
+    var listeningVoice by remember { mutableStateOf(false) }
+    var speakingMessageId by remember { mutableStateOf<Long?>(null) }
 
-    LaunchedEffect(historyStore) {
+    // Android TTS for bilingual read-aloud with interruption support.
+    val ttsHolder = remember { mutableStateOf<TextToSpeech?>(null) }
+    DisposableEffect(context) {
+        val tts = TextToSpeech(context.applicationContext) { /* Ready status checked before speak */ }
+        ttsHolder.value = tts
+        onDispose {
+            runCatching { tts.stop() }
+            runCatching { tts.shutdown() }
+            ttsHolder.value = null
+        }
+    }
+
+    // Android SpeechRecognizer for Bengali / English voice input.
+    val speechRecognizer = remember(context) {
+        if (SpeechRecognizer.isRecognitionAvailable(context)) {
+            SpeechRecognizer.createSpeechRecognizer(context)
+        } else {
+            null
+        }
+    }
+    DisposableEffect(speechRecognizer) {
+        onDispose {
+            runCatching { speechRecognizer?.cancel() }
+            runCatching { speechRecognizer?.destroy() }
+        }
+    }
+
+    fun startVoiceInput() {
+        val recognizer = speechRecognizer ?: run {
+            error = "Speech input is unavailable on this device."
+            return
+        }
+        if (listeningVoice) {
+            recognizer.cancel()
+            listeningVoice = false
+            return
+        }
+        ttsHolder.value?.stop()
+        speakingMessageId = null
+        val localeTag = LanguageDetector.detectLocaleTag(input, preferredLanguage)
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, localeTag)
+            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+        }
+        recognizer.setRecognitionListener(object : RecognitionListener {
+            override fun onReadyForSpeech(params: Bundle?) {
+                listeningVoice = true
+                error = null
+            }
+            override fun onBeginningOfSpeech() = Unit
+            override fun onRmsChanged(rmsdB: Float) = Unit
+            override fun onBufferReceived(buffer: ByteArray?) = Unit
+            override fun onEndOfSpeech() { listeningVoice = false }
+            override fun onError(errCode: Int) {
+                listeningVoice = false
+                if (errCode != SpeechRecognizer.ERROR_CLIENT && errCode != SpeechRecognizer.ERROR_NO_MATCH) {
+                    error = if (localeTag.startsWith("bn")) "ভয়েস শনাক্ত করা যায়নি। আবার চেষ্টা করুন।"
+                    else "Could not recognize speech. Please try again."
+                }
+            }
+            override fun onResults(results: Bundle?) {
+                listeningVoice = false
+                val spoken = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
+                if (!spoken.isNullOrBlank()) {
+                    input = if (input.isBlank()) spoken else "$input $spoken"
+                }
+            }
+            override fun onPartialResults(partialResults: Bundle?) {
+                val partial = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
+                if (!partial.isNullOrBlank()) {
+                    statusNotice = "Listening: ${partial.take(60)}"
+                }
+            }
+            override fun onEvent(eventType: Int, params: Bundle?) = Unit
+        })
+        runCatching { recognizer.startListening(intent) }
+            .onFailure {
+                listeningVoice = false
+                error = "Could not start voice recognition."
+            }
+    }
+
+    val micPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) startVoiceInput() else error = "Microphone permission is required for voice input."
+    }
+
+    val attachmentLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val loaded = withContext(Dispatchers.IO) {
+                val mime = context.contentResolver.getType(uri)
+                var name = "attachment"
+                var size = -1L
+                context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        val nameIdx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                        val sizeIdx = cursor.getColumnIndex(OpenableColumns.SIZE)
+                        if (nameIdx >= 0) name = cursor.getString(nameIdx) ?: name
+                        if (sizeIdx >= 0) size = cursor.getLong(sizeIdx)
+                    }
+                }
+                val bytes = context.contentResolver.openInputStream(uri)?.use { stream ->
+                    stream.readBytes()
+                } ?: ByteArray(0)
+                val finalSize = if (size > 0L) size else bytes.size.toLong()
+                Triple(name, mime, Pair(finalSize, bytes))
+            }
+            val (name, mime, sizeAndBytes) = loaded
+            when (val result = AttachmentValidator.validate(name, mime, sizeAndBytes.first)) {
+                is AttachmentValidator.Result.Valid -> {
+                    pendingAttachment = PendingAttachment(
+                        displayName = result.displayName,
+                        mimeType = result.mimeType,
+                        bytes = sizeAndBytes.second,
+                        isImage = result.isImage
+                    )
+                    error = null
+                    statusNotice = "Attached: ${result.displayName}"
+                }
+                is AttachmentValidator.Result.Invalid -> {
+                    pendingAttachment = null
+                    val lang = LanguageDetector.detectLocaleTag("", preferredLanguage)
+                    error = if (lang.startsWith("bn")) result.messageBn else result.messageEn
+                }
+            }
+        }
+    }
+
+    fun speakMessage(item: ChatLine) {
+        val tts = ttsHolder.value ?: return
+        if (speakingMessageId == item.id) {
+            tts.stop()
+            speakingMessageId = null
+            return
+        }
+        val localeTag = LanguageDetector.detectLocaleTag(item.text, preferredLanguage)
+        tts.language = Locale.forLanguageTag(localeTag)
+        speakingMessageId = item.id
+        tts.speak(item.text.take(3500), TextToSpeech.QUEUE_FLUSH, null, "mirah-${item.id}")
+    }
+
+    fun restoreConversation(targetId: String) {
+        scope.launch {
+            historyReady = false
+            val saved = historyStore.loadMessages(targetId)
+            messages.clear()
+            saved.forEach { item ->
+                messages.add(
+                    ChatLine(
+                        id = nextId++,
+                        isUser = item.role == ChatHistoryStore.ROLE_USER,
+                        text = item.content
+                    )
+                )
+            }
+            val seedHistory = saved.map {
+                it.role to it.content
+            }
+            session = client?.newConversation(seedHistory)
+            conversationId = targetId
+            historyReady = true
+            error = null
+        }
+    }
+
+    LaunchedEffect(historyStore, client) {
+        historyItems = historyStore.listConversations()
         val restoredId = historyStore.latestConversationId()
-        val selectedId = restoredId ?: historyStore.newConversationId()
-        conversationId = selectedId
-        val saved = historyStore.loadMessages(selectedId)
-        messages.clear()
-        saved.forEach { item ->
+        if (restoredId != null) {
+            restoreConversation(restoredId)
+        } else {
+            conversationId = historyStore.newConversationId()
+            session = client?.newConversation()
+            historyReady = true
+        }
+    }
+
+    fun executeStream(prompt: String, attachment: PendingAttachment?, appendUserBubble: Boolean) {
+        val activeSession = session
+        val activeConversationId = conversationId
+        if (busy || activeSession == null || activeConversationId == null || !historyReady) return
+        if (prompt.isBlank() && attachment == null) return
+
+        val effectivePrompt = prompt.trim().ifBlank {
+            "Analyze this attachment clearly."
+        }
+        val localeTag = LanguageDetector.detectLocaleTag(effectivePrompt, preferredLanguage)
+        error = null
+        statusNotice = null
+        lastFailedPrompt = null
+
+        if (appendUserBubble) {
             messages.add(
                 ChatLine(
                     id = nextId++,
-                    isUser = item.role == ChatHistoryStore.ROLE_USER,
-                    text = item.content
+                    isUser = true,
+                    text = effectivePrompt,
+                    attachmentLabel = attachment?.displayName
                 )
             )
         }
-        session = client?.newConversation(saved.map { it.role to it.content })
-        historyItems = historyStore.listConversations()
-        historyReady = true
-    }
-
-    fun send() {
-        val prompt = input.trim()
-        val activeSession = session
-        val activeConversationId = conversationId
-        if (prompt.isBlank() || busy || activeSession == null || activeConversationId == null || !historyReady) return
-        input = ""
-        error = null
-        messages.add(ChatLine(nextId++, true, prompt))
         val answerId = nextId++
         messages.add(ChatLine(answerId, false, ""))
         busy = true
+
         activeJob = scope.launch {
             val response = StringBuilder()
             try {
-                historyStore.saveMessage(activeConversationId, ChatHistoryStore.ROLE_USER, prompt)
-                activeSession.streamMessage(prompt).collect { chunk ->
+                if (appendUserBubble) {
+                    val savedText = if (attachment != null) {
+                        "[${attachment.displayName}] $effectivePrompt"
+                    } else effectivePrompt
+                    historyStore.saveMessage(activeConversationId, ChatHistoryStore.ROLE_USER, savedText)
+                }
+                val stream = if (attachment != null) {
+                    activeSession.streamAttachment(effectivePrompt, attachment.bytes, attachment.mimeType)
+                } else {
+                    activeSession.streamMessage(effectivePrompt)
+                }
+                stream.collect { chunk ->
                     response.append(chunk)
                     val index = messages.indexOfFirst { it.id == answerId }
                     if (index >= 0) messages[index] = ChatLine(answerId, false, response.toString())
@@ -103,55 +380,110 @@ fun FirebaseChatScreen(onBack: () -> Unit) {
                 }
                 if (response.isNotEmpty()) {
                     historyStore.saveMessage(activeConversationId, ChatHistoryStore.ROLE_ASSISTANT, response.toString())
-                }
-                if (response.isEmpty()) {
+                    historyItems = historyStore.listConversations()
+                } else {
                     val index = messages.indexOfFirst { it.id == answerId }
-                    if (index >= 0) messages[index] = ChatLine(answerId, false, "No text response was returned.")
+                    if (index >= 0) {
+                        messages[index] = ChatLine(
+                            answerId,
+                            false,
+                            if (localeTag.startsWith("bn")) "কোনো উত্তর পাওয়া যায়নি।" else "No text response was returned."
+                        )
+                    }
                 }
             } catch (cancelled: CancellationException) {
+                statusNotice = if (localeTag.startsWith("bn")) "উত্তর থামানো হয়েছে।" else "Response stopped."
                 throw cancelled
             } catch (failure: Exception) {
-                error = failure.message?.take(180) ?: "The request could not be completed."
+                lastFailedPrompt = effectivePrompt
+                error = ChatErrorFormatter.format(failure, localeTag)
                 val index = messages.indexOfFirst { it.id == answerId }
                 if (index >= 0 && response.isEmpty()) messages.removeAt(index)
             } finally {
                 busy = false
                 activeJob = null
-                historyItems = historyStore.listConversations()
             }
         }
     }
 
+    fun send() {
+        val currentAttachment = pendingAttachment
+        val currentPrompt = input.trim()
+        if (currentPrompt.isBlank() && currentAttachment == null) return
+        input = ""
+        pendingAttachment = null
+        executeStream(currentPrompt, currentAttachment, appendUserBubble = true)
+    }
+
+    fun regenerateLast() {
+        if (busy) return
+        val lastUserIdx = messages.indexOfLast { it.isUser }
+        if (lastUserIdx < 0) return
+        val prompt = messages[lastUserIdx].text
+        while (messages.size > lastUserIdx + 1) {
+            messages.removeAt(messages.lastIndex)
+        }
+        executeStream(prompt, null, appendUserBubble = false)
+    }
+
     Column(
-        modifier = Modifier.fillMaxSize().padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        modifier = Modifier
+            .fillMaxSize()
+            .background(palette.background)
+            .safeDrawingPadding()
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Button(onClick = onBack, enabled = !busy) { Text("Back") }
-                Text("Mirah AI · Chat", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Mirah AI · Chat",
+                    style = JarvisTypography.titleLight,
+                    color = palette.primary
+                )
+                Text(
+                    "বাংলা / EN",
+                    style = JarvisTypography.statusMono,
+                    color = palette.cyan
+                )
             }
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Button(
-                    modifier = Modifier.weight(1f),
-                    onClick = { showHistory = true },
+                OutlinedButton(
+                    onClick = {
+                        ttsHolder.value?.stop()
+                        speechRecognizer?.cancel()
+                        onBack()
+                    },
+                    enabled = !busy
+                ) { Text("Back") }
+                OutlinedButton(
+                    onClick = {
+                        scope.launch {
+                            historyItems = historyStore.listConversations()
+                            showHistory = true
+                        }
+                    },
                     enabled = !busy && historyReady
                 ) { Text("History") }
                 Button(
-                    modifier = Modifier.weight(1f),
                     onClick = {
                         activeJob?.cancel()
                         activeJob = null
                         busy = false
+                        ttsHolder.value?.stop()
                         messages.clear()
                         input = ""
+                        pendingAttachment = null
                         error = null
+                        lastFailedPrompt = null
                         historyReady = false
                         session = client?.newConversation()
                         scope.launch {
@@ -165,163 +497,374 @@ fun FirebaseChatScreen(onBack: () -> Unit) {
             }
         }
 
-        if (showHistory) {
-            AlertDialog(
-                onDismissRequest = { showHistory = false },
-                title = { Text("Chat history") },
-                text = {
-                    Column(modifier = Modifier.heightIn(max = 420.dp)) {
-                        if (historyItems.isEmpty()) {
-                            Text("No saved conversations yet.")
-                        } else {
-                            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                items(historyItems, key = { it.id }) { item ->
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween
-                                    ) {
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                item.lastMessage.take(90),
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                maxLines = 2
-                                            )
-                                            Text(
-                                                "${item.messageCount} messages",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.secondary
-                                            )
-                                        }
-                                        Row {
-                                            TextButton(onClick = {
-                                                scope.launch {
-                                                    historyReady = false
-                                                    val restored = historyStore.loadMessages(item.id)
-                                                    messages.clear()
-                                                    restored.forEach { saved ->
-                                                        messages.add(
-                                                            ChatLine(
-                                                                id = nextId++,
-                                                                isUser = saved.role == ChatHistoryStore.ROLE_USER,
-                                                                text = saved.content
-                                                            )
-                                                        )
-                                                    }
-                                                    conversationId = item.id
-                                                    session = client?.newConversation(
-                                                        restored.map { it.role to it.content }
-                                                    )
-                                                    historyReady = true
-                                                    showHistory = false
-                                                }
-                                            }) { Text("Open") }
-                                            TextButton(onClick = {
-                                                pendingDeleteId = item.id
-                                                showHistory = false
-                                            }) { Text("Delete") }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                },
-                confirmButton = {
-                    TextButton(onClick = { showHistory = false }) { Text("Close") }
-                }
-            )
-        }
-
-        pendingDeleteId?.let { deleteId ->
-            AlertDialog(
-                onDismissRequest = { pendingDeleteId = null },
-                title = { Text("Delete conversation?") },
-                text = { Text("This permanently removes the selected conversation from this device.") },
-                confirmButton = {
-                    TextButton(onClick = {
-                        scope.launch {
-                            historyStore.deleteConversation(deleteId)
-                            historyItems = historyStore.listConversations()
-                            if (conversationId == deleteId) {
-                                historyReady = false
-                                messages.clear()
-                                session = client?.newConversation()
-                                conversationId = historyStore.newConversationId()
-                                historyReady = true
-                            }
-                            pendingDeleteId = null
-                        }
-                    }) { Text("Delete") }
-                },
-                dismissButton = {
-                    TextButton(onClick = { pendingDeleteId = null }) { Text("Cancel") }
-                }
-            )
-        }
-
         if (client == null) {
             Text(
                 "Firebase is not configured. Check app/google-services.json and Firebase App Check setup.",
-                color = MaterialTheme.colorScheme.error
-            )
-        } else {
-            Text(
-                "Streaming · Bengali and English · saved on this device",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.secondary
+                color = palette.error
             )
         }
 
         LazyColumn(
             modifier = Modifier.weight(1f).fillMaxWidth(),
             state = listState,
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            if (messages.isEmpty()) {
+                item {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(palette.surface)
+                            .border(1.dp, palette.divider, RoundedCornerShape(14.dp))
+                            .padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            "Mirah AI প্রস্তুত আছে",
+                            style = JarvisTypography.titleLight,
+                            color = palette.primary
+                        )
+                        Text(
+                            "বাংলা বা ইংরেজিতে লিখুন, ভয়েস ব্যবহার করুন, অথবা ছবি, স্ক্রিনশট বা PDF যুক্ত করুন।",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = palette.secondary
+                        )
+                    }
+                }
+            }
             items(messages, key = { it.id }) { item ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = if (item.isUser) Arrangement.End else Arrangement.Start
                 ) {
-                    Card(modifier = Modifier.fillMaxWidth(0.88f)) {
-                        Text(
-                            text = item.text.ifBlank { if (busy && !item.isUser) "…" else "" },
-                            modifier = Modifier.padding(12.dp),
-                            style = MaterialTheme.typography.bodyLarge
-                        )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth(0.90f)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(if (item.isUser) palette.accent else palette.surface)
+                            .border(
+                                width = 1.dp,
+                                color = if (item.isUser) palette.accent else palette.divider,
+                                shape = RoundedCornerShape(14.dp)
+                            )
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        item.attachmentLabel?.let { label ->
+                            Text(
+                                text = "Attached: $label",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (item.isUser) palette.onAccent else palette.cyan
+                            )
+                        }
+                        if (item.text.isBlank() && busy && !item.isUser) {
+                            Text("Thinking…", color = palette.secondary)
+                        } else if (item.isUser) {
+                            Text(
+                                text = item.text,
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = palette.onAccent
+                            )
+                        } else {
+                            MarkdownMessageContent(item.text)
+                        }
+                        if (item.text.isNotBlank()) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                TextButton(onClick = {
+                                    clipboard.setText(AnnotatedString(item.text))
+                                    statusNotice = "Copied to clipboard."
+                                }) {
+                                    Text(
+                                        "Copy",
+                                        color = if (item.isUser) palette.onAccent else palette.cyan
+                                    )
+                                }
+                                TextButton(onClick = {
+                                    val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                        type = "text/plain"
+                                        putExtra(Intent.EXTRA_TEXT, item.text)
+                                    }
+                                    context.startActivity(Intent.createChooser(sendIntent, "Share via"))
+                                }) {
+                                    Text(
+                                        "Share",
+                                        color = if (item.isUser) palette.onAccent else palette.secondary
+                                    )
+                                }
+                                if (!item.isUser) {
+                                    TextButton(onClick = { speakMessage(item) }) {
+                                        Text(
+                                            if (speakingMessageId == item.id) "Stop Voice" else "Listen",
+                                            color = palette.accent
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
         }
 
-        Text(
-            "Saved on this device. Reopened chats restore recent messages as AI context.",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.secondary
-        )
-        error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        pendingAttachment?.let { att ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(palette.surface)
+                    .border(1.dp, palette.cyan, RoundedCornerShape(10.dp))
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "${if (att.isImage) "Image" else "Document"}: ${att.displayName}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.primary,
+                    modifier = Modifier.weight(1f)
+                )
+                TextButton(onClick = { pendingAttachment = null }) { Text("Remove") }
+            }
+        }
+
+        statusNotice?.let {
+            Text(it, style = MaterialTheme.typography.labelSmall, color = palette.cyan)
+        }
+        error?.let { errText ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    errText,
+                    color = palette.error,
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.weight(1f)
+                )
+                lastFailedPrompt?.let { retryPrompt ->
+                    TextButton(onClick = { executeStream(retryPrompt, null, appendUserBubble = false) }) {
+                        Text("Retry")
+                    }
+                }
+            }
+        }
+
         if (busy) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
+                OutlinedButton(onClick = { activeJob?.cancel() }) { Text("Stop") }
+            }
+        } else if (messages.any { it.isUser }) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                CircularProgressIndicator()
-                Button(onClick = { activeJob?.cancel() }) { Text("Stop") }
+                TextButton(onClick = { regenerateLast() }) { Text("Regenerate") }
             }
         }
 
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.Bottom
         ) {
+            OutlinedButton(
+                onClick = {
+                    attachmentLauncher.launch(
+                        arrayOf("image/jpeg", "image/png", "image/webp", "application/pdf", "text/plain")
+                    )
+                },
+                enabled = client != null && !busy
+            ) { Text("+") }
+            OutlinedButton(
+                onClick = {
+                    val granted = ContextCompat.checkSelfPermission(
+                        context,
+                        Manifest.permission.RECORD_AUDIO
+                    ) == PackageManager.PERMISSION_GRANTED
+                    if (granted) startVoiceInput()
+                    else micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                },
+                enabled = !busy
+            ) { Text(if (listeningVoice) "■" else "Mic") }
             OutlinedTextField(
                 value = input,
                 onValueChange = { input = it },
                 modifier = Modifier.weight(1f),
                 enabled = client != null && !busy && historyReady,
-                placeholder = { Text("Message in Bangla or English…") },
+                placeholder = { Text("বাংলা বা English লিখুন…") },
                 maxLines = 4
             )
             Button(
                 onClick = { send() },
-                enabled = client != null && !busy && historyReady && input.isNotBlank()
+                enabled = client != null && !busy && historyReady && (input.isNotBlank() || pendingAttachment != null)
             ) { Text("Send") }
+        }
+    }
+
+    if (showHistory) {
+        AlertDialog(
+            onDismissRequest = { showHistory = false },
+            title = { Text("Chat history") },
+            text = {
+                Column(modifier = Modifier.heightIn(max = 420.dp)) {
+                    if (historyItems.isEmpty()) {
+                        Text("No saved conversations yet.")
+                    } else {
+                        LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            items(historyItems, key = { it.id }) { item ->
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(palette.surface)
+                                        .padding(10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(
+                                        item.title,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = palette.primary,
+                                        maxLines = 2
+                                    )
+                                    Text(
+                                        "${item.messageCount} messages",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = palette.secondary
+                                    )
+                                    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        TextButton(onClick = {
+                                            showHistory = false
+                                            restoreConversation(item.id)
+                                        }) { Text("Open") }
+                                        TextButton(onClick = {
+                                            renameTarget = item
+                                            renameDraft = item.title
+                                            showHistory = false
+                                        }) { Text("Rename") }
+                                        TextButton(onClick = {
+                                            pendingDeleteId = item.id
+                                            showHistory = false
+                                        }) { Text("Delete") }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showHistory = false }) { Text("Close") }
+            }
+        )
+    }
+
+    renameTarget?.let { target ->
+        AlertDialog(
+            onDismissRequest = { renameTarget = null },
+            title = { Text("Rename conversation") },
+            text = {
+                OutlinedTextField(
+                    value = renameDraft,
+                    onValueChange = { renameDraft = it },
+                    singleLine = true,
+                    label = { Text("Title") }
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    scope.launch {
+                        historyStore.renameConversation(target.id, renameDraft)
+                        historyItems = historyStore.listConversations()
+                        renameTarget = null
+                    }
+                }) { Text("Save") }
+            },
+            dismissButton = {
+                TextButton(onClick = { renameTarget = null }) { Text("Cancel") }
+            }
+        )
+    }
+
+    pendingDeleteId?.let { deleteId ->
+        AlertDialog(
+            onDismissRequest = { pendingDeleteId = null },
+            title = { Text("Delete conversation?") },
+            text = { Text("This permanently removes the selected conversation from this device.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    scope.launch {
+                        historyStore.deleteConversation(deleteId)
+                        historyItems = historyStore.listConversations()
+                        if (conversationId == deleteId) {
+                            historyReady = false
+                            messages.clear()
+                            session = client?.newConversation()
+                            conversationId = historyStore.newConversationId()
+                            historyReady = true
+                        }
+                        pendingDeleteId = null
+                    }
+                }) { Text("Delete") }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDeleteId = null }) { Text("Cancel") }
+            }
+        )
+    }
+}
+
+@Composable
+private fun MarkdownMessageContent(rawText: String) {
+    val palette = LocalJarvisPalette.current
+    val blocks = remember(rawText) { MarkdownBlockParser.parse(rawText) }
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        blocks.forEach { block ->
+            when (block) {
+                is MarkdownBlock.Heading -> Text(
+                    text = block.text,
+                    style = if (block.level == 1) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = palette.primary
+                )
+                is MarkdownBlock.BulletItem -> Text(
+                    text = "• ${block.text}",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = palette.primary
+                )
+                is MarkdownBlock.Paragraph -> Text(
+                    text = block.text,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = palette.primary
+                )
+                is MarkdownBlock.CodeBlock -> Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(palette.background)
+                        .border(1.dp, palette.divider, RoundedCornerShape(8.dp))
+                        .padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    if (block.language.isNotBlank()) {
+                        Text(
+                            text = block.language,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = palette.cyan
+                        )
+                    }
+                    Text(
+                        text = block.code,
+                        fontFamily = FontFamily.Monospace,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.primary,
+                        modifier = Modifier.horizontalScroll(rememberScrollState())
+                    )
+                }
+            }
         }
     }
 }

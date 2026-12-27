@@ -2,6 +2,7 @@ package org.nayagram.mirahai.ui.home
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
@@ -26,6 +28,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import org.nayagram.mirahai.ui.orb.JarvisOrb
@@ -34,8 +39,7 @@ import org.nayagram.mirahai.ui.theme.JarvisTypography
 import org.nayagram.mirahai.ui.theme.LocalJarvisPalette
 
 /**
- * Minimalist monochrome Home screen: centered orb, single status line, top-right "settings",
- * and a hidden debug row toggled by long-pressing the status line.
+ * Calm Mirah AI home screen: centered voice orb, clear branding, accessible chat and settings controls.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -49,7 +53,6 @@ fun HomeScreen(
     onOpenChat: () -> Unit
 ) {
     val palette = LocalJarvisPalette.current
-
     var debugVisible by remember { mutableStateOf(false) }
     var debugState by remember { mutableStateOf<OrbState?>(null) }
     var debugAudio by remember { mutableFloatStateOf(0.4f) }
@@ -61,7 +64,7 @@ fun HomeScreen(
     val statusText = when {
         !transientError.isNullOrBlank() -> transientError
         debugState != null -> effectiveState.statusLabel()
-        !hasApiKey -> "add your api key in settings"
+        !hasApiKey -> "tap chat · or add live voice key in settings"
         else -> effectiveState.statusLabel()
     }
 
@@ -70,35 +73,52 @@ fun HomeScreen(
             .fillMaxSize()
             .background(palette.background)
             .safeDrawingPadding()
-            .padding(horizontal = 24.dp, vertical = 20.dp)
+            .padding(horizontal = 24.dp, vertical = 18.dp)
     ) {
-        Text(
-            text = "chat",
-            style = JarvisTypography.statusMono,
-            color = palette.secondary,
+        Row(
             modifier = Modifier
-                .align(Alignment.TopStart)
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = onOpenChat
+                .align(Alignment.TopCenter)
+                .fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "Mirah AI",
+                style = JarvisTypography.titleLight,
+                color = palette.primary
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    text = "chat",
+                    style = JarvisTypography.statusMono,
+                    color = palette.accent,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(palette.surface)
+                        .border(1.dp, palette.divider, RoundedCornerShape(8.dp))
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = onOpenChat
+                        )
+                        .semantics { contentDescription = "Open Mirah AI chat" }
+                        .padding(horizontal = 14.dp, vertical = 12.dp)
                 )
-                .padding(4.dp)
-        )
-
-        Text(
-            text = "settings",
-            style = JarvisTypography.statusMono,
-            color = palette.secondary,
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = onOpenSettings
+                Text(
+                    text = "settings",
+                    style = JarvisTypography.statusMono,
+                    color = palette.secondary,
+                    modifier = Modifier
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = onOpenSettings
+                        )
+                        .semantics { contentDescription = "Open settings" }
+                        .padding(horizontal = 8.dp, vertical = 12.dp)
                 )
-                .padding(4.dp)
-        )
+            }
+        }
 
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -109,19 +129,16 @@ fun HomeScreen(
                 state = effectiveState,
                 audioLevel = effectiveAudio,
                 pulseEnabled = pulseEnabled,
-                onClick = onOrbTap
+                onClick = onOrbTap,
+                modifier = Modifier.semantics {
+                    contentDescription = "Tap to start or stop Mirah AI live voice session"
+                }
             )
-
-            Spacer(modifier = Modifier.height(28.dp))
-
+            Spacer(modifier = Modifier.height(24.dp))
             Text(
                 text = statusText,
                 style = JarvisTypography.statusMono,
-                color = if (!transientError.isNullOrBlank() || !hasApiKey) {
-                    palette.primary
-                } else {
-                    palette.secondary
-                },
+                color = if (!transientError.isNullOrBlank()) palette.error else palette.secondary,
                 textAlign = TextAlign.Center,
                 modifier = Modifier
                     .combinedClickable(
@@ -130,21 +147,28 @@ fun HomeScreen(
                         onClick = {},
                         onLongClick = {
                             debugVisible = !debugVisible
-                            if (!debugVisible) {
-                                debugState = null
-                            }
+                            if (!debugVisible) debugState = null
                         }
                     )
                     .padding(horizontal = 12.dp, vertical = 8.dp)
             )
         }
 
+        Text(
+            text = "বাংলা · English · Firebase AI",
+            style = JarvisTypography.statusMono,
+            color = palette.cyan.copy(alpha = 0.85f),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = if (debugVisible) 88.dp else 8.dp)
+        )
+
         if (debugVisible) {
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .padding(bottom = 12.dp),
+                    .padding(bottom = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Row(
@@ -156,7 +180,7 @@ fun HomeScreen(
                         Text(
                             text = stateOption.statusLabel(),
                             style = JarvisTypography.statusMono,
-                            color = if (selected) palette.primary else palette.secondary,
+                            color = if (selected) palette.accent else palette.secondary,
                             modifier = Modifier
                                 .clickable(
                                     interactionSource = remember { MutableInteractionSource() },
@@ -168,9 +192,7 @@ fun HomeScreen(
                         )
                     }
                 }
-
                 Spacer(modifier = Modifier.height(8.dp))
-
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.fillMaxWidth()
@@ -179,8 +201,8 @@ fun HomeScreen(
                         value = debugAudio,
                         onValueChange = { debugAudio = it },
                         colors = SliderDefaults.colors(
-                            thumbColor = palette.primary,
-                            activeTrackColor = palette.primary,
+                            thumbColor = palette.accent,
+                            activeTrackColor = palette.accent,
                             inactiveTrackColor = palette.divider
                         ),
                         modifier = Modifier.weight(1f)
@@ -188,7 +210,7 @@ fun HomeScreen(
                     Text(
                         text = if (pulseEnabled) "pulse:on" else "pulse:off",
                         style = JarvisTypography.statusMono,
-                        color = palette.primary,
+                        color = palette.cyan,
                         modifier = Modifier
                             .clickable(
                                 interactionSource = remember { MutableInteractionSource() },

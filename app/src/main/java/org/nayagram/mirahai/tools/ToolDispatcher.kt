@@ -63,26 +63,14 @@ class ToolDispatcher(
 
     @Synchronized
     fun dispatch(name: String, args: JsonObject): JsonObject {
-        if (cancelled.get()) {
-            return recordAndReturn(name, fail("cancelled", "Stopped by user."))
+        val argMap = args.entrySet().associate { (k, v) ->
+            k to (if (v.isJsonNull) "" else runCatching { v.asString }.getOrDefault(v.toString()))
         }
-
-        // Reject unknown tool names distinctly; never let an unregistered tool
-        // reach execution or masquerade as a user-approval request.
-        if (ToolRiskClassifier.riskFor(name) == null) {
-            return recordAndReturn(name, fail("unknown_tool", "This tool is not registered."))
-        }
-
-        // Fail closed for every consequential tool until a trusted Compose
-        // approval is connected. Model-supplied consent fields are ignored.
-        if (ToolRiskClassifier.requiresTrustedApproval(name)) {
-            return recordAndReturn(
-                name,
-                fail(
-                    "approval_required",
-                    "This action is temporarily blocked until you approve it through the trusted Mirah AI confirmation UI."
-                )
-            )
+        when (val decision = ToolDispatchGuard.evaluate(name, argMap, cancelled.get(), trustedApprovalVerifier)) {
+            is ToolDispatchGuard.Decision.Denied -> {
+                return recordAndReturn(name, fail(decision.error, decision.hint))
+            }
+            ToolDispatchGuard.Decision.Allowed -> Unit
         }
 
         if (name != "task_done" && stepsUsed >= MAX_STEPS) {
