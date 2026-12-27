@@ -1,0 +1,81 @@
+package org.nayagram.mirahai.agent
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class OneShotApprovalGateTest {
+
+    @Test
+    fun approvalIsBoundToExactToolAndArgumentsAndConsumedOnce() {
+        var now = 1_000L
+        val gate = OneShotApprovalGate(
+            ttlMillis = 10_000L,
+            nowMillis = { now },
+            newId = { "approval-1" },
+        )
+        val call = AgentToolCall("open_url", mapOf("url" to "https://example.com"))
+        val pending = gate.stage(call, "Open example.com")
+
+        assertTrue(gate.approveFromTrustedUi(pending.approvalId))
+        val approved = gate.consume(pending.approvalId, call)
+
+        assertEquals("open_url", approved?.toolId)
+        assertEquals(mapOf("url" to "https://example.com"), approved?.arguments)
+        assertNull(gate.consume(pending.approvalId, call))
+    }
+
+    @Test
+    fun mismatchedArgumentsCannotReuseApproval() {
+        val gate = OneShotApprovalGate(newId = { "approval-2" })
+        val original = AgentToolCall("open_url", mapOf("url" to "https://safe.example"))
+        val changed = AgentToolCall("open_url", mapOf("url" to "https://other.example"))
+        val pending = gate.stage(original, "Open safe.example")
+
+        assertTrue(gate.approveFromTrustedUi(pending.approvalId))
+        assertNull(gate.consume(pending.approvalId, changed))
+        assertNull(gate.consume(pending.approvalId, original))
+    }
+
+    @Test
+    fun expiredApprovalCannotBeApprovedOrConsumed() {
+        var now = 50L
+        val gate = OneShotApprovalGate(
+            ttlMillis = 100L,
+            nowMillis = { now },
+            newId = { "approval-3" },
+        )
+        val call = AgentToolCall("set_alarm", mapOf("hour" to "7"))
+        val pending = gate.stage(call, "Set an alarm")
+
+        now = 150L
+        assertFalse(gate.approveFromTrustedUi(pending.approvalId))
+        assertNull(gate.consume(pending.approvalId, call))
+    }
+
+    @Test
+    fun cancelledApprovalCannotBeConsumed() {
+        val gate = OneShotApprovalGate(newId = { "approval-4" })
+        val call = AgentToolCall("call_contact", mapOf("name" to "Alex"))
+        val pending = gate.stage(call, "Call Alex")
+
+        gate.cancel(pending.approvalId)
+
+        assertFalse(gate.approveFromTrustedUi(pending.approvalId))
+        assertNull(gate.consume(pending.approvalId, call))
+    }
+
+    @Test
+    fun stagingNewApprovalInvalidatesPreviousPendingRequest() {
+        val gate = OneShotApprovalGate(newId = { "approval-5" })
+        val first = gate.stage(AgentToolCall("open_url", mapOf("url" to "https://one.example")), "Open one")
+        val secondCall = AgentToolCall("open_url", mapOf("url" to "https://two.example"))
+        val second = gate.stage(secondCall, "Open two")
+
+        assertFalse(gate.approveFromTrustedUi(first.approvalId))
+        assertTrue(gate.approveFromTrustedUi(second.approvalId))
+        assertEquals(secondCall.arguments, gate.consume(second.approvalId, secondCall)?.arguments)
+    }
+}
