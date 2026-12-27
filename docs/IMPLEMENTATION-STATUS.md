@@ -48,6 +48,8 @@ The Phase 3–5 implementation is present in the Android source tree:
 - **Voice preview and switching:** preview saves the selected voice, sends the requested sample turn, streams the response, and closes the preview session; set_voice validates against the eight supported voices and persists the selection.
 - **Offline wake word:** the Vosk English model is bundled under assets/model-en-us/, model file extensions are configured as uncompressed Android assets, the model is copied recursively to app-private storage once, and the wake listener runs through a microphone foreground service.
 
+Voice preview was also hardened: each preview now has a generation identity, callbacks from an older preview are ignored, and resources are detached before close/release. Preview replacement is serialized so a late close/failure from an earlier voice cannot stop the newly selected voice.
+
 A reconnect race was found during review: callbacks from a socket being replaced could arrive after the new socket connected and incorrectly stop the active session. The session now ignores callbacks from stale socket instances, detaches the old socket before closing it, and applies a two-retry limit to transient close/goAway/failure reconnects.
 
 **Verification boundary:** these are source-level findings, not proof of live API connectivity or device audio behavior. A successful clean Gradle build, Gemini API test with a real key, physical-device routing/AEC checks, background wake-word checks, and OEM-specific foreground-service checks are still pending.
