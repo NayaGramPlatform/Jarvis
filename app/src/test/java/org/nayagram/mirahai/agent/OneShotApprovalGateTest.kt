@@ -98,9 +98,12 @@ class OneShotApprovalGateTest {
         val call = AgentToolCall("set_timer", mapOf("seconds" to "60"))
         val pending = gate.stage(call, "Set a timer")
 
+        // Repeated premature attempts must not consume or invalidate the request.
+        assertNull(gate.consume(pending.approvalId, call))
         assertNull(gate.consume(pending.approvalId, call))
         assertTrue(gate.approveFromTrustedUi(pending.approvalId))
         assertEquals(call.arguments, gate.consume(pending.approvalId, call)?.arguments)
+        assertNull(gate.consume(pending.approvalId, call))
     }
 
     @Test
