@@ -1,59 +1,55 @@
-# Jarvis
+# Jarvis — NayaGramPlatform
 
-A native Android voice-assistant project maintained by **NayaGramPlatform**.
+Native Android voice assistant built with Kotlin and Jetpack Compose.
 
-Jarvis is built with Kotlin and Jetpack Compose. The supplied source snapshot includes a Gemini Live voice client, Vosk-based offline wake-word components, audio routing, settings, and optional Android accessibility integration.
+## Android project
 
-> **Development status:** Repository scaffolding and a source-archive upload path are prepared. A successful CI build, complete device test, and public-release security review have not yet been confirmed.
+The repository uses the standard Gradle multi-module layout:
 
-## Repository
+- `app/` — Android application module.
+- `app/src/main/java/com/jarvis/assistant/` — Kotlin source.
+- `app/src/main/res/` — Android resources.
+- `app/src/main/assets/model-en-us/` — bundled Vosk US-English model.
+- `gradle/wrapper/` — pinned Gradle wrapper.
 
-- Repository: https://github.com/NayaGramPlatform/Jarvis
-- Default branch: `main`
-- Application ID in supplied source: `com.jarvis.assistant`
+**Application ID:** `com.jarvis.assistant`
 
-## Add the Android source
+**Toolchain:** JDK 17, Gradle 8.9, Android Gradle Plugin 8.7.2, Kotlin 2.0.20, compileSdk 35, minSdk 26, targetSdk 34.
 
-GitHub's browser uploader has a per-file size limit, so the prepared source archive is provided as three parts. Upload **all three files** to the repository root (not inside a folder):
+## Build a debug APK
 
-- `Jarvis-source-clean.zip.part-00`
-- `Jarvis-source-clean.zip.part-01`
-- `Jarvis-source-clean.zip.part-02`
+Open the repository root in Android Studio, or run:
 
-The GitHub Actions workflow joins the parts back into the original ZIP, extracts the Android project from its `jarvis/` directory, and builds it. Do not rename the parts or upload only some of them. The archive excludes the local machine's `local.properties` and machine-specific AAPT2 override.
+```bash
+./gradlew --no-daemon :app:assembleDebug
+```
 
-Alternatively, extract the archive locally and place the contents of its `jarvis/` directory at the repository root.
+The APK is generated at:
 
-## Build
+`app/build/outputs/apk/debug/app-debug.apk`
 
-After the source archive has been uploaded, open **Actions → Android Debug Build → Run workflow**, or push a commit that changes the source archive.
+GitHub Actions runs the same build for pushes to `main`, pull requests, and manual dispatch. The APK is uploaded as a temporary workflow artifact; it is not a Play Store-signed release.
 
-The workflow will:
-1. Unpack the source archive when the project is not at repository root.
-2. Set up JDK 17 and Gradle.
-3. Run ` :app:assembleDebug `.
-4. Upload the generated APK as the `jarvis-debug-apk` workflow artifact.
+## Voice and network behavior
 
-The first build is not yet verified. See [Android Build and Setup](docs/BUILD-AND-SETUP.md).
+Jarvis includes Gemini Live connectivity and an on-device Vosk wake-word model. Live voice requests send audio to Google's Generative Language service. Review the privacy and permission documentation before enabling network voice, microphone, contacts, calling, or optional Accessibility features.
 
-## Supplied project configuration
+## Security status
 
-The original source snapshot indicates Android Gradle Plugin 8.7.2, Kotlin 2.0.20, Gradle 8.9, JDK 17, compileSdk 35, minSdk 26, and targetSdk 34. Verify these against the actual source and current Android tooling before release.
+This repository is under active development. Device-changing and externally consequential actions must be gated by a trusted, visible in-app confirmation—not by a model-supplied Boolean or prompt instruction. The legacy tool-dispatch consent path still requires remediation and verification before distributing the app.
 
-## Privacy and permissions
+## Source archive backup
 
-Jarvis can request microphone, contacts, calling, foreground microphone service, and Accessibility access. The supplied Gemini Live client sends audio to Google's Generative Language endpoint. Review [Privacy and Permissions](docs/PRIVACY-AND-PERMISSIONS.md) before enabling these capabilities or distributing the app.
+The multipart `Jarvis-source-clean.zip.part-*` files are retained temporarily as a recovery backup. They are not used by the normal build workflow and should only be removed after a clean build and a separate backup have been verified.
 
-Accessibility access is optional and sensitive. It must be clearly disclosed, user-enabled, limited to the feature the user chooses, and reviewed against applicable platform policies.
+## Documentation
 
-## Project roadmap
+- [Build and setup](docs/BUILD-AND-SETUP.md)
+- [Privacy and permissions](docs/PRIVACY-AND-PERMISSIONS.md)
+- [Roadmap](docs/ROADMAP.md)
+- [Contributing](CONTRIBUTING.md)
+- [Security](SECURITY.md)
 
-See [Roadmap](docs/ROADMAP.md).
+## Licence
 
-## Contributing
-
-See [Contributing](CONTRIBUTING.md) and [Security](SECURITY.md).
-
-## License
-
-No project license has been selected. Until a license is added, do not assume the project is open source or freely reusable. Third-party models, libraries, and assets may have separate terms.
+No project-wide licence has been selected. Do not assume the project or bundled model assets are freely reusable. Third-party libraries and model files may have separate terms.
