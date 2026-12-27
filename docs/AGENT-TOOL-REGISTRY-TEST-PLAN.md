@@ -72,7 +72,7 @@ The approval gate must also be tested independently with an injected clock and d
 | Cancellation | Cancel pending approval before consume | Rejected |
 | New request replaces old | Stage a second request while one is pending | Previous approval cannot be used |
 | Invalid lifetime | Construct with zero or greater-than-maximum lifetime | Constructor rejects configuration |
-| Invalid ID | ID generator returns blank or colliding ID | Stage rejects configuration |
+| Invalid ID | ID generator returns a blank ID | Stage rejects configuration |
 | Snapshot isolation | Mutate caller map after staging and attempt to mutate returned approved arguments | Stored and returned values remain immutable |
 | Overflow safety | Inject a clock value that would overflow when TTL is added | Stage fails closed rather than creating an invalid expiry |
 
