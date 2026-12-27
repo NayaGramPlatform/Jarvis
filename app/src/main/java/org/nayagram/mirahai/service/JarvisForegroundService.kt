@@ -33,6 +33,20 @@ class JarvisForegroundService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // Promote the service before handling every action. A service restarted by
+        // Android or launched from the notification must meet the foreground deadline
+        // even when the incoming intent is STOP_TASK or UPDATE_TASK.
+        val notification = buildNotification(taskRunning = false)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            startForeground(
+                NOTIFICATION_ID,
+                notification,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+            )
+        } else {
+            startForeground(NOTIFICATION_ID, notification)
+        }
+
         when (intent?.action) {
             ACTION_STOP_TASK -> {
                 JarvisController.getInstance(this).cancelActiveTask()
@@ -44,17 +58,6 @@ class JarvisForegroundService : Service() {
                 updateNotification(taskRunning = running)
                 return START_STICKY
             }
-        }
-
-        val notification = buildNotification(taskRunning = false)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(
-                NOTIFICATION_ID,
-                notification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
-            )
-        } else {
-            startForeground(NOTIFICATION_ID, notification)
         }
 
         JarvisController.getInstance(this).ensureWakeListeningIfStandby()
