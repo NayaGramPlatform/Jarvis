@@ -28,7 +28,7 @@ GitHub Actions builds a debug APK and uploads it with a SHA-256 checksum as a te
 
 The `agent/` package contains a typed tool registry, risk policy, one-shot approval gate, and reusable Compose confirmation dialog. These are foundational components; **they are not yet wired into the legacy Gemini Live `ToolDispatcher`**.
 
-The legacy dispatcher still accepts model-supplied `user_confirmed` Boolean arguments for consequential screen taps and contact calls. Do not treat those actions as safely authorized until the app uses trusted UI confirmation bound to the exact action and target, consumes approval once, and has executable tests.
+The legacy dispatcher no longer trusts model-supplied `user_confirmed` values: risky screen taps are blocked, and contact calling fails closed before requesting sensitive permissions. Trusted UI confirmation is not wired into the dispatcher, so these actions remain unavailable until exact-action approval and executable tests are complete.
 
 See:
 - [Agent architecture](docs/ANDROID-AGENT-ARCHITECTURE.md)
@@ -38,10 +38,6 @@ See:
 ## Privacy and permissions
 
 Gemini Live sends microphone audio to Google's Generative Language service. The Vosk wake-word model is on-device; the overall assistant is not fully offline. Review [Privacy and permissions](docs/PRIVACY-AND-PERMISSIONS.md) before enabling microphone, contacts, phone, or Accessibility features.
-
-## Recovery backup
-
-The multipart `Jarvis-source-clean.zip.part-*` archive is retained temporarily as a recovery backup. It is not used by the normal build workflow. Keep it until a clean build and a separate backup have both been verified.
 
 ## Documentation
 
