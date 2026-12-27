@@ -4,6 +4,11 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+// Keep source-only builds working until the developer adds the private Firebase app config.
+if (file("google-services.json").isFile) {
+    apply(plugin = "com.google.gms.google-services")
+}
+
 // Read signing values from Gradle -P properties first, then environment variables.
 fun signingValue(propertyName: String, environmentName: String): String? =
     providers.gradleProperty(propertyName).orNull
@@ -77,6 +82,13 @@ android {
 }
 
 dependencies {
+    // Firebase AI Logic: versions are aligned by the Firebase BoM.
+    implementation(platform("com.google.firebase:firebase-bom:35.3.0"))
+    implementation("com.google.firebase:firebase-ai")
+    implementation("com.google.firebase:firebase-appcheck")
+    debugImplementation("com.google.firebase:firebase-appcheck-debug")
+    releaseImplementation("com.google.firebase:firebase-appcheck-playintegrity")
+
     implementation(platform("androidx.compose:compose-bom:2024.10.00"))
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.foundation:foundation")
