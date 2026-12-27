@@ -28,6 +28,7 @@ In Firebase Console, open **AI Services → AI Logic → Get started** and selec
 - `MirahFirebase.initialize(context)` installs the build-appropriate App Check provider and returns `false` when Firebase app configuration is missing.
 - `FirebaseGeminiClient.create(context)` creates the Firebase AI Logic client only after App Check initialization succeeds.
 - `FirebaseGeminiClient.generateText()` and `streamText()` are the initial text-generation APIs.
+- `FirebaseGeminiClient.newConversation()` creates an isolated multi-turn chat session. `FirebaseChatSession.sendMessage()` and `streamMessage()` use Firebase-managed in-memory turn history; requests on one session are serialized. The session is not persisted across app restarts yet.
 - The existing Gemini Live WebSocket voice path and its user-entered API-key setting are still present and have **not** been migrated to Firebase AI Logic. Do not remove the legacy path until the Firebase-backed replacement has been integrated and tested end-to-end.
 - The new Firebase text client is not yet wired into the chat UI. This commit is the SDK/configuration foundation, not a claim that Firebase chat or Live Voice is already active.
 
