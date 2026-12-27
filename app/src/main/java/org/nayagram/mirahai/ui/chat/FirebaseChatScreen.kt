@@ -58,6 +58,7 @@ fun FirebaseChatScreen(onBack: () -> Unit) {
     var historyReady by remember { mutableStateOf(false) }
     var historyItems by remember { mutableStateOf<List<ChatHistoryStore.ConversationSummary>>(emptyList()) }
     var showHistory by remember { mutableStateOf(false) }
+    var pendingDeleteId by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(historyStore) {
         val restoredId = historyStore.latestConversationId()
@@ -190,26 +191,32 @@ fun FirebaseChatScreen(onBack: () -> Unit) {
                                                 color = MaterialTheme.colorScheme.secondary
                                             )
                                         }
-                                        TextButton(onClick = {
-                                            scope.launch {
-                                                historyReady = false
-                                                val restored = historyStore.loadMessages(item.id)
-                                                messages.clear()
-                                                restored.forEach { saved ->
-                                                    messages.add(
-                                                        ChatLine(
-                                                            id = nextId++,
-                                                            isUser = saved.role == ChatHistoryStore.ROLE_USER,
-                                                            text = saved.content
+                                        Row {
+                                            TextButton(onClick = {
+                                                scope.launch {
+                                                    historyReady = false
+                                                    val restored = historyStore.loadMessages(item.id)
+                                                    messages.clear()
+                                                    restored.forEach { saved ->
+                                                        messages.add(
+                                                            ChatLine(
+                                                                id = nextId++,
+                                                                isUser = saved.role == ChatHistoryStore.ROLE_USER,
+                                                                text = saved.content
+                                                            )
                                                         )
-                                                    )
+                                                    }
+                                                    conversationId = item.id
+                                                    session = client?.newConversation()
+                                                    historyReady = true
+                                                    showHistory = false
                                                 }
-                                                conversationId = item.id
-                                                session = client?.newConversation()
-                                                historyReady = true
+                                            }) { Text("Open") }
+                                            TextButton(onClick = {
+                                                pendingDeleteId = item.id
                                                 showHistory = false
-                                            }
-                                        }) { Text("Open") }
+                                            }) { Text("Delete") }
+                                        }
                                     }
                                 }
                             }
@@ -218,6 +225,33 @@ fun FirebaseChatScreen(onBack: () -> Unit) {
                 },
                 confirmButton = {
                     TextButton(onClick = { showHistory = false }) { Text("Close") }
+                }
+            )
+        }
+
+        pendingDeleteId?.let { deleteId ->
+            AlertDialog(
+                onDismissRequest = { pendingDeleteId = null },
+                title = { Text("Delete conversation?") },
+                text = { Text("This permanently removes the selected conversation from this device.") },
+                confirmButton = {
+                    TextButton(onClick = {
+                        scope.launch {
+                            historyStore.deleteConversation(deleteId)
+                            historyItems = historyStore.listConversations()
+                            if (conversationId == deleteId) {
+                                historyReady = false
+                                messages.clear()
+                                session = client?.newConversation()
+                                conversationId = historyStore.newConversationId()
+                                historyReady = true
+                            }
+                            pendingDeleteId = null
+                        }
+                    }) { Text("Delete") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { pendingDeleteId = null }) { Text("Cancel") }
                 }
             )
         }
