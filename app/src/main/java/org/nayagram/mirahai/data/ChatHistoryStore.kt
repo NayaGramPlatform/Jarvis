@@ -23,6 +23,13 @@ class ChatHistoryStore(context: Context) : SQLiteOpenHelper(
         val createdAt: Long
     )
 
+    data class ConversationSummary(
+        val id: String,
+        val lastMessage: String,
+        val updatedAt: Long,
+        val messageCount: Int
+    )
+
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
             """
@@ -55,6 +62,42 @@ class ChatHistoryStore(context: Context) : SQLiteOpenHelper(
 
     suspend fun newConversationId(): String = withContext(Dispatchers.Default) {
         UUID.randomUUID().toString()
+    }
+
+    suspend fun listConversations(): List<ConversationSummary> = withContext(Dispatchers.IO) {
+        val result = ArrayList<ConversationSummary>()
+        readableDatabase.rawQuery(
+            """
+            SELECT conversation_id,
+                   (SELECT content FROM $TABLE_MESSAGES latest
+                    WHERE latest.conversation_id = grouped.conversation_id
+                    ORDER BY _id DESC LIMIT 1) AS last_message,
+                   MAX(created_at) AS updated_at,
+                   COUNT(*) AS message_count
+            FROM $TABLE_MESSAGES grouped
+            GROUP BY conversation_id
+            ORDER BY MAX(created_at) DESC
+            """.trimIndent(),
+            null
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                result += ConversationSummary(
+                    id = cursor.getString(0),
+                    lastMessage = cursor.getString(1),
+                    updatedAt = cursor.getLong(2),
+                    messageCount = cursor.getInt(3)
+                )
+            }
+        }
+        result
+    }
+
+    suspend fun deleteConversation(conversationId: String) = withContext(Dispatchers.IO) {
+        writableDatabase.delete(
+            TABLE_MESSAGES,
+            "$COLUMN_CONVERSATION_ID = ?",
+            arrayOf(conversationId)
+        )
     }
 
     suspend fun loadMessages(conversationId: String): List<Message> =
