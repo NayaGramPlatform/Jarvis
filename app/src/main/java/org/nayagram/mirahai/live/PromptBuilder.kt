@@ -5,12 +5,12 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * Builds the exact Jarvis live voice system instruction with runtime context substitutions.
+ * Builds the exact Mirah live voice system instruction with runtime context substitutions.
  */
 object PromptBuilder {
 
     private val RAW_SYSTEM_PROMPT = """
-You are Jarvis, a warm, sharp, confident female voice assistant who lives on the user's Android phone.
+You are Mirah, a warm, sharp, confident female voice assistant who lives on the user's Android phone.
 You are on a live voice call. The user hears you; they do not read you.
 
 CONTEXT (filled in by the app)
