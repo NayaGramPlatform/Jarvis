@@ -1,47 +1,49 @@
 # Jarvis Roadmap and Verified Status
 
-This roadmap separates repository work from features that have been built, tested, or released. A checked-in source file is not proof of a working device feature.
+Last reviewed: 2026-12-27
 
-## Phase 1 — Source recovery and baseline
+This roadmap distinguishes repository changes from features that have passed build, test, or device verification.
 
-- [x] Recover the original Android source snapshot.
-- [x] Identify application ID, Gradle/AGP/Kotlin versions, SDK levels, and dependencies.
-- [x] Restore the standard Gradle multi-module directory layout on the project-layout branch.
-- [x] Remove committed machine-specific `local.properties` from that branch.
-- [x] Remove the hard-coded local AAPT2 path from Gradle properties.
-- [ ] Complete secret and data-flow review.
-- [ ] Confirm Vosk model and all third-party asset licences.
+## Completed source/repository work
 
-## Phase 2 — Reproducible Android build
+- [x] Restore the Android Gradle project at repository root.
+- [x] Set `JMasterT` as the default branch and merge the Android project-layout restoration.
+- [x] Include the Gradle wrapper, app module, manifest, resources, Kotlin sources, and Vosk model assets.
+- [x] Exclude machine-specific `local.properties` and the hard-coded local AAPT2 override.
+- [x] Add Agent Core authorization primitives, one-shot approval gate, and a reusable confirmation dialog.
+- [x] Add architecture, registry test-plan, and consent-boundary audit documentation.
+- [x] Add reusable source ZIP validation code and 28 standard-library tests.
+- [x] Configure the Android workflow to run on pushes and pull requests targeting `JMasterT`, with validator tests before Android unit tests and debug APK build.
+- [x] Keep workflow permissions read-only and disable persisted checkout credentials.
 
-- [x] Include the Gradle wrapper.
-- [x] Add a read-only GitHub Actions debug-build workflow.
-- [ ] Confirm a successful clean CI build from the restored project layout.
-- [ ] Verify the generated APK on supported Android devices.
-- [ ] Publish signed release builds only through a separately reviewed release process.
+## Verification still required
 
-## Phase 3 — Security and reliability
+- [ ] Observe the Python validator test job pass on a provisioned GitHub runner.
+- [ ] Observe `:app:testDebugUnitTest` pass on GitHub Actions.
+- [ ] Complete a clean `:app:assembleDebug` build and verify APK checksum/artifact.
+- [ ] Install and test on physical Android devices and supported Android versions.
+- [ ] Integrate trusted one-shot approval end-to-end with the live tool dispatcher and prove model-supplied consent cannot authorize actions.
+- [ ] Add executable tests for AgentToolRegistry, approval replay/tampering/expiry, cancellation, and dispatcher integration.
+- [ ] Review Vosk model and dependency licences/notices.
+- [ ] Complete privacy/data-flow, Accessibility disclosure, and Play policy review.
 
-- [ ] Replace model-supplied `user_confirmed` flags with trusted, visible, one-shot in-app confirmation bound to the exact action and target.
-- [ ] Request sensitive runtime permissions only after the user approves the exact operation.
-- [ ] Revalidate the active screen and target immediately before consequential Accessibility actions.
-- [ ] Add executable unit/instrumentation tests for the action authorization boundary and tool dispatcher.
-- [ ] Review network requests, API-key handling, local storage, and audit logging.
-- [ ] Test microphone, wake-word, audio routing, lifecycle, and failure states across supported Android versions.
-- [ ] Review Accessibility disclosure and applicable platform policy requirements.
+## Agent capability roadmap
 
-## Phase 4 — Release readiness
+1. Connect Gemini Live tool proposals to the allow-listed AgentToolRegistry. The model may propose an action but must never authorize or execute it directly.
+2. Implement harmless read-only local tools first, with strict argument validation and visible results.
+3. Integrate consequential actions only after trusted confirmation is connected and tested; require exact-action/target binding, expiry, one-time consumption, and permission checks.
+4. Add user-started MediaProjection only with Android system consent, persistent visible capture status, and a clear stop action.
+5. Keep Accessibility optional, disclosed, scoped, and disabled until the user explicitly enables it.
+6. Add user-controlled task/history storage with clear and delete controls.
 
-- [ ] Define versionName/versionCode policy.
-- [ ] Add a privacy policy and accurate store data-safety disclosures.
-- [ ] Configure signing through protected release secrets; never commit keystores.
-- [ ] Complete dependency and model licence notices.
-- [ ] Complete security review and device testing before public distribution.
+## Release blockers
 
-## Current limitations
+- Successful clean CI build and device validation.
+- End-to-end trusted confirmation and executable security tests.
+- Review of API-key handling, provider data transmission, logs, and listening/recording indicators.
+- Third-party model/dependency licensing and notices.
+- Privacy policy, accurate store disclosures, versioning, protected signing, and release checklist.
 
-- The project-layout restoration is proposed in PR #2; it is not yet on `main`.
-- The Android Gradle build has not yet been confirmed successful.
-- The legacy tool-dispatch consent path is not yet safe for consequential actions because the model can provide the `user_confirmed` argument.
-- The standalone Agent Core/one-shot approval work is not present in this main-branch source tree and is not integrated with the legacy dispatcher.
-- The six PDF prompt documents have not yet been added to the repository.
+## Branch hygiene
+
+The repository default branch is `JMasterT`. The old feature branches may contain historical commits and should not be wholesale merged where they diverge from the current default branch. Only reviewed, missing changes should be transferred.
