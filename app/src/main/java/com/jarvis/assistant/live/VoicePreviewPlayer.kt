@@ -28,6 +28,7 @@ class VoicePreviewPlayer(
     @Volatile private var currentRouter: AudioSessionRouter? = null
     @Volatile private var timeoutJob: Job? = null
 
+    @Synchronized
     fun playPreview(
         voiceName: String,
         onState: (playingVoice: String?) -> Unit,
