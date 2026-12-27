@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class OneShotApprovalGateTest {
@@ -172,4 +173,16 @@ class OneShotApprovalGateTest {
         assertEquals(secondCall.arguments, gate.consume(second.approvalId, secondCall)?.arguments)
     }
 
+
+    @Test
+    fun approvalIdsCannotBeReusedAfterCancellation() {
+        val gate = OneShotApprovalGate(newId = { "reused-approval-id" })
+        val call = AgentToolCall("set_timer", mapOf("seconds" to "15"))
+        val first = gate.stage(call, "Set a timer")
+        gate.cancel(first.approvalId)
+
+        assertThrows(IllegalArgumentException::class.java) {
+            gate.stage(call, "Set another timer")
+        }
+    }
 }
