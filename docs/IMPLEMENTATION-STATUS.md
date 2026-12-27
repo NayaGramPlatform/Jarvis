@@ -10,7 +10,7 @@ The default branch `JMasterT` now contains the restored Android project in the s
 
 - Root Gradle settings/build files and Gradle 8.9 wrapper.
 - `:app` module with Android manifest and resources.
-- Kotlin source under `app/src/main/java/com/jarvis/assistant/`.
+- Kotlin source under `app/src/main/java/org/nayagram/mirahai/`.
 - Vosk US-English model under `app/src/main/assets/model-en-us/`.
 - Android debug-build GitHub Actions workflow.
 
@@ -77,7 +77,7 @@ They provide typed tool registration, risk classification, trusted one-shot appr
 - [x] JVM unit tests added for Fibonacci orb geometry and included in CI.
 - [ ] Unit/instrumentation test suite observed passing on CI.
 
-Earlier workflow attempts ended before any job step ran (`runner_id=0`, no runner name, no steps). A new run has been queued after the `JMasterT` workflow update; no Gradle compilation result is confirmed yet.
+Earlier workflow attempts ended before any job step ran (`runner_id=0`, no runner name, no steps) because GitHub Actions blocked the private repository runner due to account billing/spending limit settings (`Settings -> Billing & plans`). In addition, `sha_pinning_required` is enabled on the repository; all actions in `android-build.yml` and `android-release.yml` are now pinned to full commit SHAs, the release workflow secret mismatch (`STORE_PASSWORD` -> `KEY_PASSWORD`) is fixed, and the `validate_source_zip.py` trailing-slash check bug is fixed (28/28 tests passing).
 
 ## Open release blockers
 

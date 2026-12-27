@@ -8,7 +8,7 @@ The Android project lives at the repository root and uses a standard Gradle mult
 - `build.gradle.kts` — pins Android Gradle Plugin and Kotlin plugin versions.
 - `app/build.gradle.kts` — Android application configuration and dependencies.
 - `app/src/main/AndroidManifest.xml` — application components and permissions.
-- `app/src/main/java/com/jarvis/assistant/` — Kotlin source.
+- `app/src/main/java/org/nayagram/mirahai/` — Kotlin source.
 - `app/src/main/res/` — Android resources.
 - `app/src/main/assets/model-en-us/` — Vosk US-English model.
 - `gradle/wrapper/` — Gradle wrapper files.
@@ -22,7 +22,7 @@ The Android project lives at the repository root and uses a standard Gradle mult
 - compileSdk: 35
 - minSdk: 26
 - targetSdk: 34
-- Application ID: `com.jarvis.assistant`
+- Application ID: `org.nayagram.mirahai`
 
 ## Local build
 

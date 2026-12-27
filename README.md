@@ -26,7 +26,7 @@ Expected output:
 
 GitHub Actions builds a debug APK and uploads it with a SHA-256 checksum as a temporary artifact. A debug APK is not a Play Store-signed release.
 
-The signed release workflow is [android-release.yml](.github/workflows/android-release.yml). It expects the repository Actions secrets `KEYSTORE_BASE64`, `KEY_ALIAS`, `STORE_PASSWORD`, and `KEY_PASSWORD_2`. Never commit the keystore or secret values.
+The signed release workflow is [android-release.yml](.github/workflows/android-release.yml). It expects the repository Actions secrets `KEYSTORE_BASE64`, `KEY_ALIAS`, `KEY_PASSWORD`, and `KEY_PASSWORD_2`. Never commit the keystore or secret values.
 
 ## Agent safety foundation
 

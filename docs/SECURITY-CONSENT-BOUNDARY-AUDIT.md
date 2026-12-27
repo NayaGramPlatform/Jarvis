@@ -11,11 +11,11 @@ The recovered Android source archive contains a consent-boundary defect:
 
 Relevant source paths in the recovered archive:
 
-- `app/src/main/java/com/jarvis/assistant/live/ToolDeclarations.kt`
-- `app/src/main/java/com/jarvis/assistant/live/PromptBuilder.kt`
-- `app/src/main/java/com/jarvis/assistant/tools/ToolDispatcher.kt`
-- `app/src/main/java/com/jarvis/assistant/tools/ScreenInspector.kt`
-- `app/src/main/java/com/jarvis/assistant/tools/DirectTools.kt`
+- `app/src/main/java/org/nayagram/mirahai/live/ToolDeclarations.kt`
+- `app/src/main/java/org/nayagram/mirahai/live/PromptBuilder.kt`
+- `app/src/main/java/org/nayagram/mirahai/tools/ToolDispatcher.kt`
+- `app/src/main/java/org/nayagram/mirahai/tools/ScreenInspector.kt`
+- `app/src/main/java/org/nayagram/mirahai/tools/DirectTools.kt`
 
 ## Required remediation before enabling phone actions
 

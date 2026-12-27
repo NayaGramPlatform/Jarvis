@@ -68,7 +68,7 @@ def validate_and_extract(archive: pathlib.Path, destination: pathlib.Path) -> in
                 raise ValueError(f"Directory entry contains file data: {raw_name!r}")
             if is_directory_name and file_type == stat.S_IFREG:
                 raise ValueError(f"Directory path has regular-file metadata: {raw_name!r}")
-            if not is_directory and file_type == stat.S_IFDIR:
+            if not is_directory_name and file_type == stat.S_IFDIR:
                 raise ValueError(f"Directory metadata lacks a trailing slash: {raw_name!r}")
 
             normalized = "/".join(parts).casefold()
