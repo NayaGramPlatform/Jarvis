@@ -73,7 +73,44 @@ jobs:
           echo "Release tag: $RELEASE_TAG"
           echo "tag=$RELEASE_TAG" >> "$GITHUB_OUTPUT"
 
+      - name: Check release signing configuration
+        id: signing-preflight
+        shell: bash
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD_2: ${{ secrets.KEY_PASSWORD_2 }}
+        run: |
+          set -euo pipefail
+          missing=()
+          for name in KEYSTORE_BASE64 KEY_ALIAS STORE_PASSWORD KEY_PASSWORD_2; do
+            if [[ -z "${!name:-}" ]]; then
+              missing+=("$name")
+            fi
+          done
+
+          if (( ${#missing[@]} > 0 )); then
+            {
+              echo "### Signed release skipped"
+              echo
+              echo "Missing repository Actions secret(s): ${missing[*]}"
+              echo "Add the missing secret(s) in the repository settings, then rerun this workflow."
+            } >> "$GITHUB_STEP_SUMMARY"
+            if [[ "${GITHUB_EVENT_NAME}" == "push" && "${GITHUB_REF_TYPE}" == "branch" ]]; then
+              echo "::warning::Signed release build skipped because required signing secrets are missing: ${missing[*]}"
+              echo "ready=false" >> "$GITHUB_OUTPUT"
+            else
+              echo "::error::Required signing secrets are missing: ${missing[*]}"
+              exit 1
+            fi
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+            echo "All required release signing secrets are present."
+          fi
+
       - name: Decode and verify release keystore
+        if: steps.signing-preflight.outputs.ready == 'true'
         shell: bash
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
@@ -199,9 +236,11 @@ jobs:
           PY
 
       - name: Make Gradle wrapper executable
+        if: steps.signing-preflight.outputs.ready == 'true'
         run: chmod +x ./gradlew
 
       - name: Build signed release APK and AAB
+        if: steps.signing-preflight.outputs.ready == 'true'
         shell: bash
         env:
           RELEASE_STORE_FILE: ${{ runner.temp }}/mirah-ai-release.jks
@@ -216,6 +255,7 @@ jobs:
             :app:testDebugUnitTest :app:assembleRelease :app:bundleRelease
 
       - name: Verify release signatures and prepare release assets
+        if: steps.signing-preflight.outputs.ready == 'true'
         shell: bash
         env:
           RELEASE_TAG: ${{ steps.meta.outputs.tag }}
@@ -242,6 +282,7 @@ jobs:
           cat release-assets/release-checksums.sha256
 
       - name: Upload signed APK and AAB artifact
+        if: steps.signing-preflight.outputs.ready == 'true'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: mirah-ai-release-${{ steps.meta.outputs.tag }}
@@ -253,6 +294,7 @@ jobs:
           retention-days: 30
 
       - name: Publish GitHub Release
+        if: steps.signing-preflight.outputs.ready == 'true'
         if: startsWith(github.ref, 'refs/tags/') || inputs.publish_release == true
         shell: bash
         env:
