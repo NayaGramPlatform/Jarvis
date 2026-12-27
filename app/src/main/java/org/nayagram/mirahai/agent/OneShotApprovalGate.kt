@@ -46,7 +46,12 @@ class OneShotApprovalGate(
     @Synchronized
     fun stage(call: AgentToolCall, displayDescription: String): PendingApproval {
         require(call.toolId.isNotBlank()) { "Tool ID must not be blank." }
-        require(displayDescription.isNotBlank()) { "Approval description must not be blank." }
+        val safeDescription = displayDescription
+            .filterNot { it.isISOControl() }
+            .trim()
+            .replace(Regex("\\s+"), " ")
+            .take(MAX_DESCRIPTION_LENGTH)
+        require(safeDescription.isNotBlank()) { "Approval description must contain visible text." }
         val risk = ToolRiskClassifier.riskFor(call.toolId)
         require(risk != null && ToolRiskClassifier.requiresTrustedApproval(call.toolId)) {
             "Only registered consequential tools may enter the approval gate."
@@ -62,7 +67,7 @@ class OneShotApprovalGate(
         val snapshot = immutableSnapshot(call.arguments)
         val expiry = Math.addExact(nowMillis(), ttlMillis)
         entries[id] = Entry(call.toolId, snapshot, fingerprint(call.toolId, snapshot), expiry)
-        return PendingApproval(id, call.toolId, displayDescription, expiry)
+        return PendingApproval(id, call.toolId, safeDescription, expiry)
     }
 
     /** Called only by a trusted in-app Approve button handler. */
@@ -137,5 +142,6 @@ class OneShotApprovalGate(
     companion object {
         const val DEFAULT_TTL_MILLIS = 30_000L
         const val MAX_TTL_MILLIS = 120_000L
+        const val MAX_DESCRIPTION_LENGTH = 160
     }
 }
