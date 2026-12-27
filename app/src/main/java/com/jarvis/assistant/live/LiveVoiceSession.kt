@@ -67,6 +67,7 @@ class LiveVoiceSession(
     @Volatile
     private var setupCompleted = false
 
+    @Volatile
     private var client: GeminiLiveClient? = null
     private var silenceWatchJob: Job? = null
 
@@ -142,6 +143,7 @@ class LiveVoiceSession(
             includeTools = true,
             listener = object : GeminiLiveClient.Listener {
                 override fun onSetupComplete() {
+                    if (client !== newClient) return
                     setupCompleted = true
                     reconnectCount = 0
                     markActivity()
@@ -151,12 +153,14 @@ class LiveVoiceSession(
                 }
 
                 override fun onAudioChunk(pcmBytes: ByteArray) {
+                    if (client !== newClient) return
                     if (!active.get()) return
                     markActivity()
                     pcmPlayer.enqueue(pcmBytes)
                 }
 
                 override fun onInterrupted() {
+                    if (client !== newClient) return
                     markActivity()
                     pcmPlayer.interrupt()
                     if (pendingVoiceReconnect.getAndSet(false)) {
@@ -169,6 +173,7 @@ class LiveVoiceSession(
                 }
 
                 override fun onTurnComplete() {
+                    if (client !== newClient) return
                     markActivity()
                     if (pendingVoiceReconnect.getAndSet(false)) {
                         scope.launch {
@@ -179,18 +184,22 @@ class LiveVoiceSession(
                 }
 
                 override fun onInputTranscription(text: String) {
+                    if (client !== newClient) return
                     markActivity()
                 }
 
                 override fun onToolCalls(calls: List<GeminiLiveClient.FunctionCallItem>) {
+                    if (client !== newClient) return
                     handleToolCalls(calls)
                 }
 
                 override fun onGoAway() {
+                    if (client !== newClient) return
                     if (active.get()) reconnectQuietly()
                 }
 
                 override fun onClosed(code: Int, reason: String) {
+                    if (client !== newClient) return
                     if (!active.get()) return
                     if (code != 1000 && code != 1001) {
                         val note = if (reason.isNotBlank()) "ws $code ${reason.take(20)}" else "ws $code"
@@ -200,6 +209,7 @@ class LiveVoiceSession(
                 }
 
                 override fun onFailure(errorSummary: String, isTransient: Boolean) {
+                    if (client !== newClient) return
                     if (!active.get()) return
                     if (isTransient && reconnectCount < MAX_RECONNECTS) {
                         reconnectCount++
@@ -251,10 +261,18 @@ class LiveVoiceSession(
         }
     }
 
+    @Synchronized
     private fun reconnectQuietly() {
+        if (!active.get()) return
         val apiKey = prefs.getApiKey() ?: return
-        client?.close(1000, "reconnect")
+
+        // Detach the old socket before closing it. OkHttp may deliver onClosed/onFailure
+        // asynchronously after close(); listener identity guards prevent stale callbacks
+        // from terminating or mutating the replacement session.
+        val previous = client
         client = null
+        previous?.close(1000, "reconnect")
+
         if (active.get()) {
             connectSocket(apiKey)
         }
