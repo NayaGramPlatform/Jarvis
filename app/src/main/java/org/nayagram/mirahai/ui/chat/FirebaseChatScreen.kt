@@ -4,17 +4,20 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -53,6 +56,8 @@ fun FirebaseChatScreen(onBack: () -> Unit) {
     var nextId by remember { mutableStateOf(1L) }
     var conversationId by remember { mutableStateOf<String?>(null) }
     var historyReady by remember { mutableStateOf(false) }
+    var historyItems by remember { mutableStateOf<List<ChatHistoryStore.ConversationSummary>>(emptyList()) }
+    var showHistory by remember { mutableStateOf(false) }
 
     LaunchedEffect(historyStore) {
         val restoredId = historyStore.latestConversationId()
@@ -69,6 +74,7 @@ fun FirebaseChatScreen(onBack: () -> Unit) {
                 )
             )
         }
+        historyItems = historyStore.listConversations()
         historyReady = true
     }
 
@@ -109,6 +115,7 @@ fun FirebaseChatScreen(onBack: () -> Unit) {
             } finally {
                 busy = false
                 activeJob = null
+                historyItems = historyStore.listConversations()
             }
         }
     }
@@ -123,21 +130,86 @@ fun FirebaseChatScreen(onBack: () -> Unit) {
         ) {
             Button(onClick = onBack, enabled = !busy) { Text("Back") }
             Text("Mirah AI · Chat", style = MaterialTheme.typography.titleMedium)
+            Button(onClick = { showHistory = true }, enabled = !busy && historyReady) {
+                Text("History")
+            }
             Button(
                 onClick = {
                     activeJob?.cancel()
                     activeJob = null
                     busy = false
                     messages.clear()
+                    input = ""
                     error = null
+                    historyReady = false
                     session = client?.newConversation()
                     scope.launch {
                         conversationId = historyStore.newConversationId()
+                        historyItems = historyStore.listConversations()
                         historyReady = true
                     }
                 },
                 enabled = !busy && historyReady
             ) { Text("New") }
+        }
+
+        if (showHistory) {
+            AlertDialog(
+                onDismissRequest = { showHistory = false },
+                title = { Text("Chat history") },
+                text = {
+                    Column(modifier = Modifier.heightIn(max = 420.dp)) {
+                        if (historyItems.isEmpty()) {
+                            Text("No saved conversations yet.")
+                        } else {
+                            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                items(historyItems, key = { it.id }) { item ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                item.lastMessage.take(90),
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                maxLines = 2
+                                            )
+                                            Text(
+                                                "${item.messageCount} messages",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.secondary
+                                            )
+                                        }
+                                        TextButton(onClick = {
+                                            scope.launch {
+                                                historyReady = false
+                                                val restored = historyStore.loadMessages(item.id)
+                                                messages.clear()
+                                                restored.forEach { saved ->
+                                                    messages.add(
+                                                        ChatLine(
+                                                            id = nextId++,
+                                                            isUser = saved.role == ChatHistoryStore.ROLE_USER,
+                                                            text = saved.content
+                                                        )
+                                                    )
+                                                }
+                                                conversationId = item.id
+                                                session = client?.newConversation()
+                                                historyReady = true
+                                                showHistory = false
+                                            }
+                                        }) { Text("Open") }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { showHistory = false }) { Text("Close") }
+                }
+            )
         }
 
         if (client == null) {
