@@ -154,4 +154,24 @@ class OneShotApprovalGateTest {
 
         assertNull(gate.consume(pending.approvalId, call))
     }
+
+    @Test
+    fun stagingAnotherRequestInvalidatesPreviouslyApprovedRequest() {
+        val gate = OneShotApprovalGate(newId = { ids++ ; "approval-${ids}" })
+        val firstCall = AgentToolCall("open_url", mapOf("url" to "https://first.example"))
+        val first = gate.stage(firstCall, "Open first.example")
+        assertTrue(gate.approveFromTrustedUi(first.approvalId))
+
+        val secondCall = AgentToolCall("set_timer", mapOf("seconds" to "30"))
+        val second = gate.stage(secondCall, "Set a timer")
+
+        assertNull(gate.consume(first.approvalId, firstCall))
+        assertFalse(gate.approveFromTrustedUi(first.approvalId))
+        assertTrue(gate.approveFromTrustedUi(second.approvalId))
+        assertEquals(secondCall.arguments, gate.consume(second.approvalId, secondCall)?.arguments)
+    }
+
+    companion object {
+        private var ids = 0
+    }
 }
