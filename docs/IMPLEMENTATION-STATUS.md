@@ -6,7 +6,7 @@ This document distinguishes files present in the repository from features that a
 
 ## Repository layout
 
-The `fix/android-project-layout` branch restores the Android project to the standard Gradle structure:
+The default branch `JMasterT` now contains the restored Android project in the standard Gradle structure:
 
 - Root Gradle settings/build files and Gradle 8.9 wrapper.
 - `:app` module with Android manifest and resources.
@@ -69,15 +69,15 @@ They provide typed tool registration, risk classification, trusted one-shot appr
 
 ## CI and build status
 
-- [x] Standard Gradle project layout restored on the feature branch.
-- [x] Debug-build workflow added for pushes, pull requests, and manual dispatch.
+- [x] Standard Gradle project layout restored and merged into the default branch `JMasterT`.
+- [x] Debug-build workflow configured for pushes and pull requests targeting `JMasterT`, plus manual dispatch.
 - [x] Workflow validates expected project files before attempting the build.
 - [ ] Successful clean ` :app:assembleDebug ` run confirmed.
 - [ ] APK installed and tested on physical Android devices.
 - [x] JVM unit tests added for Fibonacci orb geometry and included in CI.
 - [ ] Unit/instrumentation test suite observed passing on CI.
 
-The first PR workflow attempt ended before any job step ran (`runner_id=0`, no runner name, no steps). It did not provide a Gradle compilation result.
+Earlier workflow attempts ended before any job step ran (`runner_id=0`, no runner name, no steps). A new run has been queued after the `JMasterT` workflow update; no Gradle compilation result is confirmed yet.
 
 ## Open release blockers
 
@@ -92,4 +92,4 @@ The first PR workflow attempt ended before any job step ran (`runner_id=0`, no r
 
 ## Repository size cleanup
 
-The multipart source ZIP parts were removed from current branch trees. Historical Git objects may remain in earlier commits; rewriting history is a separate coordinated maintenance task.
+The multipart source ZIP parts were removed from the current default branch tree. Historical Git objects may remain in earlier commits; rewriting history is a separate coordinated maintenance task.
