@@ -47,6 +47,10 @@ class OneShotApprovalGate(
     fun stage(call: AgentToolCall, displayDescription: String): PendingApproval {
         require(call.toolId.isNotBlank()) { "Tool ID must not be blank." }
         require(displayDescription.isNotBlank()) { "Approval description must not be blank." }
+        val risk = ToolRiskClassifier.riskFor(call.toolId)
+        require(risk != null && ToolRiskClassifier.requiresTrustedApproval(call.toolId)) {
+            "Only registered consequential tools may enter the approval gate."
+        }
         purgeExpired()
 
         // Keep only the newest pending request to prevent stale approvals stacking up.
