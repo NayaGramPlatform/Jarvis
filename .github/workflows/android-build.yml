@@ -10,9 +10,11 @@ on:
 permissions:
   contents: read
 
+# Keep the latest pending build instead of interrupting an active runner.
+# This avoids cancelling Gradle setup/build steps during rapid consecutive commits.
 concurrency:
   group: android-build-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   debug-build:
