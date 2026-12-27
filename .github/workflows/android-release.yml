@@ -50,7 +50,7 @@ jobs:
             fi
           done
 
-          KEYSTORE_PATH="$RUNNER_TEMP/mirah-ai-release.keystore"
+          KEYSTORE_PATH="$RUNNER_TEMP/mirah-ai-release.jks"
           if ! printf '%s' "$KEYSTORE_BASE64" | tr -d '\r\n\t ' | base64 --decode > "$KEYSTORE_PATH" 2>"$RUNNER_TEMP/b64.err"; then
             echo "::error::KEYSTORE_BASE64 is not valid base64."
             cat "$RUNNER_TEMP/b64.err"
@@ -64,14 +64,13 @@ jobs:
             exit 1
           fi
 
-          # Inspect format and structural integrity without printing any secret data.
-          DETECTED_FORMAT=$(python3 - "$KEYSTORE_PATH" <<'PY'
-          import os, struct, sys
+          python3 - "$KEYSTORE_PATH" <<'PY'
+          import os, struct, subprocess, sys, tempfile
 
-          with open(sys.argv[1], "rb") as f:
+          ks_path = sys.argv[1]
+          with open(ks_path, "rb") as f:
               data = f.read()
 
-          print(f"Keystore size: {len(data)} bytes", file=sys.stderr)
           head = data[:4]
           if head == b"\xfe\xed\xfe\xed":
               fmt = "JKS"
@@ -82,8 +81,7 @@ jobs:
                   for _ in range(count):
                       (tag,) = struct.unpack_from(">I", data, pos); pos += 4
                       (alen,) = struct.unpack_from(">H", data, pos); pos += 2
-                      pos += alen  # alias utf8
-                      pos += 8     # timestamp
+                      pos += alen + 8
                       if tag == 1:
                           (plen,) = struct.unpack_from(">I", data, pos); pos += 4
                           pos += plen
@@ -100,216 +98,69 @@ jobs:
                           pos += clen
                       else:
                           raise ValueError(f"unknown tag {tag}")
-                  rem = len(data) - pos
-                  print(f"JKS structure: version={ver}, entries={count}, trailing_mac_bytes={rem} (expected 20)", file=sys.stderr)
+                  print(f"JKS structure: version={ver}, entries={count}, trailing_mac_bytes={len(data) - pos} (expected 20)")
               except Exception as e:
-                  print(f"JKS structure ERROR: {e}", file=sys.stderr)
+                  print(f"JKS structure warning: {e}")
           elif head.startswith(b"\x30\x82") or head.startswith(b"\x30\x80"):
               fmt = "PKCS12"
           elif head.startswith(b"\xce\xce\xce\xce"):
               fmt = "JCEKS"
           else:
-              fmt = "UNKNOWN"
-          print(fmt)
-          PY
+              print("::error::Decoded KEYSTORE_BASE64 does not look like a valid JKS, PKCS12, or JCEKS keystore.")
+              sys.exit(1)
+
+          print(f"Detected keystore format: {fmt} ({len(data)} bytes)")
+
+          alias = os.environ["KEY_ALIAS"].strip()
+          store_pass = os.environ["KEY_PASSWORD"].rstrip("\r\n")
+          key_pass = os.environ["KEY_PASSWORD_2"].rstrip("\r\n")
+
+          # Check opening keystore (tries JKS/PKCS12 auto-detection and exact password first).
+          env = dict(os.environ)
+          env["TMP_SP"] = store_pass
+          r = subprocess.run(
+              ["keytool", "-list", "-keystore", ks_path, "-storetype", fmt, "-storepass:env", "TMP_SP"],
+              capture_output=True, text=True, env=env
           )
-          echo "Detected keystore binary format: $DETECTED_FORMAT"
-
-          # Print safe boolean diagnostics about password/alias formatting (no values or lengths).
-          python3 - <<'PY'
-          import os
-          def check(name):
-              v = os.environ.get(name, "")
-              has_ws = (v != v.strip())
-              has_cr_lf = ("\r" in v or "\n" in v)
-              non_ascii = any(ord(ch) > 127 for ch in v)
-              print(f"Format check {name}: leading_or_trailing_whitespace={has_ws}, has_crlf={has_cr_lf}, non_ascii={non_ascii}")
-          check("KEY_ALIAS")
-          check("KEY_PASSWORD")
-          check("KEY_PASSWORD_2")
-          print("Format check KEY_PASSWORD==KEY_PASSWORD_2:", os.environ.get("KEY_PASSWORD", "") == os.environ.get("KEY_PASSWORD_2", ""))
-          PY
-
-          if [[ "$DETECTED_FORMAT" == "UNKNOWN" ]]; then
-            echo "::error::Decoded KEYSTORE_BASE64 does not look like a valid JKS, PKCS12, or JCEKS keystore."
-            exit 1
-          fi
-
-          # Check exact and trimmed password variants using Java KeyStore API directly (avoids shell escaping/storepass quirk).
-          python3 - "$KEYSTORE_PATH" "$DETECTED_FORMAT" <<'PY'
-          import os, subprocess, sys, tempfile, hashlib
-
-          ks_path = sys.argv[1]
-          fmt = sys.argv[2]
-          alias_raw = os.environ["KEY_ALIAS"]
-          p1_raw = os.environ["KEY_PASSWORD"]
-          p2_raw = os.environ["KEY_PASSWORD_2"]
-
-          def uniq(items):
-              out = []
-              for label, val in items:
-                  if all(v != val for _, v in out):
-                      out.append((label, val))
-              return out
-
-          alias_cands = uniq([
-              ("exact", alias_raw),
-              ("trimmed", alias_raw.strip()),
-          ])
-          pass_cands = uniq([
-              ("pass1_exact", p1_raw),
-              ("pass1_trimmed", p1_raw.strip()),
-              ("pass2_exact", p2_raw),
-              ("pass2_trimmed", p2_raw.strip()),
-          ])
-
-          # Write temporary Java verifier to test JKS/PKCS12 directly via stdin/env without exposing passwords on argv.
-          java_src = r'''
-          import java.io.*;
-          import java.security.*;
-          import java.util.*;
-
-          public class CheckKS {
-              public static void main(String[] args) throws Exception {
-                  String path = args[0];
-                  String fmt = args[1];
-                  String storePass = args[2];
-                  String alias = args[3];
-                  String keyPass = args[4];
-                  String mode = args[5];
-                  KeyStore ks = KeyStore.getInstance(fmt);
-                  try (FileInputStream fis = new FileInputStream(path)) {
-                      ks.load(fis, storePass.toCharArray());
-                  }
-                  if (mode.equals("open")) {
-                      System.out.println("OPEN_OK count=" + ks.size());
-                      return;
-                  }
-                  if (!ks.containsAlias(alias)) {
-                      boolean ciMatch = false;
-                      Enumeration<String> en = ks.aliases();
-                      while (en.hasMoreElements()) {
-                          if (en.nextElement().equalsIgnoreCase(alias)) {
-                              ciMatch = true;
-                          }
-                      }
-                      System.out.println(ciMatch ? "ALIAS_CASE_MISMATCH" : "ALIAS_NOT_FOUND");
-                      System.exit(2);
-                  }
-                  if (!ks.isKeyEntry(alias)) {
-                      System.out.println("NOT_KEY_ENTRY");
-                      System.exit(3);
-                  }
-                  Key k = ks.getKey(alias, keyPass.toCharArray());
-                  if (k == null) {
-                      System.out.println("KEY_NULL");
-                      System.exit(4);
-                  }
-                  System.out.println("KEY_OK");
-              }
-          }
-          '''
-
-          # Wait: even simpler & safer - pass via env to keytool using :env flag! JDK 17 keytool supports -storepass:env VAR!
-          store_types = [fmt] + [t for t in ("JKS", "PKCS12") if t != fmt]
-
-          open_type = None
-          open_pass_label = None
-          open_pass_val = None
-          last_err = ""
-
-          for st in store_types:
-              for label, val in pass_cands:
-                  env = dict(os.environ)
-                  env["TMP_SP"] = val
-                  r = subprocess.run(
-                      ["keytool", "-list", "-keystore", ks_path, "-storetype", st, "-storepass:env", "TMP_SP"],
-                      capture_output=True, text=True, env=env
-                  )
-                  if r.returncode == 0:
-                      open_type = st
-                      open_pass_label = label
-                      open_pass_val = val
-                      break
-                  last_err = (r.stdout + " " + r.stderr).strip()
-              if open_type:
-                  break
-
-          if not open_type:
-              # Also check JKS integrity using the well-known 'changeit' ONLY? No, never guess arbitrary passwords.
-              # Report exact safe diagnostic.
-              print(f"::error::Could not open keystore ({fmt}) with KEY_PASSWORD or KEY_PASSWORD_2 (exact or trimmed).")
-              print(f"keytool diagnostic: {last_err}")
-              # Quick extra check: did JKS file have valid SHA-1 vs corrupted bytes?
+          if r.returncode != 0:
+              print("::error::Could not open keystore with KEY_PASSWORD.")
+              print(f"keytool diagnostic: {(r.stdout + ' ' + r.stderr).strip()}")
               sys.exit(1)
 
-          print(f"Keystore opened as {open_type} using {open_pass_label}.")
-
-          alias_label = None
-          alias_val = None
-          for al_label, al_val in alias_cands:
-              env = dict(os.environ)
-              env["TMP_SP"] = open_pass_val
-              r = subprocess.run(
-                  ["keytool", "-list", "-keystore", ks_path, "-storetype", open_type, "-storepass:env", "TMP_SP", "-alias", al_val],
-                  capture_output=True, text=True, env=env
-              )
-              if r.returncode == 0 and "PrivateKeyEntry" in (r.stdout + r.stderr):
-                  alias_label = al_label
-                  alias_val = al_val
-                  break
-              last_err = (r.stdout + " " + r.stderr).strip()
-
-          if not alias_val:
-              print("::error::Keystore opened, but KEY_ALIAS was not found as a PrivateKeyEntry.")
-              print("keytool diagnostic: alias check failed (value hidden).")
+          # Verify alias exists as a PrivateKeyEntry.
+          r_alias = subprocess.run(
+              ["keytool", "-list", "-keystore", ks_path, "-storetype", fmt, "-storepass:env", "TMP_SP", "-alias", alias],
+              capture_output=True, text=True, env=env
+          )
+          if r_alias.returncode != 0 or "PrivateKeyEntry" not in (r_alias.stdout + r_alias.stderr):
+              print("::error::KEY_ALIAS was not found as a PrivateKeyEntry in the keystore.")
               sys.exit(1)
 
-          print(f"Alias verified as PrivateKeyEntry ({alias_label}).")
-
-          key_pass_label = None
+          # Verify private key unlocks with KEY_PASSWORD_2.
           with tempfile.NamedTemporaryFile(suffix=".csr", delete=False) as tf:
               csr_path = tf.name
           try:
-              key_cands = uniq([
-                  (open_pass_label, open_pass_val),
-                  ("pass2_exact", p2_raw),
-                  ("pass2_trimmed", p2_raw.strip()),
-                  ("pass1_exact", p1_raw),
-                  ("pass1_trimmed", p1_raw.strip()),
-              ])
-              for kp_label, kp_val in key_cands:
-                  if os.path.exists(csr_path):
-                      os.remove(csr_path)
-                  env = dict(os.environ)
-                  env["TMP_SP"] = open_pass_val
-                  env["TMP_KP"] = kp_val
-                  r = subprocess.run(
-                      ["keytool", "-certreq", "-keystore", ks_path, "-storetype", open_type,
-                       "-storepass:env", "TMP_SP", "-alias", alias_val, "-keypass:env", "TMP_KP", "-file", csr_path],
-                      capture_output=True, text=True, env=env
-                  )
-                  if r.returncode == 0:
-                      key_pass_label = kp_label
-                      break
-                  last_err = (r.stdout + " " + r.stderr).strip()
+              if os.path.exists(csr_path):
+                  os.remove(csr_path)
+              env_key = dict(env)
+              env_key["TMP_KP"] = key_pass
+              r_key = subprocess.run(
+                  ["keytool", "-certreq", "-keystore", ks_path, "-storetype", fmt,
+                   "-storepass:env", "TMP_SP", "-alias", alias, "-keypass:env", "TMP_KP", "-file", csr_path],
+                  capture_output=True, text=True, env=env_key
+              )
+              if r_key.returncode != 0:
+                  print("::error::Could not unlock private key with KEY_PASSWORD_2.")
+                  print(f"keytool diagnostic: {(r_key.stdout + ' ' + r_key.stderr).strip()}")
+                  sys.exit(1)
           finally:
               if os.path.exists(csr_path):
                   os.remove(csr_path)
 
-          if not key_pass_label:
-              print("::error::Could not unlock private key with KEY_PASSWORD or KEY_PASSWORD_2 (exact or trimmed).")
-              print(f"keytool diagnostic: {last_err}")
-              sys.exit(1)
-
-          print(f"Private key unlocked using {key_pass_label}.")
           with open(os.environ["GITHUB_ENV"], "a") as gf:
-              gf.write(f"RELEASE_STORE_TYPE={open_type}\n")
-              gf.write(f"RELEASE_STORE_PASS_MODE={open_pass_label}\n")
-              gf.write(f"RELEASE_KEY_PASS_MODE={key_pass_label}\n")
-              gf.write(f"RELEASE_ALIAS_MODE={alias_label}\n")
+              gf.write(f"RELEASE_STORE_TYPE={fmt}\n")
+          print("Release keystore decoded and verified successfully.")
           PY
-          echo "Release keystore decoded and verified."
 
       - name: Make Gradle wrapper executable
         run: chmod +x ./gradlew
@@ -317,40 +168,16 @@ jobs:
       - name: Build signed release APK and AAB
         shell: bash
         env:
-          RELEASE_STORE_FILE: ${{ runner.temp }}/mirah-ai-release.keystore
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-          KEY_PASSWORD_2: ${{ secrets.KEY_PASSWORD_2 }}
+          RELEASE_STORE_FILE: ${{ runner.temp }}/mirah-ai-release.jks
+          RELEASE_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          RELEASE_STORE_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD_2 }}
         run: |
           set -euo pipefail
           test -s "$RELEASE_STORE_FILE"
-          python3 - <<'PY'
-          import os, subprocess, sys
-
-          def pick(mode, p1, p2):
-              if mode == "pass1_exact": return p1
-              if mode == "pass1_trimmed": return p1.strip()
-              if mode == "pass2_exact": return p2
-              if mode == "pass2_trimmed": return p2.strip()
-              raise ValueError(f"Unexpected mode: {mode}")
-
-          alias_raw = os.environ["KEY_ALIAS"]
-          alias = alias_raw.strip() if os.environ["RELEASE_ALIAS_MODE"] == "trimmed" else alias_raw
-          p1 = os.environ["KEY_PASSWORD"]
-          p2 = os.environ["KEY_PASSWORD_2"]
-
-          env = dict(os.environ)
-          env["RELEASE_KEY_ALIAS"] = alias
-          env["RELEASE_STORE_PASSWORD"] = pick(os.environ["RELEASE_STORE_PASS_MODE"], p1, p2)
-          env["RELEASE_KEY_PASSWORD"] = pick(os.environ["RELEASE_KEY_PASS_MODE"], p1, p2)
-          # Pass signing secrets via env vars (picked up by app/build.gradle.kts) instead of command line args.
-          res = subprocess.run([
-              "./gradlew", "--no-daemon", "--stacktrace",
-              f"-PRELEASE_STORE_TYPE={os.environ['RELEASE_STORE_TYPE']}",
-              ":app:testDebugUnitTest", ":app:assembleRelease", ":app:bundleRelease",
-          ], env=env)
-          sys.exit(res.returncode)
-          PY
+          ./gradlew --no-daemon --stacktrace \
+            -PRELEASE_STORE_TYPE="$RELEASE_STORE_TYPE" \
+            :app:testDebugUnitTest :app:assembleRelease :app:bundleRelease
 
       - name: Verify release signatures and checksums
         shell: bash
@@ -379,4 +206,4 @@ jobs:
         if: always()
         shell: bash
         run: |
-          rm -f "$RUNNER_TEMP/mirah-ai-release.keystore" "$RUNNER_TEMP/mirah-ai-release.jks" "$RUNNER_TEMP/key-check.csr" "$RUNNER_TEMP/b64.err"
+          rm -f "$RUNNER_TEMP/mirah-ai-release.jks" "$RUNNER_TEMP/b64.err"
