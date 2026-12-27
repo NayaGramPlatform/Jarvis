@@ -28,6 +28,14 @@ The restored source includes:
 
 These source files have not yet been confirmed by a successful clean Android build on CI or a device test.
 
+## Monochrome UI specification — implemented baseline
+
+The current Compose UI includes the requested black/white palette, gray secondary text, theme-specific hairline dividers, Light system sans-serif body text, lowercase monospace status labels with 2.4sp tracking, five settings rows, a top-right text-only settings link, and a long-press debug row. The orb uses native Compose Canvas and a 700-point Fibonacci sphere, perspective projection, depth-based dot size/brightness, and frame-time damping for the four requested states. The API key is stored in EncryptedSharedPreferences using AES256_GCM master-key encryption, AES256_SIV key encryption, and AES256_GCM value encryption. Voice selection and live preview, wake-word toggle, theme switching, and Accessibility settings links are present.
+
+New JVM tests cover the 700-point sphere invariant, configurable point counts, projection/perspective, and front/back depth ordering. CI now runs `:app:testDebugUnitTest` before building the debug APK. These tests are added but have not yet been observed passing on GitHub Actions.
+
+Remaining UI checks: verify the exact five-row settings layout on small screens, confirm API-key test timeout and error paths on-device, verify status/navigation bar contrast on OEM devices, and inspect all remaining screens for any non-monochrome styling.
+
 ## Agent safety foundation — present, not integrated
 
 The following files have been brought into the Android source tree:
@@ -48,7 +56,8 @@ They provide typed tool registration, risk classification, trusted one-shot appr
 - [x] Workflow validates expected project files before attempting the build.
 - [ ] Successful clean ` :app:assembleDebug ` run confirmed.
 - [ ] APK installed and tested on physical Android devices.
-- [ ] Unit/instrumentation tests integrated into the Android project.
+- [x] JVM unit tests added for Fibonacci orb geometry and included in CI.
+- [ ] Unit/instrumentation test suite observed passing on CI.
 
 The first PR workflow attempt ended before any job step ran (`runner_id=0`, no runner name, no steps). It did not provide a Gradle compilation result.
 
