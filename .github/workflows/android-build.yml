@@ -1,13 +1,14 @@
 name: Android Debug Build
-run-name: Jarvis source build - ${{ github.sha }}
 
-# Temporarily manual-only while the included Actions compute/storage quota is exhausted.
-# Re-enable push/PR triggers after the quota reset.
 on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: android-build-${{ github.ref }}
@@ -15,78 +16,30 @@ concurrency:
 
 jobs:
   debug-build:
-    name: Extract source, commit Android project, build APK
+    name: Verify and build Android debug APK
     runs-on: ubuntu-latest
     timeout-minutes: 60
 
     steps:
-      - name: Checkout repository
+      - name: Checkout source
         uses: actions/checkout@v4
         with:
-          lfs: false
-          persist-credentials: true
+          persist-credentials: false
 
-      - name: Inspect and prepare Android source
+      - name: Validate Android project layout
         shell: bash
         run: |
           set -euo pipefail
-          echo "Repository files:"
-          ls -lah
-          if [ -f "./gradlew" ]; then
-            PROJECT_DIR="$GITHUB_WORKSPACE"
-          else
-            mkdir -p "$RUNNER_TEMP/jarvis-source"
-            if [ -f "Jarvis-source-clean.zip" ]; then
-              ARCHIVE="Jarvis-source-clean.zip"
-            elif [ -f "source/Jarvis-source-clean.zip" ]; then
-              ARCHIVE="source/Jarvis-source-clean.zip"
-            elif compgen -G "Jarvis-source-clean.zip.part-*" > /dev/null; then
-              echo "Joining multipart source archive..."
-              cat Jarvis-source-clean.zip.part-* > "$RUNNER_TEMP/Jarvis-source-clean.zip"
-              ARCHIVE="$RUNNER_TEMP/Jarvis-source-clean.zip"
-            else
-              echo "::error::No source ZIP or multipart archive was found in repository root."
-              exit 1
-            fi
-            echo "Archive selected: $ARCHIVE"
-            python3 - "$ARCHIVE" "$RUNNER_TEMP/jarvis-source" <<'PY'
-          import sys, zipfile, pathlib
-          archive, destination = sys.argv[1], pathlib.Path(sys.argv[2])
-          with zipfile.ZipFile(archive) as z:
-              bad = z.testzip()
-              if bad:
-                  raise RuntimeError(f"Corrupt ZIP member: {bad}")
-              z.extractall(destination)
-          print("Extracted source entries:", len(list(destination.rglob("*"))))
-          PY
-            PROJECT_DIR="$(find "$RUNNER_TEMP/jarvis-source" -type f -name gradlew -printf '%h\n' | head -n 1)"
-            if [ -z "$PROJECT_DIR" ]; then
-              echo "::error::No gradlew was found after extracting the source archive."
-              find "$RUNNER_TEMP/jarvis-source" -maxdepth 4 -type f | head -n 80
-              exit 1
-            fi
-          fi
-
-          echo "Detected Android project: $PROJECT_DIR"
-          if [ "$PROJECT_DIR" != "$GITHUB_WORKSPACE" ]; then
-            echo "Publishing extracted Android source files to repository root..."
-            rsync -a --exclude='.git' --exclude='.gradle' --exclude='build/' --exclude='local.properties' "$PROJECT_DIR/" "$GITHUB_WORKSPACE/"
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add -A
-            if ! git diff --cached --quiet; then
-              git commit -m "Add extracted Jarvis Android source [skip ci]"
-              git push origin HEAD:main
-            else
-              echo "No source changes to commit."
-            fi
-            PROJECT_DIR="$GITHUB_WORKSPACE"
-          fi
-
-          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
-          chmod +x "$PROJECT_DIR/gradlew"
-          test -f "$PROJECT_DIR/settings.gradle.kts" -o -f "$PROJECT_DIR/settings.gradle"
-          test -f "$PROJECT_DIR/app/build.gradle.kts" -o -f "$PROJECT_DIR/app/build.gradle"
+          test -f settings.gradle.kts
+          test -f build.gradle.kts
+          test -f gradle/wrapper/gradle-wrapper.properties
+          test -f gradle/wrapper/gradle-wrapper.jar
+          test -f app/build.gradle.kts
+          test -f app/src/main/AndroidManifest.xml
+          test -f app/src/main/java/com/jarvis/assistant/MainActivity.kt
+          test ! -f local.properties
+          test ! -d app/build
+          echo "Android project layout is valid."
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -97,39 +50,29 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Show build environment
-        working-directory: ${{ env.PROJECT_DIR }}
+      - name: Run JVM unit tests
         run: |
-          java -version
-          ./gradlew --version
+          chmod +x ./gradlew
+          ./gradlew --no-daemon --stacktrace :app:testDebugUnitTest
 
       - name: Build debug APK
-        working-directory: ${{ env.PROJECT_DIR }}
-        run: ./gradlew --no-daemon --stacktrace :app:assembleDebug
+        run: |
+          ./gradlew --no-daemon --stacktrace :app:assembleDebug
 
-      - name: Upload debug APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: jarvis-debug-apk
-          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/*.apk
-          if-no-files-found: error
-          retention-days: 14
-
-      # Keep the multipart archive available if extraction or Gradle build fails.
-      # Remove it only after the APK has been built and uploaded successfully.
-      - name: Clean up source archive after successful build
-        if: success()
+      - name: Generate APK checksum
         shell: bash
         run: |
           set -euo pipefail
-          shopt -s nullglob
-          parts=(Jarvis-source-clean.zip.part-*)
-          if [ "${#parts[@]}" -gt 0 ]; then
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git rm -- "${parts[@]}"
-            git commit -m "Remove temporary Jarvis source archive parts [skip ci]"
-            git push origin HEAD:main
-          else
-            echo "No multipart archive parts to clean."
-          fi
+          APK="app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK"
+          sha256sum "$APK" | tee app-debug.apk.sha256
+
+      - name: Upload debug APK and checksum
+        uses: actions/upload-artifact@v4
+        with:
+          name: jarvis-debug-apk
+          path: |
+            app/build/outputs/apk/debug/app-debug.apk
+            app-debug.apk.sha256
+          if-no-files-found: error
+          retention-days: 14

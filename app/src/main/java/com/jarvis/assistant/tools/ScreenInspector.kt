@@ -97,7 +97,7 @@ class ScreenInspector(private val context: Context) {
         if (BlockedApps.isRiskyTapLabel(target.label) && !userConfirmed) {
             return errorJson(
                 "needs_confirmation",
-                "Ask the user to confirm '${target.label}' before passing user_confirmed=true."
+                "This action is blocked until trusted in-app confirmation is integrated."
             )
         }
 

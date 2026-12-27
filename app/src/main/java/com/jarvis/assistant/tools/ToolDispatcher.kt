@@ -104,7 +104,7 @@ class ToolDispatcher(
                 number = args.int("number"),
                 label = args.str("label"),
                 mode = args.str("mode", "tap"),
-                userConfirmed = args.bool("user_confirmed", false)
+                userConfirmed = false // Model-supplied consent is never trusted.
             )
             "type_text" -> screenInspector.typeText(
                 number = args.int("number"),
@@ -139,7 +139,7 @@ class ToolDispatcher(
             )
             "call_contact" -> directTools.callContact(
                 name = args.str("name"),
-                userConfirmed = args.bool("user_confirmed", false)
+                userConfirmed = false // No model-provided approval is accepted.
             )
             "set_voice" -> handleSetVoice(args.str("name"))
             "task_done" -> {
