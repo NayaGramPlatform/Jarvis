@@ -74,10 +74,20 @@ jobs:
                 exit 1
               fi
               expected_sizes=(18874368 18874368 3545040)
+              expected_blob_shas=(
+                72a834f036854c9e614752966cae8f95f76cba44
+                61f2b296ef8e6f06838ca54066e189bb47d0f0ec
+                80421ed965134803b739650a28b3cac9991d9823
+              )
               for index in "${!parts[@]}"; do
                 actual_size="$(stat -c '%s' "${parts[$index]}")"
                 if [ "$actual_size" -ne "${expected_sizes[$index]}" ]; then
                   echo "::error::Unexpected size for ${parts[$index]}: $actual_size bytes."
+                  exit 1
+                fi
+                actual_blob_sha="$(git -C source-archive hash-object "${parts[$index]}")"
+                if [ "$actual_blob_sha" != "${expected_blob_shas[$index]}" ]; then
+                  echo "::error::Source archive part failed Git blob integrity verification: ${parts[$index]}."
                   exit 1
                 fi
               done
