@@ -7,7 +7,20 @@ on:
         description: "Release tag (optional, e.g. v1.0). Defaults to v<versionName> from app/build.gradle.kts."
         required: false
         type: string
+      publish_release:
+        description: "Publish the generated APK/AAB as a GitHub Release."
+        required: false
+        default: false
+        type: boolean
   push:
+    branches:
+      - JMasterT
+    paths:
+      - "app/**"
+      - "gradle/**"
+      - "*.gradle.kts"
+      - "gradle.properties"
+      - ".github/workflows/android-release.yml"
     tags:
       - "v*"
 
@@ -212,7 +225,12 @@ jobs:
           RAW_AAB=$(ls app/build/outputs/bundle/release/*.aab | head -n 1)
           test -s "$RAW_APK"
           test -s "$RAW_AAB"
-          jarsigner -verify -verbose:summary "$RAW_APK"
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner 2>/dev/null | sort -V | tail -n 1)
+          if [[ -z "$APKSIGNER" ]]; then
+            echo "::error::Android apksigner tool was not found."
+            exit 1
+          fi
+          "$APKSIGNER" verify --verbose --print-certs "$RAW_APK"
           jarsigner -verify -verbose:summary "$RAW_AAB"
 
           mkdir -p release-assets
@@ -235,6 +253,7 @@ jobs:
           retention-days: 30
 
       - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/') || inputs.publish_release == true
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
