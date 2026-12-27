@@ -2,6 +2,7 @@ package org.nayagram.mirahai.firebase
 
 import com.google.firebase.ai.Chat
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
