@@ -6,14 +6,18 @@ import org.nayagram.mirahai.data.JarvisConstants
 import org.nayagram.mirahai.data.JarvisPreferences
 import java.util.ArrayDeque
 import java.util.concurrent.Callable
+import java.util.concurrent.CancellationException
 import java.util.concurrent.Executors
+import java.util.concurrent.Future
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Dispatches all 16 tools with safety guards, 25-step budget, 3-repeat stuck check,
- * 5s timeout, cancel flag, and a 50-entry in-memory audit log (never logging typed text or keys).
+ * 5s timeout, cancellable in-flight work, and a 50-entry in-memory audit log
+ * (never logging typed text or keys).
  */
 class ToolDispatcher(
     context: Context,
@@ -28,6 +32,7 @@ class ToolDispatcher(
     private val executor = Executors.newSingleThreadExecutor()
 
     private val cancelled = AtomicBoolean(false)
+    private val activeFuture = AtomicReference<Future<JsonObject>?>(null)
     private var stepsUsed = 0
     private var lastActionSignature = ""
     private var repeatCount = 0
@@ -43,6 +48,9 @@ class ToolDispatcher(
 
     fun cancel() {
         cancelled.set(true)
+        // Best-effort interruption of the currently executing tool. Tools must
+        // still validate cancellation around their own Android side effects.
+        activeFuture.getAndSet(null)?.cancel(true)
     }
 
     fun isPhoneTaskTool(name: String): Boolean {
@@ -83,13 +91,28 @@ class ToolDispatcher(
         }
 
         val future = executor.submit(Callable { executeTool(name, args) })
+        activeFuture.set(future)
+        // Close the race where cancel() runs between the initial flag check and
+        // publishing the future reference.
+        if (cancelled.get()) {
+            activeFuture.getAndSet(null)?.cancel(true)
+        }
+
         val result = try {
             future.get(TOOL_TIMEOUT_SECONDS, TimeUnit.SECONDS)
         } catch (_: TimeoutException) {
             future.cancel(true)
             fail("timeout", "Tool '$name' timed out after 5 seconds.")
+        } catch (_: CancellationException) {
+            fail("cancelled", "Stopped by user.")
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+            future.cancel(true)
+            fail("cancelled", "Stopped by user.")
         } catch (t: Throwable) {
             fail("tool_error", t.message ?: "Tool execution failed.")
+        } finally {
+            activeFuture.compareAndSet(future, null)
         }
 
         return recordAndReturn(name, result)
