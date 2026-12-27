@@ -49,8 +49,9 @@ class OneShotApprovalGate(
         // Keep only the newest pending request to prevent stale approvals stacking up.
         entries.clear()
         val id = newId()
-        val snapshot = call.arguments.toMap()
-        val expiry = nowMillis() + ttlMillis
+        require(id.isNotBlank() && id !in entries) { "Approval ID must be unique and non-blank." }
+        val snapshot = immutableSnapshot(call.arguments)
+        val expiry = Math.addExact(nowMillis(), ttlMillis)
         entries[id] = Entry(call.toolId, snapshot, fingerprint(call.toolId, snapshot), expiry)
         return PendingApproval(id, call.toolId, displayDescription, expiry)
     }
@@ -81,7 +82,7 @@ class OneShotApprovalGate(
             )
         ) return null
 
-        return ApprovedAction(entry.toolId, entry.arguments)
+        return ApprovedAction(entry.toolId, immutableSnapshot(entry.arguments))
     }
 
     @Synchronized
@@ -93,6 +94,9 @@ class OneShotApprovalGate(
     fun clear() {
         entries.clear()
     }
+
+    private fun immutableSnapshot(arguments: Map<String, String>): Map<String, String> =
+        java.util.Collections.unmodifiableMap(LinkedHashMap(arguments))
 
     private fun purgeExpired() {
         val now = nowMillis()
