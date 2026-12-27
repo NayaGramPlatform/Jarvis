@@ -67,11 +67,16 @@ class ToolDispatcher(
         val argMap = args.entrySet().associate { (k, v) ->
             k to (if (v.isJsonNull) "" else runCatching { v.asString }.getOrDefault(v.toString()))
         }
+        val requiresApproval = ToolRiskClassifier.requiresTrustedApproval(name)
         when (val decision = ToolDispatchGuard.evaluate(name, argMap, cancelled.get(), trustedApprovalVerifier)) {
             is ToolDispatchGuard.Decision.Denied -> {
                 return recordAndReturn(name, fail(decision.error, decision.hint))
             }
             ToolDispatchGuard.Decision.Allowed -> Unit
+        }
+        // Re-check cancellation after waiting on the user confirmation dialog.
+        if (cancelled.get()) {
+            return recordAndReturn(name, fail("cancelled", "Stopped by user."))
         }
 
         if (name != "task_done" && stepsUsed >= MAX_STEPS) {
@@ -99,7 +104,7 @@ class ToolDispatcher(
             stepsUsed++
         }
 
-        val future = executor.submit(Callable { executeTool(name, args) })
+        val future = executor.submit(Callable { executeTool(name, args, trustedApproved = requiresApproval) })
         activeFuture.set(future)
         // Close the race where cancel() runs between the initial flag check and
         // publishing the future reference.
@@ -129,14 +134,14 @@ class ToolDispatcher(
 
     fun getAuditSnapshot(): List<AuditEntry> = synchronized(auditLog) { auditLog.toList() }
 
-    private fun executeTool(name: String, args: JsonObject): JsonObject {
+    private fun executeTool(name: String, args: JsonObject, trustedApproved: Boolean): JsonObject {
         return when (name) {
             "inspect_screen" -> screenInspector.inspect()
             "tap" -> screenInspector.tap(
                 number = args.int("number"),
                 label = args.str("label"),
                 mode = args.str("mode", "tap"),
-                userConfirmed = false // Model-supplied consent is never trusted.
+                userConfirmed = trustedApproved // True only after consumed OneShotApprovalGate UI decision.
             )
             "type_text" -> screenInspector.typeText(
                 number = args.int("number"),
@@ -171,7 +176,7 @@ class ToolDispatcher(
             )
             "call_contact" -> directTools.callContact(
                 name = args.str("name"),
-                userConfirmed = false // No model-provided approval is accepted.
+                userConfirmed = trustedApproved // True only after consumed OneShotApprovalGate UI decision.
             )
             "set_voice" -> handleSetVoice(args.str("name"))
             "task_done" -> {

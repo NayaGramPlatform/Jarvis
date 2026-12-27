@@ -9,6 +9,7 @@ import org.nayagram.mirahai.data.JarvisPreferences
 import org.nayagram.mirahai.agent.AgentToolCall
 import org.nayagram.mirahai.agent.OneShotApprovalGate
 import org.nayagram.mirahai.live.LiveVoiceSession
+import org.nayagram.mirahai.tools.ToolApprovalFormatter
 import org.nayagram.mirahai.tools.ToolDispatcher
 import org.nayagram.mirahai.ui.orb.OrbState
 import org.nayagram.mirahai.wake.WakeWordEngine
@@ -21,7 +22,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Serializes all microphone transitions so only WakeWordEngine OR LiveVoiceSession owns the mic.
@@ -44,11 +48,17 @@ class JarvisController private constructor(context: Context) {
     private val micExecutor = Executors.newSingleThreadExecutor()
 
     private val wakeWordEngine = WakeWordEngine(appContext)
+    @Volatile
+    private var activeApprovalDecision: Pair<String, Pair<AtomicBoolean, CountDownLatch>>? = null
+
     private val toolDispatcher = ToolDispatcher(
         context = appContext,
         prefs = prefs,
         onVoiceSwitched = {
             activeSession?.requestVoiceReconnect()
+        },
+        trustedApprovalVerifier = { toolName, args ->
+            requestAndConsumeTrustedApproval(toolName, args)
         }
     )
 
@@ -130,9 +140,14 @@ class JarvisController private constructor(context: Context) {
      */
     fun stageActionApproval(
         call: AgentToolCall,
-        displayDescription: String
+        displayDescription: String,
+        waiter: Pair<AtomicBoolean, CountDownLatch>? = null
     ): OneShotApprovalGate.PendingApproval {
         val pending = actionApprovalGate.stage(call, displayDescription)
+        if (waiter != null) {
+            activeApprovalDecision?.second?.second?.countDown()
+            activeApprovalDecision = pending.approvalId to waiter
+        }
         approvalExpiryJob?.cancel()
         _pendingActionApproval.value = pending
         // Keep the visible dialog in sync with the gate's 30-second default TTL.
@@ -144,9 +159,51 @@ class JarvisController private constructor(context: Context) {
             if (_pendingActionApproval.value?.approvalId == pending.approvalId) {
                 actionApprovalGate.cancel(pending.approvalId)
                 _pendingActionApproval.value = null
+                activeApprovalDecision?.takeIf { it.first == pending.approvalId }?.let { (_, pair) ->
+                    pair.first.set(false)
+                    pair.second.countDown()
+                }
             }
         }
         return pending
+    }
+
+    /**
+     * Stages a consequential tool call for trusted Compose UI approval, blocks
+     * the dispatcher thread until the user decides (or TTL expires), and
+     * consumes the one-shot approval exactly once against the exact call.
+     */
+    private fun requestAndConsumeTrustedApproval(
+        toolName: String,
+        args: Map<String, String>
+    ): Boolean {
+        val call = AgentToolCall(toolName, args)
+        val description = ToolApprovalFormatter.describe(toolName, args)
+        val decision = AtomicBoolean(false)
+        val latch = CountDownLatch(1)
+        val pending = runCatching {
+            stageActionApproval(call, description, waiter = decision to latch)
+        }.getOrElse {
+            return false
+        }
+
+        return try {
+            val completed = latch.await(OneShotApprovalGate.DEFAULT_TTL_MILLIS, TimeUnit.MILLISECONDS)
+            if (!completed || !decision.get()) {
+                actionApprovalGate.cancel(pending.approvalId)
+                false
+            } else {
+                actionApprovalGate.consume(pending.approvalId, call) != null
+            }
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+            actionApprovalGate.cancel(pending.approvalId)
+            false
+        } finally {
+            if (activeApprovalDecision?.first == pending.approvalId) {
+                activeApprovalDecision = null
+            }
+        }
     }
 
     /** Called only from the trusted in-app Approve button. */
@@ -155,6 +212,10 @@ class JarvisController private constructor(context: Context) {
             approvalExpiryJob?.cancel()
             approvalExpiryJob = null
             _pendingActionApproval.value = null
+            activeApprovalDecision?.takeIf { it.first == approvalId }?.let { (_, pair) ->
+                pair.first.set(true)
+                pair.second.countDown()
+            }
         }
     }
 
@@ -165,6 +226,10 @@ class JarvisController private constructor(context: Context) {
             approvalExpiryJob?.cancel()
             approvalExpiryJob = null
             _pendingActionApproval.value = null
+        }
+        activeApprovalDecision?.takeIf { it.first == approvalId }?.let { (_, pair) ->
+            pair.first.set(false)
+            pair.second.countDown()
         }
     }
 
@@ -180,6 +245,11 @@ class JarvisController private constructor(context: Context) {
         approvalExpiryJob = null
         _pendingActionApproval.value?.let { actionApprovalGate.cancel(it.approvalId) }
         _pendingActionApproval.value = null
+        activeApprovalDecision?.let { (_, pair) ->
+            pair.first.set(false)
+            pair.second.countDown()
+        }
+        activeApprovalDecision = null
         actionApprovalGate.clear()
     }
 

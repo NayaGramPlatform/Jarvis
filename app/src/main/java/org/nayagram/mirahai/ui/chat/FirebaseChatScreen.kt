@@ -5,11 +5,15 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.provider.OpenableColumns
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
+import java.io.ByteArrayOutputStream
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -144,16 +148,44 @@ fun FirebaseChatScreen(
     var renameTarget by remember { mutableStateOf<ChatHistoryStore.ConversationSummary?>(null) }
     var renameDraft by remember { mutableStateOf("") }
     var lastFailedPrompt by remember { mutableStateOf<String?>(null) }
+    var lastFailedAttachment by remember { mutableStateOf<PendingAttachment?>(null) }
     var pendingAttachment by remember { mutableStateOf<PendingAttachment?>(null) }
     var listeningVoice by remember { mutableStateOf(false) }
     var speakingMessageId by remember { mutableStateOf<Long?>(null) }
+    var ttsReady by remember { mutableStateOf(false) }
 
     // Android TTS for bilingual read-aloud with interruption support.
+    val mainHandler = remember { Handler(Looper.getMainLooper()) }
     val ttsHolder = remember { mutableStateOf<TextToSpeech?>(null) }
     DisposableEffect(context) {
-        val tts = TextToSpeech(context.applicationContext) { /* Ready status checked before speak */ }
+        lateinit var tts: TextToSpeech
+        tts = TextToSpeech(context.applicationContext) { status ->
+            mainHandler.post {
+                ttsReady = (status == TextToSpeech.SUCCESS)
+                if (ttsReady) {
+                    tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                        override fun onStart(utteranceId: String?) = Unit
+                        override fun onDone(utteranceId: String?) {
+                            mainHandler.post { speakingMessageId = null }
+                        }
+                        @Deprecated("Deprecated in Java")
+                        override fun onError(utteranceId: String?) {
+                            mainHandler.post { speakingMessageId = null }
+                        }
+                        override fun onError(utteranceId: String?, errorCode: Int) {
+                            mainHandler.post { speakingMessageId = null }
+                        }
+                        override fun onStop(utteranceId: String?, interrupted: Boolean) {
+                            mainHandler.post { speakingMessageId = null }
+                        }
+                    })
+                }
+            }
+        }
         ttsHolder.value = tts
         onDispose {
+            ttsReady = false
+            speakingMessageId = null
             runCatching { tts.stop() }
             runCatching { tts.shutdown() }
             ttsHolder.value = null
@@ -201,9 +233,10 @@ fun FirebaseChatScreen(
             override fun onBeginningOfSpeech() = Unit
             override fun onRmsChanged(rmsdB: Float) = Unit
             override fun onBufferReceived(buffer: ByteArray?) = Unit
-            override fun onEndOfSpeech() { listeningVoice = false }
+            override fun onEndOfSpeech() { listeningVoice = false; statusNotice = null }
             override fun onError(errCode: Int) {
                 listeningVoice = false
+                statusNotice = null
                 if (errCode != SpeechRecognizer.ERROR_CLIENT && errCode != SpeechRecognizer.ERROR_NO_MATCH) {
                     error = if (localeTag.startsWith("bn")) "ভয়েস শনাক্ত করা যায়নি। আবার চেষ্টা করুন।"
                     else "Could not recognize speech. Please try again."
@@ -211,6 +244,7 @@ fun FirebaseChatScreen(
             }
             override fun onResults(results: Bundle?) {
                 listeningVoice = false
+                statusNotice = null
                 val spoken = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
                 if (!spoken.isNullOrBlank()) {
                     input = if (input.isBlank()) spoken else "$input $spoken"
@@ -254,9 +288,27 @@ fun FirebaseChatScreen(
                         if (sizeIdx >= 0) size = cursor.getLong(sizeIdx)
                     }
                 }
-                val bytes = context.contentResolver.openInputStream(uri)?.use { stream ->
-                    stream.readBytes()
-                } ?: ByteArray(0)
+                val normalizedMime = mime?.trim()?.lowercase().orEmpty()
+                val maxAllowed = if (normalizedMime in AttachmentValidator.IMAGE_MIME_TYPES) {
+                    AttachmentValidator.MAX_IMAGE_BYTES
+                } else {
+                    AttachmentValidator.MAX_DOCUMENT_BYTES
+                }
+                val bytes = if (normalizedMime !in AttachmentValidator.ALLOWED_MIME_TYPES || size > maxAllowed.toLong()) {
+                    ByteArray(0)
+                } else {
+                    context.contentResolver.openInputStream(uri)?.use { stream ->
+                        val buffer = ByteArray(16 * 1024)
+                        val out = ByteArrayOutputStream()
+                        val hardCap = maxAllowed + 1
+                        while (out.size() < hardCap) {
+                            val read = stream.read(buffer, 0, minOf(buffer.size, hardCap - out.size()))
+                            if (read <= 0) break
+                            out.write(buffer, 0, read)
+                        }
+                        out.toByteArray()
+                    } ?: ByteArray(0)
+                }
                 val finalSize = if (size > 0L) size else bytes.size.toLong()
                 Triple(name, mime, Pair(finalSize, bytes))
             }
@@ -282,14 +334,25 @@ fun FirebaseChatScreen(
     }
 
     fun speakMessage(item: ChatLine) {
-        val tts = ttsHolder.value ?: return
+        val tts = ttsHolder.value
+        if (tts == null || !ttsReady) {
+            error = "Text-to-speech is not ready on this device."
+            return
+        }
         if (speakingMessageId == item.id) {
             tts.stop()
             speakingMessageId = null
             return
         }
         val localeTag = LanguageDetector.detectLocaleTag(item.text, preferredLanguage)
-        tts.language = Locale.forLanguageTag(localeTag)
+        val langResult = tts.setLanguage(Locale.forLanguageTag(localeTag))
+        if (langResult == TextToSpeech.LANG_MISSING_DATA || langResult == TextToSpeech.LANG_NOT_SUPPORTED) {
+            statusNotice = if (localeTag.startsWith("bn")) {
+                "বাংলা ভয়েস ডেটা ইনস্টল করা নেই—ডিফল্ট ভয়েস ব্যবহার করা হচ্ছে।"
+            } else {
+                "Selected voice pack unavailable; using device default voice."
+            }
+        }
         speakingMessageId = item.id
         tts.speak(item.text.take(3500), TextToSpeech.QUEUE_FLUSH, null, "mirah-${item.id}")
     }
@@ -343,6 +406,7 @@ fun FirebaseChatScreen(
         error = null
         statusNotice = null
         lastFailedPrompt = null
+        lastFailedAttachment = null
 
         if (appendUserBubble) {
             messages.add(
@@ -396,6 +460,7 @@ fun FirebaseChatScreen(
                 throw cancelled
             } catch (failure: Exception) {
                 lastFailedPrompt = effectivePrompt
+                lastFailedAttachment = attachment
                 error = ChatErrorFormatter.format(failure, localeTag)
                 val index = messages.indexOfFirst { it.id == answerId }
                 if (index >= 0 && response.isEmpty()) messages.removeAt(index)
@@ -484,6 +549,7 @@ fun FirebaseChatScreen(
                         pendingAttachment = null
                         error = null
                         lastFailedPrompt = null
+        lastFailedAttachment = null
                         historyReady = false
                         session = client?.newConversation()
                         scope.launch {
@@ -585,7 +651,7 @@ fun FirebaseChatScreen(
                                         type = "text/plain"
                                         putExtra(Intent.EXTRA_TEXT, item.text)
                                     }
-                                    context.startActivity(Intent.createChooser(sendIntent, "Share via"))
+                                    runCatching { context.startActivity(Intent.createChooser(sendIntent, "Share via")) }.onFailure { error = "No app available to share text." }
                                 }) {
                                     Text(
                                         "Share",
@@ -644,7 +710,7 @@ fun FirebaseChatScreen(
                     modifier = Modifier.weight(1f)
                 )
                 lastFailedPrompt?.let { retryPrompt ->
-                    TextButton(onClick = { executeStream(retryPrompt, null, appendUserBubble = false) }) {
+                    TextButton(onClick = { executeStream(retryPrompt, lastFailedAttachment, appendUserBubble = false) }) {
                         Text("Retry")
                     }
                 }

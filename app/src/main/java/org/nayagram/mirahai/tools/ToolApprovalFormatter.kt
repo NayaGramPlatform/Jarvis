@@ -1,0 +1,54 @@
+package org.nayagram.mirahai.tools
+
+/**
+ * Generates clear, sanitized human-readable descriptions for the trusted
+ * confirmation dialog. Never exposes raw text entered into type_text.
+ */
+object ToolApprovalFormatter {
+    private const val MAX_FIELD_CHARS = 64
+
+    fun describe(toolName: String, args: Map<String, String>): String {
+        val raw = when (toolName.trim()) {
+            "tap" -> {
+                val label = clean(args["label"])
+                val mode = clean(args["mode"]).ifBlank { "tap" }
+                if (label.isNotEmpty()) "$mode \"$label\"" else "$mode element #${clean(args["number"])}"
+            }
+            "type_text" -> {
+                val target = clean(args["label"]).ifBlank { "element #${clean(args["number"])}" }
+                val len = args["text"].orEmpty().length
+                "Type text ($len characters) into \"$target\""
+            }
+            "scroll" -> "Scroll ${clean(args["direction"]).ifBlank { "down" }}"
+            "press_key" -> "Press system key: ${clean(args["key"])}"
+            "open_app" -> "Open app: ${clean(args["app_name"])}"
+            "open_url" -> "Open link: ${clean(args["url"])}"
+            "media_control" -> "Media control: ${clean(args["action"])}"
+            "set_volume" -> {
+                val pct = clean(args["percent"])
+                val dir = clean(args["direction"])
+                if (pct.isNotEmpty()) "Set volume to $pct%" else "Adjust volume $dir"
+            }
+            "set_flashlight" -> {
+                val on = args["on"]?.equals("true", ignoreCase = true) == true
+                if (on) "Turn flashlight on" else "Turn flashlight off"
+            }
+            "set_alarm" -> "Set alarm for ${clean(args["hour"])}:${clean(args["minute"]).padStart(2, '0')}"
+            "set_timer" -> "Set timer for ${clean(args["seconds"])} seconds"
+            "call_contact" -> "Place phone call to: ${clean(args["name"])}"
+            "set_voice" -> "Switch live voice to: ${clean(args["name"])}"
+            else -> "Run action: ${clean(toolName)}"
+        }
+        return raw.replace(Regex("""\s+"""), " ")
+            .filterNot { it.isISOControl() }
+            .trim()
+            .ifBlank { "Run requested device action" }
+    }
+
+    private fun clean(value: String?): String =
+        value.orEmpty()
+            .replace(Regex("""\s+"""), " ")
+            .filterNot { it.isISOControl() }
+            .trim()
+            .take(MAX_FIELD_CHARS)
+}
