@@ -77,8 +77,14 @@ class OneShotApprovalGate(
     @Synchronized
     fun consume(approvalId: String, call: AgentToolCall): ApprovedAction? {
         purgeExpired()
-        val entry = entries.remove(approvalId) ?: return null
-        if (!entry.approved || entry.toolId != call.toolId) return null
+        // A premature consume attempt must not destroy a still-pending request.
+        // Keep it available for the trusted UI to approve; once approved, consume
+        // removes it before validating the supplied call so mismatches and replays
+        // both fail closed.
+        val entry = entries[approvalId] ?: return null
+        if (!entry.approved) return null
+        entries.remove(approvalId)
+        if (entry.toolId != call.toolId) return null
 
         val supplied = fingerprint(call.toolId, call.arguments)
         if (!MessageDigest.isEqual(
