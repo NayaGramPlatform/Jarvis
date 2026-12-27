@@ -165,6 +165,7 @@ class JarvisController private constructor(context: Context) {
     }
 
     fun cancelActiveTask() {
+        clearActionApproval()
         toolDispatcher.cancel()
         _phoneTaskRunning.value = false
         JarvisForegroundService.updateNotificationState(appContext, taskRunning = false)
