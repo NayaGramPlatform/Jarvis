@@ -6,6 +6,8 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import androidx.core.content.ContextCompat
 import org.nayagram.mirahai.data.JarvisPreferences
+import org.nayagram.mirahai.agent.AgentToolCall
+import org.nayagram.mirahai.agent.OneShotApprovalGate
 import org.nayagram.mirahai.live.LiveVoiceSession
 import org.nayagram.mirahai.tools.ToolDispatcher
 import org.nayagram.mirahai.ui.orb.OrbState
@@ -30,6 +32,14 @@ class JarvisController private constructor(context: Context) {
     val prefs = JarvisPreferences(appContext)
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    // The approval gate is owned by the controller so only trusted app UI
+    // callbacks can approve or cancel pending model-requested actions.
+    private val actionApprovalGate = OneShotApprovalGate()
+    private val _pendingActionApproval =
+        MutableStateFlow<OneShotApprovalGate.PendingApproval?>(null)
+    val pendingActionApproval: StateFlow<OneShotApprovalGate.PendingApproval?> =
+        _pendingActionApproval.asStateFlow()
     private val micExecutor = Executors.newSingleThreadExecutor()
 
     private val wakeWordEngine = WakeWordEngine(appContext)
@@ -113,6 +123,47 @@ class JarvisController private constructor(context: Context) {
         }
     }
 
+    /**
+     * Stage one exact tool call for visible confirmation. This method does not
+     * authorize execution; callers must still consume the matching approval.
+     */
+    fun stageActionApproval(
+        call: AgentToolCall,
+        displayDescription: String
+    ): OneShotApprovalGate.PendingApproval {
+        val pending = actionApprovalGate.stage(call, displayDescription)
+        _pendingActionApproval.value = pending
+        return pending
+    }
+
+    /** Called only from the trusted in-app Approve button. */
+    fun approveAction(approvalId: String) {
+        if (actionApprovalGate.approveFromTrustedUi(approvalId)) {
+            _pendingActionApproval.value = null
+        }
+    }
+
+    /** Called from the trusted in-app Cancel/dismiss controls. */
+    fun cancelActionApproval(approvalId: String) {
+        actionApprovalGate.cancel(approvalId)
+        if (_pendingActionApproval.value?.approvalId == approvalId) {
+            _pendingActionApproval.value = null
+        }
+    }
+
+    /** Consume an approval against the exact original tool call, once only. */
+    fun consumeActionApproval(
+        approvalId: String,
+        call: AgentToolCall
+    ): OneShotApprovalGate.ApprovedAction? =
+        actionApprovalGate.consume(approvalId, call)
+
+    private fun clearActionApproval() {
+        _pendingActionApproval.value?.let { actionApprovalGate.cancel(it.approvalId) }
+        _pendingActionApproval.value = null
+        actionApprovalGate.clear()
+    }
+
     fun cancelActiveTask() {
         toolDispatcher.cancel()
         _phoneTaskRunning.value = false
@@ -120,6 +171,8 @@ class JarvisController private constructor(context: Context) {
     }
 
     fun stopAll() {
+        clearActionApproval()
+        toolDispatcher.cancel()
         micExecutor.execute {
             activeSession?.stop()
             activeSession = null
