@@ -7,10 +7,11 @@ Package: `org.nayagram.mirahai`
 
 ## Latest source and CI evidence
 
-- Current source HEAD: `245c522288c4950e075633d109627a5c24f8e107` (branch `JMasterT`).
-- Android Debug Build [#261](https://github.com/NayaGramPlatform/Jarvis/actions/runs/52274134405) completed successfully. JVM unit tests, debug APK build, checksum generation, and artifact upload passed.
-- Mirah AI Release [#146](https://github.com/NayaGramPlatform/Jarvis/actions/runs/52274134402) completed successfully. Signing configuration, keystore verification, signed release APK/AAB build, signature verification, and artifact upload passed.
+- Current source HEAD: `30796e69fd803e3f35e6343f07d0e37d4f53d37e` (branch `JMasterT`).
+- Android Debug Build [run 52276060035](https://github.com/NayaGramPlatform/Jarvis/actions/runs/52276060035) completed successfully for HEAD `30796e69fd803e3f35e6343f07d0e37d4f53d37e`. JVM tests, Debug APK build, checksum generation, and artifact upload passed.
+- Mirah AI Release [run 52276060098](https://github.com/NayaGramPlatform/Jarvis/actions/runs/52276060098): signed APK/AAB build, signature verification, artifact preparation, artifact upload, and temporary-keystore cleanup steps completed successfully. At last review, the workflow was still finishing its runner cleanup; final run conclusion had not yet been reported.
 - GitHub Release publishing was skipped by the workflow; signed APK/AAB were uploaded as workflow artifacts, not published as a GitHub Release.
+- Commit `30796e69fd803e3f35e6343f07d0e37d4f53d37e` also clears any pending approval when the voice session finishes, so the dispatcher does not wait until the approval TTL after session shutdown.
 - CI does not replace installation and real-device testing.
 
 ## Implemented capabilities

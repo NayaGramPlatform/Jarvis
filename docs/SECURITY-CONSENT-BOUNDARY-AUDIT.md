@@ -83,3 +83,8 @@ Recent verification:
 - Current HEAD `245c522`: Android Debug Build #261 and signed Mirah AI Release #146 both passed, including signed APK/AAB signature verification and artifact upload.
 
 Remaining limitation: the gate has dedicated JVM tests, but the Android-context-bound controller lifecycle does not yet have a focused controller-level unit test suite. Physical-device testing of the confirmation dialog and cancellation timing remains outstanding. The approval UI is integrated in source and CI-verified; this does not mean the full phone-control experience has been validated on hardware.
+
+
+## Voice-session shutdown cleanup (2026-12-28)
+
+Commit `30796e69fd803e3f35e6343f07d0e37d4f53d37e` calls `clearActionApproval()` when the voice session finishes. This releases a pending approval waiter instead of leaving the dispatcher blocked until the approval TTL expires. The existing `ApprovalWaiterRegistry` clear behavior is covered by its JVM tests, and the Debug workflow for this commit passed. The Android-bound controller lifecycle and actual dialog/session timing still require physical-device validation; no controller-level test suite or device test is claimed here.
