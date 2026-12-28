@@ -139,7 +139,7 @@ class LiveVoiceSession(
 
         newClient.connect(
             apiKey = apiKey,
-            voiceName = prefs.getPersona().voiceName,
+            voiceName = prefs.getVoice(),
             systemInstruction = prompt,
             includeTools = true,
             listener = object : GeminiLiveClient.Listener {
