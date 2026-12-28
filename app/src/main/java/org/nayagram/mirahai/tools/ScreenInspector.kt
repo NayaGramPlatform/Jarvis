@@ -18,6 +18,7 @@ import org.nayagram.mirahai.service.JarvisAccessibilityService
 import java.security.MessageDigest
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Inspects and acts on the foreground screen using JarvisAccessibilityService's HandlerThread.
@@ -852,18 +853,58 @@ class ScreenInspector(private val context: Context) {
         service: JarvisAccessibilityService,
         block: () -> T
     ): T? {
-        val handler: Handler = service.getInspectorHandler() ?: return block()
+        val handler: Handler = service.getInspectorHandler() ?: return null
         if (Thread.currentThread() === handler.looper.thread) {
-            return block()
+            return runCatching { block() }.getOrNull()
         }
+
+        // 0 = queued, 1 = running, 2 = cancelled before execution.
+        // A timed-out queued action must never run later in the background.
+        val state = AtomicInteger(0)
         val latch = CountDownLatch(1)
         var result: T? = null
-        handler.post {
-            result = runCatching { block() }.getOrNull()
-            latch.countDown()
+        val posted = handler.post {
+            if (state.compareAndSet(0, 1)) {
+                try {
+                    result = runCatching { block() }.getOrNull()
+                } finally {
+                    latch.countDown()
+                }
+            }
         }
-        latch.await(2, TimeUnit.SECONDS)
-        return result
+        if (!posted) return null
+
+        try {
+            if (latch.await(2, TimeUnit.SECONDS)) {
+                return result
+            }
+            if (state.compareAndSet(0, 2)) {
+                // The task was still queued; it is now guaranteed not to execute.
+                return null
+            }
+
+            // The task had already started. Do not report a timeout while it may
+            // still perform a side effect; wait for its actual outcome instead.
+            latch.await()
+            return result
+        } catch (_: InterruptedException) {
+            // If execution has started, wait for it to finish before returning so
+            // callers are never told it failed while a delayed action is ongoing.
+            if (state.get() == 1) {
+                var interruptedAgain = false
+                while (latch.count > 0L) {
+                    try {
+                        latch.await()
+                    } catch (_: InterruptedException) {
+                        interruptedAgain = true
+                    }
+                }
+                if (interruptedAgain) Thread.currentThread().interrupt()
+                return result
+            }
+            Thread.currentThread().interrupt()
+            return null
+        }
     }
 
     private fun snapshotToJson(
