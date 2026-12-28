@@ -39,5 +39,4 @@ class PromptBuilderTest {
         assertTrue(prompt.contains("dedicated API/OAuth integration only when"))
         assertTrue(prompt.contains("does not grant permission to send messages"))
     }
-    }
 }
