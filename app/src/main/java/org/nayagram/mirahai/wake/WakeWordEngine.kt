@@ -35,7 +35,7 @@ class WakeWordEngine(private val context: Context) {
                 return false
             }
 
-            val grammar = """["hey mirah","hey jarvis","ok jarvis","jarvis","[unk]"]"""
+            val grammar = """["hey jarvis","ok jarvis","jarvis","[unk]"]"""
             val rec = try {
                 Recognizer(model, SAMPLE_RATE.toFloat(), grammar)
             } catch (_: Throwable) {
@@ -79,7 +79,9 @@ class WakeWordEngine(private val context: Context) {
                     // Ignore partialResult completely; only fire on finalized exact matches.
                     if (rec.acceptWaveForm(buffer, read)) {
                         val text = extractText(rec.result)
-                        if (text in JarvisConstants.WAKE_PHRASES) {
+                        if (text in JarvisConstants.WAKE_PHRASES &&
+                            running.compareAndSet(true, false)
+                        ) {
                             // Release the wake-word recorder and recognizer on this worker
                             // before notifying the controller to open the live microphone.
                             stopSync()
