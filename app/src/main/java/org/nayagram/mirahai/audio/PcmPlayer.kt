@@ -20,6 +20,8 @@ class PcmPlayer(
     private data class AudioChunk(val generation: Int, val pcm: ByteArray)
 
     private val generation = AtomicInteger(0)
+    // Makes generation capture + queue insertion atomic against interrupt/stop clearing.
+    private val enqueueLock = Any()
     // Distinguishes worker lifetimes so a quick restart cannot revive an old worker.
     private val workerEpoch = AtomicInteger(0)
     private val queue = BoundedAudioQueue<AudioChunk>(MAX_QUEUED_AUDIO_BYTES) { it.pcm.size }
@@ -95,9 +97,13 @@ class PcmPlayer(
     }
 
     fun enqueue(pcmBytes: ByteArray) {
-        if (!running.get() || pcmBytes.isEmpty()) return
-        // The worker consumes this asynchronously, so isolate it from caller-side mutation.
-        queue.offer(AudioChunk(generation.get(), pcmBytes.copyOf()))
+        if (pcmBytes.isEmpty()) return
+        // Keep the generation check and insertion atomic against interrupt/stop.
+        synchronized(enqueueLock) {
+            if (!running.get()) return
+            // The worker consumes this asynchronously, so isolate it from caller-side mutation.
+            queue.offer(AudioChunk(generation.get(), pcmBytes.copyOf()))
+        }
     }
 
     /**
@@ -106,8 +112,10 @@ class PcmPlayer(
      */
     @Synchronized
     fun interrupt() {
-        generation.incrementAndGet()
-        queue.clear()
+        synchronized(enqueueLock) {
+            generation.incrementAndGet()
+            queue.clear()
+        }
         val t = track
         if (t != null && t.state == AudioTrack.STATE_INITIALIZED) {
             runCatching {
@@ -137,8 +145,10 @@ class PcmPlayer(
     fun stop() {
         running.set(false)
         workerEpoch.incrementAndGet()
-        generation.incrementAndGet()
-        queue.clear()
+        synchronized(enqueueLock) {
+            generation.incrementAndGet()
+            queue.clear()
+        }
 
         // Detach the track immediately, but never release it while the audio
         // worker may still be inside AudioTrack.write(). pause()/flush() asks
