@@ -39,10 +39,10 @@ fun RecentActivityScreen(
     onBack: () -> Unit
 ) {
     val owner = LocalLifecycleOwner.current
-    var entries by remember { mutableStateOf(loadEntries()) }
+    var entries by remember { mutableStateOf(loadEntries().asReversed()) }
     DisposableEffect(owner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) entries = loadEntries()
+            if (event == Lifecycle.Event.ON_RESUME) entries = loadEntries().asReversed()
         }
         owner.lifecycle.addObserver(observer)
         onDispose { owner.lifecycle.removeObserver(observer) }
@@ -66,8 +66,8 @@ fun RecentActivityScreen(
                 Column(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text(entry.tool.replace('_', ' '), style = JarvisTypography.bodyLight, color = palette.primary)
-                        Text(if (entry.ok) "acknowledged" else "failed", style = JarvisTypography.statusMono.copy(fontSize = 10.sp),
-                            color = if (entry.ok) palette.accent else palette.secondary)
+                        Text(entry.status, style = JarvisTypography.statusMono.copy(fontSize = 10.sp),
+                            color = if (entry.ok && entry.status != "verification required") palette.accent else palette.secondary)
                     }
                     Spacer(Modifier.height(4.dp))
                     Text(formatter.format(Date(entry.timestampMs)), style = JarvisTypography.statusMono.copy(fontSize = 10.sp),

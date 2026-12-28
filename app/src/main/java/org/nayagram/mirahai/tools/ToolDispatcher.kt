@@ -27,7 +27,7 @@ class ToolDispatcher(
     private val trustedApprovalVerifier: ((toolName: String, args: Map<String, String>) -> Boolean)? = null
 ) {
 
-    data class AuditEntry(val timestampMs: Long, val tool: String, val ok: Boolean)
+    data class AuditEntry(val timestampMs: Long, val tool: String, val ok: Boolean, val status: String)
 
     private val screenInspector = ScreenInspector(context.applicationContext)
     private val directTools = DirectTools(context.applicationContext)
@@ -223,7 +223,10 @@ class ToolDispatcher(
             if (auditLog.size >= MAX_AUDIT_ENTRIES) {
                 auditLog.removeFirst()
             }
-            auditLog.addLast(AuditEntry(System.currentTimeMillis(), tool, ok))
+            val explicitStatus = result.get("status")?.takeIf { it.isJsonPrimitive }?.asString
+            val status = explicitStatus?.replace('_', ' ')
+                ?: if (ok) "acknowledged" else "failed"
+            auditLog.addLast(AuditEntry(System.currentTimeMillis(), tool, ok, status))
         }
         return result
     }
