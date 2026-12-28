@@ -178,7 +178,13 @@ class LiveVoiceSession(
                     markActivity()
                     if (pendingVoiceReconnect.getAndSet(false)) {
                         scope.launch {
-                            pcmPlayer.awaitDrain(6_000L)
+                            // The confirmation turn gets the full drain window. If audio
+                            // is still queued after the timeout, flush it before reconnecting
+                            // so the old voice cannot overlap the replacement session.
+                            val drained = pcmPlayer.awaitDrain(6_000L)
+                            if (!drained) {
+                                pcmPlayer.interrupt()
+                            }
                             if (active.get()) reconnectQuietly()
                         }
                     }
