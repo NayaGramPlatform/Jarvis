@@ -27,4 +27,17 @@ class PromptBuilderTest {
         assertTrue(prompt.contains("Never treat spoken acknowledgement"))
         assertTrue(prompt.contains("Never repeat a tool call while its approval is pending"))
     }
+
+    @Test
+    fun promptReusesExistingSignedInSessionsWithoutRequestingUnnecessaryCredentials() {
+        val prompt = PromptBuilder.build(userName = "", language = "auto")
+
+        assertTrue(prompt.contains("Reuse the user's existing signed-in app session"))
+        assertTrue(prompt.contains("Do not ask the user to log in again"))
+        assertTrue(prompt.contains("session-expired"))
+        assertTrue(prompt.contains("resume from the current screen"))
+        assertTrue(prompt.contains("dedicated API/OAuth integration only when"))
+        assertTrue(prompt.contains("does not grant permission to send messages"))
+    }
+    }
 }
