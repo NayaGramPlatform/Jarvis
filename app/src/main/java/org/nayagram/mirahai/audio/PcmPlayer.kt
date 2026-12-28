@@ -20,6 +20,8 @@ class PcmPlayer(
     private data class AudioChunk(val generation: Int, val pcm: ByteArray)
 
     private val generation = AtomicInteger(0)
+    // Distinguishes worker lifetimes so a quick restart cannot revive an old worker.
+    private val workerEpoch = AtomicInteger(0)
     private val queue = BoundedAudioQueue<AudioChunk>(MAX_QUEUED_AUDIO_BYTES) { it.pcm.size }
     private val running = AtomicBoolean(false)
     private val activelyWriting = AtomicBoolean(false)
@@ -28,6 +30,7 @@ class PcmPlayer(
     private var track: AudioTrack? = null
     private var playThread: Thread? = null
 
+    @Synchronized
     fun start() {
         if (running.get()) return
         val minBuf = AudioTrack.getMinBufferSize(
@@ -57,11 +60,12 @@ class PcmPlayer(
 
         audioTrack.play()
         track = audioTrack
+        val epoch = workerEpoch.incrementAndGet()
         running.set(true)
 
         val thread = Thread({
             Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
-            while (running.get()) {
+            while (running.get() && workerEpoch.get() == epoch) {
                 val chunk = queue.poll(POLL_INTERVAL_MS)
                 if (chunk == null) {
                     if (activelyWriting.getAndSet(false)) {
@@ -78,10 +82,13 @@ class PcmPlayer(
                     onPlaybackStateChanged(true)
                 }
                 onLevel(computeRmsLevel(chunk.pcm))
-                writeChunk(audioTrack, chunk)
+                writeChunk(audioTrack, chunk, epoch)
             }
-            onLevel(0f)
-            onPlaybackStateChanged(false)
+            // A stale worker must not overwrite the state of a newer playback session.
+            if (workerEpoch.get() == epoch) {
+                onLevel(0f)
+                onPlaybackStateChanged(false)
+            }
         }, "JarvisPcmPlayer")
         playThread = thread
         thread.start()
@@ -96,6 +103,7 @@ class PcmPlayer(
      * Immediately interrupts playback on barge-in: increments generation, drains queue,
      * and calls pause() + flush() + play().
      */
+    @Synchronized
     fun interrupt() {
         generation.incrementAndGet()
         queue.clear()
@@ -124,8 +132,10 @@ class PcmPlayer(
         return !isPlaying()
     }
 
+    @Synchronized
     fun stop() {
         running.set(false)
+        workerEpoch.incrementAndGet()
         generation.incrementAndGet()
         queue.clear()
 
@@ -181,10 +191,12 @@ class PcmPlayer(
         runCatching { audioTrack.release() }
     }
 
-    private fun writeChunk(audioTrack: AudioTrack, chunk: AudioChunk) {
+    private fun writeChunk(audioTrack: AudioTrack, chunk: AudioChunk, epoch: Int) {
         var offset = 0
         val data = chunk.pcm
-        while (offset < data.size && running.get() && chunk.generation == generation.get()) {
+        while (offset < data.size && running.get() &&
+            workerEpoch.get() == epoch && chunk.generation == generation.get()
+        ) {
             val written = audioTrack.write(data, offset, data.size - offset, AudioTrack.WRITE_BLOCKING)
             if (written <= 0) break
             offset += written
