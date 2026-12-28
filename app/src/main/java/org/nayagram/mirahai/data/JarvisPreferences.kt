@@ -12,7 +12,7 @@ import kotlinx.coroutines.flow.asStateFlow
  * Manages user settings and stores the Gemini API key exclusively in EncryptedSharedPreferences.
  */
 enum class AssistantPersona(val displayName: String, val voiceName: String, val style: String) {
-    JARIF("JARIF AI", "Charon", "Be analytical, deliberate and precise. Explain reasoning briefly when useful; stay composed and practical."),
+    JARIF("MAYA AI", "Aoede", "Be friendly, perceptive and naturally expressive. Speak with a warm, confident feminine voice; explain clearly, listen carefully and stay practical."),
     AZIR("AZIR AI", "Fenrir", "Be energetic, proactive and concise. Use confident, encouraging language without exaggeration."),
     MIRAH("MIRAH AI", "Kore", "Be warm, natural and thoughtful. Keep responses clear, balanced and reassuring.");
 
