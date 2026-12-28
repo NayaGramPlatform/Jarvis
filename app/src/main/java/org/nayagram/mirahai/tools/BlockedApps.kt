@@ -6,38 +6,11 @@ package org.nayagram.mirahai.tools
 object BlockedApps {
 
     private val BLOCKED_KEYWORDS = listOf(
-        "bank",
-        "banking",
-        "wallet",
-        "payment",
-        "paypal",
-        "paytm",
-        "phonepe",
-        "gpay",
-        "tez",
-        "venmo",
-        "cashapp",
-        "zelle",
-        "stripe",
-        "bhim",
-        "upi",
-        "credential",
-        "authenticator",
-        "totp",
-        "authy",
-        "1password",
-        "bitwarden",
-        "lastpass",
-        "dashlane",
-        "keepass",
-        "password",
-        "passcode",
-        "binance",
-        "coinbase",
-        "metamask",
-        "robinhood",
-        "zerodha",
-        "groww"
+        "bank", "banking", "wallet", "payment", "paypal", "paytm", "phonepe", "gpay",
+        "tez", "venmo", "cashapp", "zelle", "stripe", "bhim", "upi", "credential",
+        "authenticator", "totp", "authy", "1password", "bitwarden", "lastpass",
+        "dashlane", "keepass", "password", "passcode", "binance", "coinbase",
+        "metamask", "robinhood", "zerodha", "groww"
     )
 
     private val BLOCKED_PACKAGES = setOf(
@@ -60,62 +33,18 @@ object BlockedApps {
     )
 
     private val SENSITIVE_FIELD_HINTS = listOf(
-        "password",
-        "passcode",
-        "pin",
-        "cvv",
-        "cvc",
-        "security code",
-        "card number",
-        "credit card",
-        "debit card",
-        "ssn",
-        "aadhaar",
-        "otp",
-        "পাসওয়ার্ড",
-        "পাসওয়ার্ড",
-        "পিন",
-        "ওটিপি",
-        "যাচাইকরণ কোড",
-        "ভেরিফিকেশন কোড",
-        "নিরাপত্তা কোড",
-        "কার্ড নম্বর",
-        "সিভিভি"
+        "password", "passcode", "pin", "cvv", "cvc", "security code", "card number",
+        "credit card", "debit card", "ssn", "aadhaar", "otp",
+        "পাসওয়ার্ড", "পাসওয়ার্ড", "পিন", "ওটিপি", "যাচাইকরণ কোড",
+        "ভেরিফিকেশন কোড", "নিরাপত্তা কোড", "কার্ড নম্বর", "সিভিভি"
     )
 
     private val RISKY_TAP_LABELS = listOf(
-        "confirm payment",
-        "place order",
-        "checkout",
-        "purchase",
-        "transfer",
-        "publish",
-        "unsend",
-        "delete",
-        "remove",
-        "send",
-        "post",
-        "pay",
-        "buy",
-        "order",
-        "book",
-        "পাঠান",
-        "পাঠিয়ে দিন",
-        "প্রেরণ করুন",
-        "মুছুন",
-        "ডিলিট",
-        "সরান",
-        "পেমেন্ট",
-        "অর্থ প্রদান",
-        "ট্রান্সফার",
-        "স্থানান্তর",
-        "কিনুন",
-        "অর্ডার করুন",
-        "প্রকাশ করুন",
-        "পোস্ট করুন",
-        "বুকিং করুন",
-        "নিশ্চিত করুন",
-        "সাবমিট করুন"
+        "confirm payment", "place order", "checkout", "purchase", "transfer", "publish",
+        "unsend", "delete", "remove", "send", "post", "pay", "buy", "order", "book",
+        "পাঠান", "পাঠিয়ে দিন", "প্রেরণ করুন", "মুছুন", "ডিলিট", "সরান", "পেমেন্ট",
+        "অর্থ প্রদান", "ট্রান্সফার", "স্থানান্তর", "কিনুন", "অর্ডার করুন", "প্রকাশ করুন",
+        "পোস্ট করুন", "বুকিং করুন", "নিশ্চিত করুন", "সাবমিট করুন"
     )
 
     fun isBlockedAppOrPackage(packageName: String?, appName: String? = null): Boolean {
@@ -141,12 +70,11 @@ object BlockedApps {
     }
 
     private fun containsLuhnCardNumber(input: String): Boolean {
-        val candidates = Regex("""[\d\s-]{13,25}""").findAll(input)
+        // \p{Nd} includes decimal digits from scripts such as Bengali and Arabic.
+        val candidates = Regex("""[\p{Nd}\s-]{13,25}""").findAll(input)
         for (match in candidates) {
             val digits = match.value.filter { it.isDigit() }
-            if (digits.length in 13..19 && passesLuhn(digits)) {
-                return true
-            }
+            if (digits.length in 13..19 && passesLuhn(digits)) return true
         }
         return false
     }
@@ -155,7 +83,8 @@ object BlockedApps {
         var sum = 0
         var alternate = false
         for (i in digits.length - 1 downTo 0) {
-            var n = digits[i] - '0'
+            // Char.digitToIntOrNull handles Unicode decimal digits, unlike subtracting '0'.
+            var n = digits[i].digitToIntOrNull() ?: return false
             if (alternate) {
                 n *= 2
                 if (n > 9) n -= 9

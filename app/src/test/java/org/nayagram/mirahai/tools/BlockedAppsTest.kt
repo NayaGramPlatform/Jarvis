@@ -30,4 +30,16 @@ class BlockedAppsTest {
         assertFalse(BlockedApps.isRiskyTapLabel("হোম"))
         assertFalse(BlockedApps.isSensitiveTextInput(false, "নাম", "Rahim"))
     }
+
+    @Test
+    fun detectsLuhnValidCardNumbersInAsciiAndBanglaDigits() {
+        assertTrue(BlockedApps.isSensitiveTextInput(false, "নাম", "4111111111111111"))
+        assertTrue(BlockedApps.isSensitiveTextInput(false, "নাম", "৪১১১১১১১১১১১১১১১"))
+    }
+
+    @Test
+    fun doesNotTreatInvalidCardLikeNumbersAsSensitive() {
+        assertFalse(BlockedApps.isSensitiveTextInput(false, "নাম", "4111111111111112"))
+        assertFalse(BlockedApps.isSensitiveTextInput(false, "নাম", "১২৩৪৫৬৭৮৯০১২৩৪৫৬"))
+    }
 }
