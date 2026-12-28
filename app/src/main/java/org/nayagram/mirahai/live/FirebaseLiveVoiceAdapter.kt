@@ -63,7 +63,11 @@ class FirebaseLiveVoiceAdapter(
     private val guard = LiveSessionGenerationGuard()
     private val sessionStateLock = Any()
 
-    private data class SessionSnapshot(val session: LiveSession, val generation: Long)
+    private data class SessionSnapshot(
+        val session: LiveSession,
+        val generation: Long,
+        val listener: GeminiLiveClient.Listener
+    )
 
     @Volatile private var activeSession: LiveSession? = null
     @Volatile private var activeGeneration: Long = -1L
@@ -73,7 +77,8 @@ class FirebaseLiveVoiceAdapter(
     private fun sessionSnapshot(): SessionSnapshot? = synchronized(sessionStateLock) {
         val session = activeSession ?: return@synchronized null
         val generation = activeGeneration
-        if (guard.isCurrent(generation)) SessionSnapshot(session, generation) else null
+        val listener = listenerRef ?: return@synchronized null
+        if (guard.isCurrent(generation)) SessionSnapshot(session, generation, listener) else null
     }
 
     private fun isCurrent(snapshot: SessionSnapshot): Boolean = synchronized(sessionStateLock) {
@@ -288,7 +293,7 @@ class FirebaseLiveVoiceAdapter(
                     )
                 }.onFailure { t ->
                     if (isCurrent(snapshot)) {
-                        listenerRef?.onFailure(
+                        snapshot.listener.onFailure(
                             formatError(t, "audio send failed"),
                             isTransientError(t)
                         )
@@ -313,7 +318,7 @@ class FirebaseLiveVoiceAdapter(
                     )
                 }.onFailure { t ->
                     if (isCurrent(snapshot)) {
-                        listenerRef?.onFailure(
+                        snapshot.listener.onFailure(
                             formatError(t, "text send failed"),
                             isTransientError(t)
                         )
@@ -345,8 +350,8 @@ class FirebaseLiveVoiceAdapter(
                 runCatching {
                     snapshot.session.sendFunctionResponse(parts)
                 }.onFailure { t ->
-                    if (guard.isCurrent(expectedGeneration)) {
-                        listenerRef?.onFailure(
+                    if (isCurrent(snapshot)) {
+                        snapshot.listener.onFailure(
                             formatError(t, "tool response failed"),
                             isTransientError(t)
                         )
