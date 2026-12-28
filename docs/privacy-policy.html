@@ -1,210 +1,223 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="bn" data-theme="dark">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Privacy Policy — Mirah AI</title>
-  <meta name="description" content="Official Privacy Policy for Mirah AI (org.nayagram.mirahai) by NayaGram Platform." />
-  <style>
-  :root {
-    --bg: #0d0917;
-    --surface: #171128;
-    --text: #f7f5fc;
-    --muted: #b4a9cf;
-    --border: #2d214a;
-    --purple: #9b6dff;
-    --cyan: #22d3ee;
-  }
-  * { box-sizing: border-box; }
-  body {
-    margin: 0;
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans Bengali", sans-serif;
-    background: var(--bg);
-    color: var(--text);
-    line-height: 1.65;
-  }
-  .wrap {
-    max-width: 860px;
-    margin: 0 auto;
-    padding: 36px 20px 64px;
-  }
-  header {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    align-items: center;
-    gap: 12px;
-    padding-bottom: 20px;
-    border-bottom: 1px solid var(--border);
-    margin-bottom: 28px;
-  }
-  .brand { font-size: 1.35rem; font-weight: 700; letter-spacing: 0.02em; color: var(--text); text-decoration: none; }
-  .brand span { color: var(--cyan); }
-  nav a {
-    color: var(--muted);
-    text-decoration: none;
-    margin-left: 16px;
-    font-size: 0.95rem;
-  }
-  nav a:hover { color: var(--cyan); }
-  h1 { font-size: 2rem; margin: 0 0 8px; }
-  h2 { font-size: 1.25rem; margin: 28px 0 10px; color: var(--purple); }
-  h3 { font-size: 1.05rem; margin: 18px 0 6px; color: var(--cyan); }
-  p, li { color: #e9e4f5; }
-  .muted { color: var(--muted); font-size: 0.92rem; }
-  .card {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 14px;
-    padding: 20px 22px;
-    margin: 18px 0;
-  }
-  .btn {
-    display: inline-block;
-    padding: 10px 18px;
-    border-radius: 10px;
-    text-decoration: none;
-    font-weight: 600;
-    margin: 6px 8px 6px 0;
-  }
-  .btn-primary { background: var(--purple); color: #120924; }
-  .btn-outline { border: 1px solid var(--border); color: var(--cyan); }
-  table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: 0.95rem; }
-  th, td { border: 1px solid var(--border); padding: 10px 12px; text-align: left; vertical-align: top; }
-  th { background: #1e1635; color: var(--cyan); }
-  a { color: var(--cyan); }
-  footer {
-    margin-top: 40px;
-    padding-top: 18px;
-    border-top: 1px solid var(--border);
-    color: var(--muted);
-    font-size: 0.88rem;
-  }
-  @media (prefers-color-scheme: light) {
-    :root {
-      --bg: #ffffff;
-      --surface: #f6f3ff;
-      --text: #1a1033;
-      --muted: #5a4f75;
-      --border: #e3dcf2;
-      --purple: #6d28d9;
-      --cyan: #0891b2;
-    }
-    p, li { color: #261b42; }
-    th { background: #ece6ff; }
-    .btn-primary { color: #ffffff; }
-  }
-</style>
+  <title data-title-bn="প্রাইভেসি পলিসি — Mirah AI" data-title-en="Privacy Policy — Mirah AI">প্রাইভেসি পলিসি — Mirah AI</title>
+  <meta name="description" content="Official bilingual (Bengali &amp; English) Privacy Policy for Mirah AI (org.nayagram.mirahai) developed by NayaGram Platform." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./style.css" />
+  <script src="./site.js"></script>
 </head>
 <body>
-  <div class="wrap">
-    <header>
-      <a class="brand" href="./">Mirah <span>AI</span></a>
-      <nav>
-        <a href="./">Home</a>
-        <a href="./data-deletion.html">Data Deletion</a>
-        <a href="https://github.com/NayaGramPlatform/Jarvis">GitHub</a>
-      </nav>
-    </header>
-
-    <h1>Privacy Policy for Mirah AI</h1>
-    <p class="muted">
-      <strong>Effective Date:</strong> December 27, 2026 &middot;
-      <strong>App Package:</strong> <code>org.nayagram.mirahai</code> &middot;
-      <strong>Developer:</strong> NayaGram Platform &middot;
-      <strong>Contact:</strong> <a href="mailto:nghuzayfa@gmail.com">nghuzayfa@gmail.com</a>
-    </p>
-
-    <div class="card">
-      <p>
-        NayaGram Platform built <strong>Mirah AI</strong> with user privacy and explicit consent at its core. This policy explains what data Mirah AI accesses, how it is processed, what stays solely on your device, and how you can control or delete your information at any time.
+  <div class="progress-bar" id="progress-bar"></div>
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="brand" href="./">
+        <span class="brand-mark">M</span>
+        <span>Mirah <span class="brand-accent">AI</span></span>
+      </a>
+      <div class="header-controls">
+        <nav class="nav-links" aria-label="Primary">
+          <a href="./"><span data-lang="bn">হোম</span><span data-lang="en">Home</span></a>
+          <a href="./privacy-policy.html" class="active"><span data-lang="bn">প্রাইভেসি পলিসি</span><span data-lang="en">Privacy</span></a>
+          <a href="./data-deletion.html"><span data-lang="bn">ডেটা ডিলিশন</span><span data-lang="en">Data Deletion</span></a>
+          <a href="https://github.com/NayaGramPlatform/Jarvis/releases" rel="noopener"><span data-lang="bn">রিলিজ</span><span data-lang="en">Releases</span></a>
+        </nav>
+        <div class="lang-toggle" role="group" aria-label="Language switch">
+          <button type="button" class="lang-btn" data-set-lang="bn">বাংলা</button>
+          <button type="button" class="lang-btn" data-set-lang="en">EN</button>
+        </div>
+        <button type="button" class="icon-btn" id="theme-toggle">☀ Light</button>
+      </div>
+    </div>
+  </header>
+  <main class="container">
+    <section class="hero">
+      <div class="eyebrow">
+        <span data-lang="bn">প্রাইভেসি ও নিরাপত্তা নীতিমালা</span>
+        <span data-lang="en">Privacy &amp; Safety Policy</span>
+      </div>
+      <h1>
+        <span data-lang="bn">Mirah AI — প্রাইভেসি পলিসি</span>
+        <span data-lang="en">Privacy Policy for Mirah AI</span>
+      </h1>
+      <p class="hero-lead">
+        <span data-lang="bn">NayaGram Platform ব্যবহারকারীর গোপনীয়তা এবং স্পষ্ট সম্মতিকে সর্বোচ্চ গুরুত্ব দেয়। Mirah AI কোন তথ্য ব্যবহার করে, কীভাবে তা সুরক্ষিত রাখে এবং আপনি কীভাবে নিজের সব ডেটা নিয়ন্ত্রণ বা মুছে ফেলবেন—তা নিচে সহজ বাংলা ও ইংরেজিতে স্পষ্টভাবে বর্ণনা করা হলো।</span>
+        <span data-lang="en">NayaGram Platform built Mirah AI with user privacy and explicit consent at its core. This policy explains what data Mirah AI accesses, how requests are processed, what stays solely on your device, and how you can control or delete your information at any time.</span>
       </p>
+      <div class="btn-row">
+        <a class="btn btn-secondary" href="./data-deletion.html">
+          <span data-lang="bn">ডেটা ডিলিশন নির্দেশিকা</span>
+          <span data-lang="en">Data Deletion Guide</span>
+        </a>
+        <button type="button" class="btn btn-ghost" id="print-btn">
+          <span data-lang="bn">প্রিন্ট / PDF সংরক্ষণ</span>
+          <span data-lang="en">Print / Save PDF</span>
+        </button>
+      </div>
+      <div class="meta-strip">
+        <span><span data-lang="bn">কার্যকর তারিখ:</span><span data-lang="en">Effective Date:</span> <strong>27 Dec 2026</strong></span>
+        <span><span data-lang="bn">অ্যাপ প্যাকেজ:</span><span data-lang="en">Package:</span> <code>org.nayagram.mirahai</code></span>
+        <span><span data-lang="bn">ডেভেলপার:</span><span data-lang="en">Developer:</span> NayaGram Platform</span>
+        <span><span data-lang="bn">যোগাযোগ:</span><span data-lang="en">Contact:</span> <a href="mailto:nghuzayfa@gmail.com">nghuzayfa@gmail.com</a></span>
+      </div>
+    </section>
+
+    <div class="article-layout">
+      <aside class="toc" aria-label="Table of contents">
+        <p class="toc-title"><span data-lang="bn">সূচিপত্র</span><span data-lang="en">On this page</span></p>
+        <a href="#overview"><span data-lang="bn">১. সংক্ষিপ্ত সারসংক্ষেপ</span><span data-lang="en">1. Quick Summary</span></a>
+        <a href="#data-processing"><span data-lang="bn">২. যে ডেটা ব্যবহৃত হয়</span><span data-lang="en">2. Data We Process</span></a>
+        <a href="#permissions"><span data-lang="bn">৩. Android পারমিশন</span><span data-lang="en">3. Android Permissions</span></a>
+        <a href="#accessibility"><span data-lang="bn">৪. Accessibility Service ঘোষণা</span><span data-lang="en">4. Accessibility Disclosure</span></a>
+        <a href="#memory"><span data-lang="bn">৫. অপ্ট-ইন মেমোরি ও সুরক্ষা</span><span data-lang="en">5. Opt-In Memory</span></a>
+        <a href="#third-party"><span data-lang="bn">৬. তৃতীয় পক্ষের সেবা</span><span data-lang="en">6. Third-Party Services</span></a>
+        <a href="#deletion"><span data-lang="bn">৭. ডেটা সংরক্ষণ ও ডিলিশন</span><span data-lang="en">7. Retention &amp; Deletion</span></a>
+        <a href="#children"><span data-lang="bn">৮. শিশুদের গোপনীয়তা</span><span data-lang="en">8. Children's Privacy</span></a>
+        <a href="#contact"><span data-lang="bn">৯. পরিবর্তন ও যোগাযোগ</span><span data-lang="en">9. Updates &amp; Contact</span></a>
+      </aside>
+
+      <article class="article-body">
+        <section id="overview" class="article-section">
+          <h2><span class="sec-num">01</span><span data-lang="bn">সংক্ষিপ্ত সারসংক্ষেপ</span><span data-lang="en">Quick Summary</span></h2>
+          <div class="callout emerald">
+            <p data-lang="bn"><strong>মূল প্রতিশ্রুতি:</strong> Mirah AI কোনো বিজ্ঞাপন দেখায় না, ক্রস-অ্যাপ ট্র্যাকিং করে না, এবং কখনোই আপনার ব্যক্তিগত তথ্য বিক্রি বা ভাড়া দেয় না।</p>
+            <p data-lang="en"><strong>Core Commitment:</strong> Mirah AI shows no third-party ads, performs no cross-app tracking, and never sells or rents your personal information.</p>
+          </div>
+          <ul data-lang="bn">
+            <li>চ্যাট হিস্ট্রি ও মেমোরি নোট শুধুমাত্র আপনার ডিভাইসেই সংরক্ষিত থাকে (<code>allowBackup="false"</code>)।</li>
+            <li>অফলাইন ওয়েক-ওয়ার্ড (&ldquo;Hey Mirah&rdquo;) আপনার ফোনের ভেতরেই Vosk মডেল দিয়ে চলে।</li>
+            <li>আপনার পাঠানো AI বার্তা এবং সংযুক্ত ফাইল শুধুমাত্র উত্তর তৈরি করার জন্য নিরাপদ HTTPS-এ Google Firebase AI Logic (Gemini)-এ পাঠানো হয়।</li>
+          </ul>
+          <ul data-lang="en">
+            <li>Chat history and memory notes are stored locally on your device only (<code>allowBackup="false"</code>).</li>
+            <li>Offline wake-word detection (&ldquo;Hey Mirah&rdquo;) runs locally on your phone via the bundled Vosk model.</li>
+            <li>Prompts and attachments you explicitly send are transmitted over HTTPS solely to Google Firebase AI Logic (Gemini) to generate your answer.</li>
+          </ul>
+        </section>
+
+        <section id="data-processing" class="article-section">
+          <h2><span class="sec-num">02</span><span data-lang="bn">আমরা কোন ডেটা প্রক্রিয়াকরণ করি</span><span data-lang="en">Data We Process &amp; How It Is Used</span></h2>
+          <ul data-lang="bn">
+            <li><strong>AI চ্যাট বার্তা ও উত্তর:</strong> আপনি যখন চ্যাটে বার্তা পাঠান, তখন সেই লেখা (এবং পুরোনো চ্যাট খুললে সাম্প্রতিক সীমিত কনটেক্সট) নিরাপদ HTTPS সংযোগের মাধ্যমে <strong>Google Firebase AI Logic (Gemini)</strong>-এ পাঠানো হয়।</li>
+            <li><strong>ছবি, স্ক্রিনশট, PDF ও টেক্সট ফাইল (ঐচ্ছিক):</strong> আপনি নিজে Android document picker থেকে ফাইল বেছে নিলেই কেবল সেটি পড়া হয়। ব্যাকগ্রাউন্ডে আপনার গ্যালারি বা স্টোরেজ কখনো স্ক্যান করা হয় না।</li>
+            <li><strong>ভয়েস ইনপুট ও ওয়েক-ওয়ার্ড:</strong> &ldquo;Hey Mirah&rdquo; ওয়েক-ওয়ার্ড ডিভাইসেই অফলাইনে শনাক্ত হয়। চ্যাটের মাইক বাটন চাপলে Android-এর সিস্টেম <code>SpeechRecognizer</code> কথা লেখায় রূপান্তর করে। আপনি আলাদাভাবে API key সেট করে লাইভ ভয়েস কল শুরু করলে অডিও TLS এনক্রিপশনে Google Generative Language Live এন্ডপয়েন্টে যায়।</li>
+            <li><strong>ডিভাইস-স্থানীয় স্টোরেজ:</strong> চ্যাট আর্কাইভ (<code>SQLite</code>), অপ্ট-ইন মেমোরি নোট, ভাষার পছন্দ, নাম এবং ঐচ্ছিক API key (<code>EncryptedSharedPreferences</code> ও Android Keystore) শুধুমাত্র আপনার ফোনেই সংরক্ষিত থাকে।</li>
+            <li><strong>নিরাপত্তা যাচাই:</strong> রিলিজ বিল্ডে Firebase App Check (Google Play Integrity) ব্যবহার করে নিশ্চিত করা হয় যে অনুরোধটি আসল Mirah AI অ্যাপ থেকেই এসেছে।</li>
+          </ul>
+          <ul data-lang="en">
+            <li><strong>AI Chat Prompts &amp; Responses:</strong> When you send a message in Mirah AI chat, your text (and, when opening a saved chat, a bounded recent transcript window) is transmitted securely over HTTPS to <strong>Google Firebase AI Logic (Gemini)</strong> to generate a response.</li>
+            <li><strong>Multimodal Attachments (Optional):</strong> Images, screenshots, PDFs, or plain-text files are read only after you explicitly pick them via Android's document picker. File type and size are validated locally before sending. Mirah AI never scans your gallery or storage in the background.</li>
+            <li><strong>Voice Input &amp; Wake Word:</strong> Offline wake-word detection (&ldquo;Hey Mirah&rdquo;) runs locally on your device using the bundled Vosk model. Tapping the chat microphone uses Android's system <code>SpeechRecognizer</code>. If you separately configure an API key and start a live voice call, microphone audio streams over TLS to Google's Generative Language Live endpoint.</li>
+            <li><strong>On-Device Storage Only:</strong> Chat history (<code>SQLite</code>), optional memory notes, language preference, display name, and any optional user-entered API key (<code>EncryptedSharedPreferences</code> backed by Android Keystore) stay locally on your device. Android cloud backup is disabled (<code>allowBackup="false"</code>).</li>
+            <li><strong>App Security &amp; Integrity:</strong> Firebase App Check (Google Play Integrity in release builds) verifies that requests originate from the genuine Mirah AI app to prevent abuse.</li>
+          </ul>
+        </section>
+
+        <section id="permissions" class="article-section">
+          <h2><span class="sec-num">03</span><span data-lang="bn">ব্যবহৃত Android পারমিশনসমূহ</span><span data-lang="en">Android Permissions</span></h2>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th><span data-lang="bn">পারমিশন</span><span data-lang="en">Permission</span></th>
+                  <th><span data-lang="bn">কেন প্রয়োজন</span><span data-lang="en">Purpose</span></th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>INTERNET</code></td>
+                  <td><span data-lang="bn">Firebase AI Logic (Gemini) এবং ঐচ্ছিক লাইভ ভয়েস সংযোগের জন্য।</span><span data-lang="en">Connects securely to Firebase AI Logic (Gemini) and optional Gemini Live sessions.</span></td>
+                </tr>
+                <tr>
+                  <td><code>RECORD_AUDIO</code></td>
+                  <td><span data-lang="bn">ভয়েস ইনপুট, লাইভ ভয়েস সেশন এবং ঐচ্ছিক অফলাইন ওয়েক-ওয়ার্ড শোনার জন্য।</span><span data-lang="en">Powers voice chat input, live voice sessions, and optional offline wake-word listening.</span></td>
+                </tr>
+                <tr>
+                  <td><code>FOREGROUND_SERVICE</code> / <code>FOREGROUND_SERVICE_MICROPHONE</code></td>
+                  <td><span data-lang="bn">ব্যবহারকারী চালু করলে নোটিফিকেশনসহ দৃশ্যমান ব্যাকগ্রাউন্ড লিসেনিং চালু রাখার জন্য।</span><span data-lang="en">Keeps user-enabled wake-word or active voice sessions visible via a persistent notification.</span></td>
+                </tr>
+                <tr>
+                  <td><code>POST_NOTIFICATIONS</code></td>
+                  <td><span data-lang="bn">মাইক্রোফোন ফোরগ্রাউন্ড সার্ভিস চালু থাকলে আবশ্যক স্ট্যাটাস নোটিফিকেশন দেখানোর জন্য।</span><span data-lang="en">Shows the required status notification while background listening is active.</span></td>
+                </tr>
+                <tr>
+                  <td><code>MODIFY_AUDIO_SETTINGS</code> &amp; <code>WAKE_LOCK</code></td>
+                  <td><span data-lang="bn">স্পিকার/হেডসেট রাউটিং এবং সক্রিয় ভয়েস সেশনের স্থিতিশীলতার জন্য।</span><span data-lang="en">Manages speaker/headset routing and reliable audio handling during active voice features.</span></td>
+                </tr>
+                <tr>
+                  <td><code>READ_CONTACTS</code> &amp; <code>CALL_PHONE</code></td>
+                  <td><span data-lang="bn">শুধুমাত্র আপনি কল করতে বললে এবং কনফার্মেশন ডায়ালগে অনুমোদন দিলেই কন্টাক্ট খুঁজে কল করার জন্য। কন্টাক্ট কখনো সার্ভারে আপলোড হয় না।</span><span data-lang="en">Used solely to look up and call a contact after you explicitly ask and approve in the confirmation dialog. Contacts are never uploaded.</span></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section id="accessibility" class="article-section">
+          <h2><span class="sec-num">04</span><span data-lang="bn">স্পষ্ট ঘোষণা: Accessibility Service API</span><span data-lang="en">Prominent Disclosure: Accessibility Service API</span></h2>
+          <div class="callout cyan">
+            <p data-lang="bn"><strong>ডিফল্টভাবে বন্ধ:</strong> Mirah AI-এর ঐচ্ছিক <strong>Phone Control</strong> ফিচারটি (<code>JarvisAccessibilityService</code>) ডিফল্টভাবে সম্পূর্ণ বন্ধ থাকে। আপনি নিজে Android Settings থেকে চালু না করলে এটি কাজ করে না।</p>
+            <p data-lang="en"><strong>Disabled by Default:</strong> Mirah AI's optional <strong>Phone Control</strong> feature (<code>JarvisAccessibilityService</code>) is turned off by default and only operates if you manually enable it in Android System Settings.</p>
+          </div>
+          <ul data-lang="bn">
+            <li>চালু ও অনুরোধ করা হলে এটি স্ক্রিনের লেবেল পড়ে আপনার নির্দেশ অনুযায়ী ট্যাপ, স্ক্রল বা টেক্সট লিখতে সাহায্য করে।</li>
+            <li><strong>সংবেদনশীল অ্যাপ ব্লক করা:</strong> ব্যাংকিং, পেমেন্ট, ওয়ালেট, অথেনটিকেটর এবং পাসওয়ার্ড ম্যানেজার অ্যাপ অটোমেশন থেকে সম্পূর্ণ ব্লক করা থাকে।</li>
+            <li><strong>এককালীন অনুমোদন:</strong> যেকোনো গুরুত্বপূর্ণ অ্যাকশনের আগে Mirah AI-এর নিজস্ব কনফার্মেশন ডায়ালগে আপনার সরাসরি অনুমোদন নেওয়া হয়। <code>type_text</code>-এর আসল লেখা কখনো ডায়ালগ বা অডিট লগে দেখানো হয় না।</li>
+            <li>আপনি যেকোনো সময় <em>Android Settings &rarr; Accessibility &rarr; Mirah AI</em> থেকে এটি বন্ধ করতে পারবেন।</li>
+          </ul>
+          <ul data-lang="en">
+            <li>When enabled and explicitly invoked, it reads on-screen element labels so Mirah AI can help you navigate, scroll, tap, or enter text you requested.</li>
+            <li><strong>Sensitive apps are blocked:</strong> Banking, payment, wallet, authenticator, and password-manager apps are excluded from automation.</li>
+            <li><strong>Strict one-shot approval:</strong> Every consequential action requires explicit approval inside the in-app Mirah AI confirmation dialog. Raw typed text is never displayed in confirmation dialogs or audit logs.</li>
+            <li>You may disable Phone Control anytime in <em>Android Settings &rarr; Accessibility &rarr; Mirah AI</em>.</li>
+          </ul>
+        </section>
+
+        <section id="memory" class="article-section">
+          <h2><span class="sec-num">05</span><span data-lang="bn">অপ্ট-ইন মেমোরি ও সংবেদনশীল ডেটা সুরক্ষা</span><span data-lang="en">Opt-In Memory &amp; Sensitive Data Protection</span></h2>
+          <p data-lang="bn">অন-ডিভাইস মেমোরি <strong>ডিফল্টভাবে বন্ধ</strong> থাকে। আপনি নিজে চালু করলে কেবল আপনার যোগ করা সংক্ষিপ্ত নোটগুলো ফোনেই সংরক্ষিত হয়। পাসওয়ার্ড, পিন, ওটিপি, API key বা পেমেন্ট কার্ড নম্বরের মতো সংবেদনশীল তথ্য স্বয়ংক্রিয়ভাবে ব্লক করা হয়—আপনার স্পষ্ট সম্মতি ছাড়া কখনো সেভ করা হয় না।</p>
+          <p data-lang="en">On-device memory is <strong>turned off by default</strong>. When enabled, Mirah AI stores only short notes you explicitly add locally on your device. Patterns resembling passwords, PINs, OTP codes, API keys, or payment card numbers are automatically blocked unless you explicitly approve saving them.</p>
+        </section>
+
+        <section id="third-party" class="article-section">
+          <h2><span class="sec-num">06</span><span data-lang="bn">তৃতীয় পক্ষের সেবা</span><span data-lang="en">Third-Party Services</span></h2>
+          <p data-lang="bn">AI রেসপন্স তৈরি এবং অ্যাপ নিরাপত্তা যাচাইয়ের জন্য Google Firebase AI Logic, Google Gemini এবং Google Play Integrity ব্যবহৃত হয়। তাদের ডেটা প্রক্রিয়াকরণ <a href="https://policies.google.com/privacy" rel="noopener">Google Privacy Policy</a> এবং <a href="https://firebase.google.com/support/privacy" rel="noopener">Firebase Privacy and Security</a> নীতিমালা অনুযায়ী পরিচালিত হয়।</p>
+          <p data-lang="en">AI generation and app attestation are powered by Google Firebase AI Logic, Google Gemini, and Google Play Integrity. Their processing is governed by the <a href="https://policies.google.com/privacy" rel="noopener">Google Privacy Policy</a> and <a href="https://firebase.google.com/support/privacy" rel="noopener">Firebase Privacy and Security terms</a>.</p>
+        </section>
+
+        <section id="deletion" class="article-section">
+          <h2><span class="sec-num">07</span><span data-lang="bn">ডেটা সংরক্ষণ ও মুছে ফেলা</span><span data-lang="en">Data Retention &amp; Deletion</span></h2>
+          <p data-lang="bn">NayaGram Platform কোনো বাহ্যিক সার্ভারে আপনার Mirah AI চ্যাট অ্যাকাউন্ট সংরক্ষণ করে না। আপনি সরাসরি অ্যাপের <em>Settings &rarr; Memory &amp; Privacy</em> থেকে যেকোনো সময় সব চ্যাট হিস্ট্রি ও মেমোরি নোট স্থায়ীভাবে মুছে ফেলতে পারবেন। বিস্তারিত দেখুন আমাদের <a href="./data-deletion.html">ডেটা ডিলিশন পেজে</a>।</p>
+          <p data-lang="en">NayaGram Platform does not operate an external user-account database storing your Mirah AI chats. You can delete individual conversations, delete all saved conversations, or clear all memory notes directly inside the app (<em>Settings &rarr; Memory &amp; Privacy</em>). See full steps on our <a href="./data-deletion.html">Data Deletion page</a>.</p>
+        </section>
+
+        <section id="children" class="article-section">
+          <h2><span class="sec-num">08</span><span data-lang="bn">শিশুদের গোপনীয়তা</span><span data-lang="en">Children's Privacy</span></h2>
+          <p data-lang="bn">Mirah AI ১৩ বছরের কম বয়সী শিশুদের জন্য তৈরি নয়। আমরা জেনেশুনে শিশুদের কাছ থেকে কোনো ব্যক্তিগত তথ্য সংগ্রহ করি না।</p>
+          <p data-lang="en">Mirah AI is not directed to children under 13 (or the minimum age required in your jurisdiction). We do not knowingly collect personal data from children.</p>
+        </section>
+
+        <section id="contact" class="article-section">
+          <h2><span class="sec-num">09</span><span data-lang="bn">পলিসি পরিবর্তন ও যোগাযোগ</span><span data-lang="en">Updates &amp; Contact</span></h2>
+          <p data-lang="bn">অ্যাপের নতুন ফিচার অনুযায়ী এই নীতিমালা সময়ে সময়ে আপডেট হতে পারে এবং পরিবর্তনের তারিখ উপরে হালনাগাদ করা হবে। যেকোনো প্রশ্ন বা প্রাইভেসি অনুরোধের জন্য আমাদের ইমেইল করুন: <a href="mailto:nghuzayfa@gmail.com">nghuzayfa@gmail.com</a>।</p>
+          <p data-lang="en">We may update this Privacy Policy as Mirah AI evolves, updating the Effective Date above. For questions or privacy requests, email us at <a href="mailto:nghuzayfa@gmail.com">nghuzayfa@gmail.com</a>.</p>
+        </section>
+      </article>
     </div>
-
-    <h2>1. Data We Process &amp; How It Is Used</h2>
-    <ul>
-      <li><strong>AI Chat Prompts &amp; Responses:</strong> When you send a message in Mirah AI chat, your text (and, when opening a saved chat, a bounded recent transcript window) is transmitted securely over HTTPS to <strong>Google Firebase AI Logic (Gemini)</strong> to generate a response.</li>
-      <li><strong>Multimodal Attachments (Optional):</strong> Images, screenshots, PDFs, or plain-text files are read only after you explicitly pick them via Android's document picker. File type and size are validated locally before sending to Firebase AI Logic for analysis. Mirah AI does not scan your gallery or storage in the background.</li>
-      <li><strong>Voice Input &amp; Wake Word:</strong> Offline wake-word detection (&ldquo;Hey Mirah&rdquo;) runs locally on your device using the bundled Vosk speech model. When you tap the chat microphone, Android's system <code>SpeechRecognizer</code> converts speech to text. If you separately configure an API key and start a live voice call, microphone audio is streamed over TLS to Google's Generative Language Live endpoint.</li>
-      <li><strong>On-Device Storage Only:</strong> Chat history (<code>SQLite</code>), optional user memory notes, language preference, display name, and any optional user-entered API key (<code>EncryptedSharedPreferences</code> backed by Android Keystore) are stored locally on your device. Android cloud backup is disabled (<code>allowBackup="false"</code>).</li>
-      <li><strong>App Security &amp; Integrity:</strong> Firebase App Check (Google Play Integrity in release builds) verifies that requests originate from the genuine Mirah AI app to prevent abuse.</li>
-      <li><strong>No Advertising or Data Selling:</strong> Mirah AI does not display third-party ads, does not track you across apps, and never sells or rents your personal information.</li>
-    </ul>
-
-    <h2>2. Android Permissions</h2>
-    <table>
-      <thead>
-        <tr><th>Permission</th><th>Why It Is Needed</th></tr>
-      </thead>
-      <tbody>
-        <tr><td><code>INTERNET</code></td><td>Connects securely to Firebase AI Logic (Gemini) and optional Gemini Live sessions.</td></tr>
-        <tr><td><code>RECORD_AUDIO</code></td><td>Powers voice chat input, live voice sessions, and optional offline wake-word listening.</td></tr>
-        <tr><td><code>FOREGROUND_SERVICE</code> / <code>FOREGROUND_SERVICE_MICROPHONE</code></td><td>Keeps user-enabled wake-word or active voice sessions visible via a persistent notification.</td></tr>
-        <tr><td><code>POST_NOTIFICATIONS</code></td><td>Shows the required status notification while background listening is active.</td></tr>
-        <tr><td><code>MODIFY_AUDIO_SETTINGS</code> &amp; <code>WAKE_LOCK</code></td><td>Manages speaker/headset routing and reliable audio handling during active voice features.</td></tr>
-        <tr><td><code>READ_CONTACTS</code> &amp; <code>CALL_PHONE</code></td><td>Used solely to look up and call a contact when you explicitly ask and approve the exact action in the confirmation dialog. Contacts are never uploaded to our servers.</td></tr>
-      </tbody>
-    </table>
-
-    <h2>3. Prominent Disclosure: Accessibility Service API</h2>
-    <div class="card">
-      <p>
-        Mirah AI offers an <strong>optional Phone Control feature</strong> powered by Android's AccessibilityService API (<code>JarvisAccessibilityService</code>). It is <strong>disabled by default</strong> and operates only if you manually enable it in Android System Settings.
-      </p>
-      <ul>
-        <li>When enabled and explicitly invoked, it reads on-screen element labels so Mirah AI can help you navigate, scroll, tap, or enter text you requested.</li>
-        <li><strong>Sensitive apps are blocked:</strong> Banking, payment, wallet, authenticator, and password-manager apps are excluded from automation.</li>
-        <li><strong>Strict user confirmation:</strong> Every consequential action (tapping, typing, opening apps/links, changing settings, placing calls) requires your explicit one-shot approval in the in-app Mirah AI confirmation dialog. Raw typed text is never shown inside confirmation summaries or audit logs.</li>
-        <li>You may disable Phone Control at any time in <em>Android Settings &rarr; Accessibility &rarr; Mirah AI</em>.</li>
-      </ul>
+  </main>
+  <footer class="site-footer">
+    <div>
+      &copy; 2026 <strong>NayaGram Platform</strong> &middot; Mirah AI (<code>org.nayagram.mirahai</code>)
     </div>
-
-    <h2>4. Opt-In Memory &amp; Sensitive Information</h2>
-    <p>
-      On-device memory is <strong>turned off by default</strong>. If you enable it, Mirah AI stores only short notes you explicitly add locally on your device. Patterns resembling passwords, PINs, OTP codes, API keys, or payment card numbers are automatically blocked unless you explicitly approve saving them.
-    </p>
-
-    <h2>5. Third-Party Services</h2>
-    <p>
-      AI generation and app attestation are provided by Google Firebase AI Logic, Google Gemini, and Google Play Integrity. Their processing is governed by the <a href="https://policies.google.com/privacy" rel="noopener">Google Privacy Policy</a> and <a href="https://firebase.google.com/support/privacy" rel="noopener">Firebase Privacy and Security terms</a>.
-    </p>
-
-    <h2>6. Data Retention &amp; Deletion</h2>
-    <p>
-      NayaGram Platform does not operate an external user-account database storing your Mirah AI chats. You can delete individual conversations, delete all saved conversations, or clear all memory notes directly inside the app (<em>Settings &rarr; Memory &amp; Privacy</em>). Full instructions are available on our <a href="./data-deletion.html">Data Deletion page</a>.
-    </p>
-
-    <h2>7. Children's Privacy</h2>
-    <p>
-      Mirah AI is not directed to children under 13 (or the minimum age required in your jurisdiction). We do not knowingly collect personal data from children.
-    </p>
-
-    <h2>8. Changes to This Policy</h2>
-    <p>
-      We may update this Privacy Policy as Mirah AI evolves. Updates will be published at this URL with a revised Effective Date.
-    </p>
-
-    <h2>9. Contact Us</h2>
-    <p>
-      Questions or privacy requests? Email us at <a href="mailto:nghuzayfa@gmail.com">nghuzayfa@gmail.com</a>.
-    </p>
-
-    <hr style="border: 0; border-top: 1px solid var(--border); margin: 36px 0;" />
-
-    <h2>বাংলা সারসংক্ষেপ (Bengali Summary)</h2>
-    <div class="card">
-      <ul>
-        <li><strong>Mirah AI</strong> (<code>org.nayagram.mirahai</code>) কোনো বিজ্ঞাপন দেখায় না এবং আপনার ব্যক্তিগত তথ্য কখনো বিক্রি করে না।</li>
-        <li>চ্যাটের বার্তা ও আপনার যুক্ত করা ছবি/PDF শুধুমাত্র উত্তর তৈরি করার জন্য নিরাপদ HTTPS-এর মাধ্যমে <strong>Google Firebase AI Logic (Gemini)</strong>-এ পাঠানো হয়।</li>
-        <li>চ্যাট হিস্ট্রি, ঐচ্ছিক মেমোরি নোট ও সেটিংস শুধুমাত্র আপনার ফোনেই সংরক্ষিত থাকে (`allowBackup="false"`)। আপনি যেকোনো সময় <strong>Settings &rarr; Memory &amp; Privacy</strong> থেকে সব চ্যাট ও মেমোরি স্থায়ীভাবে মুছে ফেলতে পারেন।</li>
-        <li><strong>Accessibility Service</strong> ডিফল্টভাবে বন্ধ থাকে। আপনি নিজে চালু না করলে এটি কাজ করে না, এবং ব্যাংকিং/ওয়ালেট/পাসওয়ার্ড অ্যাপ ব্লক করা থাকে। যেকোনো গুরুত্বপূর্ণ অ্যাকশনের আগে অ্যাপের কনফার্মেশন ডায়ালগে আপনার সরাসরি অনুমোদন প্রয়োজন হয়।</li>
-        <li>যেকোনো প্রশ্ন বা প্রাইভেসি অনুরোধের জন্য যোগাযোগ করুন: <a href="mailto:nghuzayfa@gmail.com">nghuzayfa@gmail.com</a>।</li>
-      </ul>
+    <div class="footer-links">
+      <a href="./privacy-policy.html"><span data-lang="bn">প্রাইভেসি পলিসি</span><span data-lang="en">Privacy Policy</span></a>
+      <a href="./data-deletion.html"><span data-lang="bn">ডেটা ডিলিশন</span><span data-lang="en">Data Deletion</span></a>
+      <a href="mailto:nghuzayfa@gmail.com">nghuzayfa@gmail.com</a>
     </div>
-
-    <footer>
-      &copy; 2026 NayaGram Platform &middot; <a href="./">Home</a> &middot; <a href="./data-deletion.html">Data Deletion</a>
-    </footer>
-  </div>
+  </footer>
 </body>
 </html>

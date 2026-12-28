@@ -1,150 +1,113 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="bn" data-theme="dark">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Data Deletion — Mirah AI</title>
-  <meta name="description" content="How to delete your Mirah AI chat history, memory notes, and local app data." />
-  <style>
-  :root {
-    --bg: #0d0917;
-    --surface: #171128;
-    --text: #f7f5fc;
-    --muted: #b4a9cf;
-    --border: #2d214a;
-    --purple: #9b6dff;
-    --cyan: #22d3ee;
-  }
-  * { box-sizing: border-box; }
-  body {
-    margin: 0;
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans Bengali", sans-serif;
-    background: var(--bg);
-    color: var(--text);
-    line-height: 1.65;
-  }
-  .wrap {
-    max-width: 860px;
-    margin: 0 auto;
-    padding: 36px 20px 64px;
-  }
-  header {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    align-items: center;
-    gap: 12px;
-    padding-bottom: 20px;
-    border-bottom: 1px solid var(--border);
-    margin-bottom: 28px;
-  }
-  .brand { font-size: 1.35rem; font-weight: 700; letter-spacing: 0.02em; color: var(--text); text-decoration: none; }
-  .brand span { color: var(--cyan); }
-  nav a {
-    color: var(--muted);
-    text-decoration: none;
-    margin-left: 16px;
-    font-size: 0.95rem;
-  }
-  nav a:hover { color: var(--cyan); }
-  h1 { font-size: 2rem; margin: 0 0 8px; }
-  h2 { font-size: 1.25rem; margin: 28px 0 10px; color: var(--purple); }
-  h3 { font-size: 1.05rem; margin: 18px 0 6px; color: var(--cyan); }
-  p, li { color: #e9e4f5; }
-  .muted { color: var(--muted); font-size: 0.92rem; }
-  .card {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 14px;
-    padding: 20px 22px;
-    margin: 18px 0;
-  }
-  .btn {
-    display: inline-block;
-    padding: 10px 18px;
-    border-radius: 10px;
-    text-decoration: none;
-    font-weight: 600;
-    margin: 6px 8px 6px 0;
-  }
-  .btn-primary { background: var(--purple); color: #120924; }
-  .btn-outline { border: 1px solid var(--border); color: var(--cyan); }
-  table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: 0.95rem; }
-  th, td { border: 1px solid var(--border); padding: 10px 12px; text-align: left; vertical-align: top; }
-  th { background: #1e1635; color: var(--cyan); }
-  a { color: var(--cyan); }
-  footer {
-    margin-top: 40px;
-    padding-top: 18px;
-    border-top: 1px solid var(--border);
-    color: var(--muted);
-    font-size: 0.88rem;
-  }
-  @media (prefers-color-scheme: light) {
-    :root {
-      --bg: #ffffff;
-      --surface: #f6f3ff;
-      --text: #1a1033;
-      --muted: #5a4f75;
-      --border: #e3dcf2;
-      --purple: #6d28d9;
-      --cyan: #0891b2;
-    }
-    p, li { color: #261b42; }
-    th { background: #ece6ff; }
-    .btn-primary { color: #ffffff; }
-  }
-</style>
+  <title data-title-bn="ডেটা ডিলিশন — Mirah AI" data-title-en="Data Deletion — Mirah AI">ডেটা ডিলিশন — Mirah AI</title>
+  <meta name="description" content="Step-by-step instructions to delete your Mirah AI chat history, memory notes, and local storage." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./style.css" />
+  <script src="./site.js"></script>
 </head>
 <body>
-  <div class="wrap">
-    <header>
-      <a class="brand" href="./">Mirah <span>AI</span></a>
-      <nav>
-        <a href="./">Home</a>
-        <a href="./privacy-policy.html">Privacy Policy</a>
-      </nav>
-    </header>
-
-    <h1>Data Deletion Instructions</h1>
-    <p class="muted">Mirah AI (<code>org.nayagram.mirahai</code>) &middot; NayaGram Platform</p>
-
-    <div class="card">
-      <p>
-        Mirah AI does not require a user account and does not store your chat history or memory notes on NayaGram Platform servers. All archived data stays locally on your Android device.
-      </p>
-      <h3>Delete Data Inside the App</h3>
-      <ol>
-        <li>Open <strong>Mirah AI</strong>.</li>
-        <li>Tap <strong>chat &rarr; History</strong> to delete an individual saved conversation.</li>
-        <li>Or open <strong>Settings &rarr; Memory &amp; Privacy</strong> to:
-          <ul>
-            <li>Delete individual memory notes, or tap <strong>Clear all memory notes</strong>.</li>
-            <li>Tap <strong>Delete all saved conversations</strong> to permanently wipe local chat history.</li>
-          </ul>
-        </li>
-        <li>To remove any locally saved Live Voice API key, open <strong>Settings &rarr; api key (live voice) &rarr; clear</strong>.</li>
-      </ol>
-      <h3>Remove All App Data</h3>
-      <p>
-        You can also clear all local Mirah AI storage via <em>Android Settings &rarr; Apps &rarr; Mirah AI &rarr; Storage &rarr; Clear Storage</em>, or uninstall the app.
-      </p>
-      <h3>Support / Requests</h3>
-      <p>
-        For any data or privacy question, contact <a href="mailto:nghuzayfa@gmail.com">nghuzayfa@gmail.com</a> with the subject <code>Mirah AI Data Request</code>.
-      </p>
+  <div class="progress-bar" id="progress-bar"></div>
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="brand" href="./">
+        <span class="brand-mark">M</span>
+        <span>Mirah <span class="brand-accent">AI</span></span>
+      </a>
+      <div class="header-controls">
+        <nav class="nav-links" aria-label="Primary">
+          <a href="./"><span data-lang="bn">হোম</span><span data-lang="en">Home</span></a>
+          <a href="./privacy-policy.html"><span data-lang="bn">প্রাইভেসি পলিসি</span><span data-lang="en">Privacy</span></a>
+          <a href="./data-deletion.html" class="active"><span data-lang="bn">ডেটা ডিলিশন</span><span data-lang="en">Data Deletion</span></a>
+          <a href="https://github.com/NayaGramPlatform/Jarvis/releases" rel="noopener"><span data-lang="bn">রিলিজ</span><span data-lang="en">Releases</span></a>
+        </nav>
+        <div class="lang-toggle" role="group" aria-label="Language switch">
+          <button type="button" class="lang-btn" data-set-lang="bn">বাংলা</button>
+          <button type="button" class="lang-btn" data-set-lang="en">EN</button>
+        </div>
+        <button type="button" class="icon-btn" id="theme-toggle">☀ Light</button>
+      </div>
     </div>
-
-    <div class="card">
-      <h3>বাংলা নির্দেশিকা</h3>
-      <p>
-        Mirah AI আপনার কোনো চ্যাট আমাদের নিজস্ব সার্ভারে সংরক্ষণ করে না। অ্যাপের <strong>Settings &rarr; Memory &amp; Privacy</strong> অপশন থেকে সব চ্যাট হিস্ট্রি ও মেমোরি নোট স্থায়ীভাবে মুছে ফেলতে পারবেন, অথবা অ্যাপ আনইনস্টল করলেই সব লোকাল ডেটা মুছে যাবে। প্রয়োজনে <a href="mailto:nghuzayfa@gmail.com">nghuzayfa@gmail.com</a>-এ ইমেইল করুন।
+  </header>
+  <main class="container container-narrow">
+    <section class="hero">
+      <div class="eyebrow">
+        <span data-lang="bn">ইউজার কন্ট্রোল ও ডিলিশন</span>
+        <span data-lang="en">User Control &amp; Deletion</span>
+      </div>
+      <h1>
+        <span data-lang="bn">ডেটা ডিলিশন নির্দেশিকা</span>
+        <span data-lang="en">Data Deletion Instructions</span>
+      </h1>
+      <p class="hero-lead">
+        <span data-lang="bn">Mirah AI-তে কোনো অ্যাকাউন্ট খুলতে হয় না এবং আপনার চ্যাট আমাদের নিজস্ব সার্ভারে রাখা হয় না। নিচের সহজ ধাপগুলোতে আপনি ফোনের সব ডেটা সাথে সাথেই স্থায়ীভাবে মুছে ফেলতে পারবেন।</span>
+        <span data-lang="en">Mirah AI requires no user account and stores no chat history on NayaGram Platform servers. Follow the steps below to permanently erase your local data anytime.</span>
       </p>
-    </div>
+      <div class="btn-row">
+        <a class="btn btn-secondary" href="./privacy-policy.html">
+          <span data-lang="bn">প্রাইভেসি পলিসি</span>
+          <span data-lang="en">Privacy Policy</span>
+        </a>
+        <button type="button" class="btn btn-ghost" id="print-btn">
+          <span data-lang="bn">প্রিন্ট / PDF</span>
+          <span data-lang="en">Print / PDF</span>
+        </button>
+      </div>
+    </section>
 
-    <footer>
-      &copy; 2026 NayaGram Platform &middot; <a href="./privacy-policy.html">Privacy Policy</a>
-    </footer>
-  </div>
+    <article class="article-body">
+      <div class="step-card">
+        <div class="step-badge">1</div>
+        <div>
+          <h3><span data-lang="bn">নির্দিষ্ট একটি চ্যাট মুছুন</span><span data-lang="en">Delete a Single Conversation</span></h3>
+          <p><span data-lang="bn">Mirah AI খুলে <strong>chat &rarr; History</strong>-তে যান এবং পছন্দের চ্যাটের পাশে <strong>Delete</strong> চাপুন।</span><span data-lang="en">Open Mirah AI, tap <strong>chat &rarr; History</strong>, and tap <strong>Delete</strong> next to any conversation.</span></p>
+        </div>
+      </div>
+
+      <div class="step-card">
+        <div class="step-badge">2</div>
+        <div>
+          <h3><span data-lang="bn">সব চ্যাট ও মেমোরি নোট মুছুন</span><span data-lang="en">Erase All Chats &amp; Memory Notes</span></h3>
+          <p><span data-lang="bn"><strong>Settings &rarr; Memory &amp; Privacy</strong>-তে গিয়ে <strong>Clear all memory notes</strong> এবং <strong>Delete all saved conversations</strong> নির্বাচন করুন।</span><span data-lang="en">Go to <strong>Settings &rarr; Memory &amp; Privacy</strong> and use <strong>Clear all memory notes</strong> or <strong>Delete all saved conversations</strong>.</span></p>
+        </div>
+      </div>
+
+      <div class="step-card">
+        <div class="step-badge">3</div>
+        <div>
+          <h3><span data-lang="bn">সংরক্ষিত Live Voice API key মুছুন</span><span data-lang="en">Remove Saved Live Voice API Key</span></h3>
+          <p><span data-lang="bn"><strong>Settings &rarr; api key (live voice) &rarr; clear</strong> চেপে এনক্রিপ্টেড কী মুছে ফেলুন।</span><span data-lang="en">Open <strong>Settings &rarr; api key (live voice) &rarr; clear</strong> to remove any locally encrypted key.</span></p>
+        </div>
+      </div>
+
+      <div class="step-card">
+        <div class="step-badge">4</div>
+        <div>
+          <h3><span data-lang="bn">সম্পূর্ণ অ্যাপ স্টোরেজ মুছুন বা আনইনস্টল করুন</span><span data-lang="en">Clear App Storage or Uninstall</span></h3>
+          <p><span data-lang="bn"><em>Android Settings &rarr; Apps &rarr; Mirah AI &rarr; Storage &rarr; Clear Storage</em> অথবা অ্যাপ আনইনস্টল করলেই সব লোকাল ডেটা সম্পূর্ণ মুছে যায়।</span><span data-lang="en">Use <em>Android Settings &rarr; Apps &rarr; Mirah AI &rarr; Storage &rarr; Clear Storage</em> or uninstall Mirah AI to wipe all local app data.</span></p>
+        </div>
+      </div>
+
+      <div class="callout emerald" style="margin-top: 22px;">
+        <p data-lang="bn"><strong>সহায়তা প্রয়োজন?</strong> যেকোনো ডেটা বা প্রাইভেসি অনুরোধের জন্য ইমেইল করুন: <a href="mailto:nghuzayfa@gmail.com">nghuzayfa@gmail.com</a> (বিষয়: <code>Mirah AI Data Request</code>)।</p>
+        <p data-lang="en"><strong>Need help?</strong> Email <a href="mailto:nghuzayfa@gmail.com">nghuzayfa@gmail.com</a> with the subject <code>Mirah AI Data Request</code> for any privacy inquiry.</p>
+      </div>
+    </article>
+  </main>
+  <footer class="site-footer">
+    <div>
+      &copy; 2026 <strong>NayaGram Platform</strong> &middot; Mirah AI (<code>org.nayagram.mirahai</code>)
+    </div>
+    <div class="footer-links">
+      <a href="./privacy-policy.html"><span data-lang="bn">প্রাইভেসি পলিসি</span><span data-lang="en">Privacy Policy</span></a>
+      <a href="./data-deletion.html"><span data-lang="bn">ডেটা ডিলিশন</span><span data-lang="en">Data Deletion</span></a>
+      <a href="mailto:nghuzayfa@gmail.com">nghuzayfa@gmail.com</a>
+    </div>
+  </footer>
 </body>
 </html>

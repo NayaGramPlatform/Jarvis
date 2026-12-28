@@ -1,134 +1,107 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="bn" data-theme="dark">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Mirah AI — NayaGram Platform</title>
-  <meta name="description" content="Mirah AI is a bilingual (Bengali and English) Android AI assistant powered by Firebase AI Logic and Gemini." />
-  <style>
-  :root {
-    --bg: #0d0917;
-    --surface: #171128;
-    --text: #f7f5fc;
-    --muted: #b4a9cf;
-    --border: #2d214a;
-    --purple: #9b6dff;
-    --cyan: #22d3ee;
-  }
-  * { box-sizing: border-box; }
-  body {
-    margin: 0;
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans Bengali", sans-serif;
-    background: var(--bg);
-    color: var(--text);
-    line-height: 1.65;
-  }
-  .wrap {
-    max-width: 860px;
-    margin: 0 auto;
-    padding: 36px 20px 64px;
-  }
-  header {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    align-items: center;
-    gap: 12px;
-    padding-bottom: 20px;
-    border-bottom: 1px solid var(--border);
-    margin-bottom: 28px;
-  }
-  .brand { font-size: 1.35rem; font-weight: 700; letter-spacing: 0.02em; color: var(--text); text-decoration: none; }
-  .brand span { color: var(--cyan); }
-  nav a {
-    color: var(--muted);
-    text-decoration: none;
-    margin-left: 16px;
-    font-size: 0.95rem;
-  }
-  nav a:hover { color: var(--cyan); }
-  h1 { font-size: 2rem; margin: 0 0 8px; }
-  h2 { font-size: 1.25rem; margin: 28px 0 10px; color: var(--purple); }
-  h3 { font-size: 1.05rem; margin: 18px 0 6px; color: var(--cyan); }
-  p, li { color: #e9e4f5; }
-  .muted { color: var(--muted); font-size: 0.92rem; }
-  .card {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 14px;
-    padding: 20px 22px;
-    margin: 18px 0;
-  }
-  .btn {
-    display: inline-block;
-    padding: 10px 18px;
-    border-radius: 10px;
-    text-decoration: none;
-    font-weight: 600;
-    margin: 6px 8px 6px 0;
-  }
-  .btn-primary { background: var(--purple); color: #120924; }
-  .btn-outline { border: 1px solid var(--border); color: var(--cyan); }
-  table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: 0.95rem; }
-  th, td { border: 1px solid var(--border); padding: 10px 12px; text-align: left; vertical-align: top; }
-  th { background: #1e1635; color: var(--cyan); }
-  a { color: var(--cyan); }
-  footer {
-    margin-top: 40px;
-    padding-top: 18px;
-    border-top: 1px solid var(--border);
-    color: var(--muted);
-    font-size: 0.88rem;
-  }
-  @media (prefers-color-scheme: light) {
-    :root {
-      --bg: #ffffff;
-      --surface: #f6f3ff;
-      --text: #1a1033;
-      --muted: #5a4f75;
-      --border: #e3dcf2;
-      --purple: #6d28d9;
-      --cyan: #0891b2;
-    }
-    p, li { color: #261b42; }
-    th { background: #ece6ff; }
-    .btn-primary { color: #ffffff; }
-  }
-</style>
+  <title data-title-bn="Mirah AI — অফিসিয়াল প্রাইভেসি ও ডকুমেন্টেশন" data-title-en="Mirah AI — Official Privacy &amp; Documentation">Mirah AI — অফিসিয়াল প্রাইভেসি ও ডকুমেন্টেশন</title>
+  <meta name="description" content="Mirah AI by NayaGram Platform — Bilingual Bengali &amp; English Android AI Assistant Privacy Policy, Data Deletion Guide, and Official Releases." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./style.css" />
+  <script src="./site.js"></script>
 </head>
 <body>
-  <div class="wrap">
-    <header>
-      <a class="brand" href="./">Mirah <span>AI</span></a>
-      <nav>
-        <a href="./privacy-policy.html">Privacy Policy</a>
-        <a href="./data-deletion.html">Data Deletion</a>
-        <a href="https://github.com/NayaGramPlatform/Jarvis/releases">Releases</a>
-      </nav>
-    </header>
-
-    <h1>Mirah AI</h1>
-    <p class="muted">Package: <code>org.nayagram.mirahai</code> &middot; Developer: NayaGram Platform</p>
-    <p>
-      Mirah AI is a privacy-conscious, bilingual (<strong>বাংলা &amp; English</strong>) Android AI assistant featuring streaming chat via Firebase AI Logic (Gemini), multimodal image/PDF analysis, opt-in local memory, bilingual voice controls, and strict one-shot user confirmation for device actions.
-    </p>
-
-    <div class="card">
-      <a class="btn btn-primary" href="./privacy-policy.html">Read Privacy Policy</a>
-      <a class="btn btn-outline" href="./data-deletion.html">Data Deletion Guide</a>
-      <a class="btn btn-outline" href="https://github.com/NayaGramPlatform/Jarvis/releases/latest">Download Latest Release</a>
+  <div class="progress-bar" id="progress-bar"></div>
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="brand" href="./">
+        <span class="brand-mark">M</span>
+        <span>Mirah <span class="brand-accent">AI</span></span>
+      </a>
+      <div class="header-controls">
+        <nav class="nav-links" aria-label="Primary">
+          <a href="./" class="active"><span data-lang="bn">হোম</span><span data-lang="en">Home</span></a>
+          <a href="./privacy-policy.html"><span data-lang="bn">প্রাইভেসি পলিসি</span><span data-lang="en">Privacy</span></a>
+          <a href="./data-deletion.html"><span data-lang="bn">ডেটা ডিলিশন</span><span data-lang="en">Data Deletion</span></a>
+          <a href="https://github.com/NayaGramPlatform/Jarvis/releases" rel="noopener"><span data-lang="bn">রিলিজ</span><span data-lang="en">Releases</span></a>
+        </nav>
+        <div class="lang-toggle" role="group" aria-label="Language switch">
+          <button type="button" class="lang-btn" data-set-lang="bn">বাংলা</button>
+          <button type="button" class="lang-btn" data-set-lang="en">EN</button>
+        </div>
+        <button type="button" class="icon-btn" id="theme-toggle">☀ Light</button>
+      </div>
     </div>
-
-    <div class="card">
-      <h2>সংক্ষিপ্ত পরিচিতি (বাংলা)</h2>
-      <p>
-        <strong>Mirah AI</strong> একটি দ্বিভাষিক (বাংলা ও ইংরেজি) অ্যান্ড্রয়েড এআই অ্যাসিস্ট্যান্ট। এটি নিরাপদ Firebase AI Logic ও Gemini ব্যবহার করে চ্যাট, ছবি ও PDF বিশ্লেষণ, অপ্ট-ইন লোকাল মেমোরি, এবং ব্যবহারকারীর স্পষ্ট অনুমোদন ছাড়া কোনো ডিভাইস অ্যাকশন না করার নীতিমালা অনুসরণ করে।
+  </header>
+  <main class="container">
+    <section class="hero">
+      <div class="eyebrow">
+        <span data-lang="bn">অফিসিয়াল পোর্টাল &middot; NayaGram Platform</span>
+        <span data-lang="en">Official Portal &middot; NayaGram Platform</span>
+      </div>
+      <h1>
+        <span data-lang="bn">Mirah AI — আপনার নিরাপদ দ্বিভাষিক সহকারী</span>
+        <span data-lang="en">Mirah AI — Your Safe Bilingual Assistant</span>
+      </h1>
+      <p class="hero-lead">
+        <span data-lang="bn">বাংলা ও ইংরেজিতে দ্রুত স্ট্রিমিং চ্যাট, ছবি ও PDF বিশ্লেষণ, ভয়েস কন্ট্রোল এবং আপনার সম্পূর্ণ নিয়ন্ত্রণাধীন প্রাইভেসি। কোনো বিজ্ঞাপন নেই, কোনো ডেটা বিক্রি নেই।</span>
+        <span data-lang="en">Fast streaming conversations in Bengali &amp; English, multimodal image and PDF understanding, bilingual voice controls, and privacy built around explicit user consent.</span>
       </p>
-    </div>
+      <div class="btn-row">
+        <a class="btn btn-primary" href="./privacy-policy.html">
+          <span data-lang="bn">প্রাইভেসি পলিসি পড়ুন</span>
+          <span data-lang="en">Read Privacy Policy</span>
+        </a>
+        <a class="btn btn-secondary" href="./data-deletion.html">
+          <span data-lang="bn">ডেটা ডিলিশন গাইড</span>
+          <span data-lang="en">Data Deletion Guide</span>
+        </a>
+        <a class="btn btn-ghost" href="https://github.com/NayaGramPlatform/Jarvis/releases/latest" rel="noopener">
+          <span data-lang="bn">সর্বশেষ রিলিজ ডাউনলোড</span>
+          <span data-lang="en">Download Latest Release</span>
+        </a>
+      </div>
+      <div class="meta-strip">
+        <span><span data-lang="bn">প্যাকেজ:</span><span data-lang="en">Package:</span> <code>org.nayagram.mirahai</code></span>
+        <span><span data-lang="bn">সর্বশেষ ভার্সন:</span><span data-lang="en">Latest Version:</span> <code>v1.0.2</code></span>
+        <span><span data-lang="bn">প্ল্যাটফর্ম:</span><span data-lang="en">Platform:</span> Android 8.0 – 15 (API 35)</span>
+      </div>
+    </section>
 
-    <footer>
-      &copy; 2026 NayaGram Platform &middot; Contact: <a href="mailto:nghuzayfa@gmail.com">nghuzayfa@gmail.com</a>
-    </footer>
-  </div>
+    <section class="grid-3">
+      <div class="stat-card">
+        <div class="stat-icon">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+        </div>
+        <h3><span data-lang="bn">আপনার ডেটা আপনার ফোনেই</span><span data-lang="en">On-Device First Storage</span></h3>
+        <p><span data-lang="bn">চ্যাট হিস্ট্রি ও অপ্ট-ইন মেমোরি শুধুমাত্র আপনার ফোনেই থাকে। যেকোনো সময় এক ট্যাপেই মুছে ফেলা যায়।</span><span data-lang="en">Chat history and opt-in memory notes live only on your device, with instant in-app deletion.</span></p>
+      </div>
+      <div class="stat-card">
+        <div class="stat-icon cyan">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M9 12l2 2 4-4"/></svg>
+        </div>
+        <h3><span data-lang="bn">স্পষ্ট অনুমোদন ছাড়া কাজ নয়</span><span data-lang="en">Strict One-Shot Approval</span></h3>
+        <p><span data-lang="bn">কল করা বা ফোনের স্ক্রিনে কোনো পরিবর্তনের আগে Mirah AI অবশ্যই আপনার সরাসরি অনুমোদন নেয়।</span><span data-lang="en">Consequential phone actions require explicit confirmation in the trusted in-app dialog.</span></p>
+      </div>
+      <div class="stat-card">
+        <div class="stat-icon emerald">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/></svg>
+        </div>
+        <h3><span data-lang="bn">সম্পূর্ণ বাংলা ও ইংরেজি সাপোর্ট</span><span data-lang="en">Full Bengali &amp; English</span></h3>
+        <p><span data-lang="bn">স্বয়ংক্রিয় ভাষা শনাক্তকরণসহ বাংলা ও ইংরেজিতে লেখা, শোনা এবং ভয়েস ইনপুট সমর্থন করে।</span><span data-lang="en">Write, listen, and speak naturally in Bengali and English with automatic detection.</span></p>
+      </div>
+    </section>
+  </main>
+  <footer class="site-footer">
+    <div>
+      &copy; 2026 <strong>NayaGram Platform</strong> &middot; Mirah AI (<code>org.nayagram.mirahai</code>)
+    </div>
+    <div class="footer-links">
+      <a href="./privacy-policy.html"><span data-lang="bn">প্রাইভেসি পলিসি</span><span data-lang="en">Privacy Policy</span></a>
+      <a href="./data-deletion.html"><span data-lang="bn">ডেটা ডিলিশন</span><span data-lang="en">Data Deletion</span></a>
+      <a href="mailto:nghuzayfa@gmail.com">nghuzayfa@gmail.com</a>
+    </div>
+  </footer>
 </body>
 </html>
