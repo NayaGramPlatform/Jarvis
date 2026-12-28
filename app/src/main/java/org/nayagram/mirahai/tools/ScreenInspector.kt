@@ -888,8 +888,12 @@ class ScreenInspector(private val context: Context) {
             latch.await()
             return result
         } catch (_: InterruptedException) {
-            // If execution has started, wait for it to finish before returning so
-            // callers are never told it failed while a delayed action is ongoing.
+            // Cancel a queued task atomically; it must not start after this call
+            // returns. If it already started, wait for its real outcome.
+            if (state.compareAndSet(0, 2)) {
+                Thread.currentThread().interrupt()
+                return null
+            }
             if (state.get() == 1) {
                 var interruptedAgain = false
                 while (latch.count > 0L) {
