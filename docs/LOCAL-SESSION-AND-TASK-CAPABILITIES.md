@@ -50,3 +50,10 @@ Test on real devices and with non-sensitive test accounts:
 - handle app UI changes, loading, and inaccessible controls without false success;
 - verify one-time confirmation for sends, posts, deletions, calls, and account changes;
 - verify screen content is not logged or retained unnecessarily.
+
+
+## Editable-field privacy hardening
+
+Accessibility snapshots now suppress the current value of editable fields before screen text is sent to the model. A safe hint or content description is retained as the field label; otherwise a generic label is used. Password fields receive the same treatment. This prevents drafts and previously entered values in editable controls from being copied into the model context during screen inspection.
+
+This does not replace the existing prohibition on typing passwords, PINs, payment-card data, OTPs, or other authentication secrets. It also does not guarantee that every third-party app exposes a safe or complete accessibility tree.

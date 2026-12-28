@@ -325,15 +325,19 @@ class ScreenInspector(private val context: Context) {
             } else {
                 ""
             }
-            val combinedText = rawText.ifBlank { rawDesc }.ifBlank { rawHint }
-                .replace('\n', ' ')
-                .replace('\r', ' ')
-                .replace(Regex("""\s+"""), " ")
-                .trim()
-
             val clickable = node.isClickable
             val editable = node.isEditable
             val checkable = node.isCheckable
+
+            // Never expose current editable-field contents to the model. Keep only
+            // a non-value hint/description so the user can still target the field.
+            val combinedText = ScreenTextSanitizer.label(
+                isEditable = editable,
+                isPassword = node.isPassword,
+                text = rawText,
+                contentDescription = rawDesc,
+                hint = rawHint
+            )
 
             if (title.isEmpty() && combinedText.isNotEmpty() && !clickable && rect.top < screenH / 5) {
                 title = combinedText.take(60)
