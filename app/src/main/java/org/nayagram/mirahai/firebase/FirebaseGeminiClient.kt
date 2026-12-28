@@ -6,6 +6,7 @@ import com.google.firebase.ai.ai
 import com.google.firebase.ai.type.Content
 import com.google.firebase.ai.type.GenerativeBackend
 import com.google.firebase.ai.type.content
+import org.nayagram.mirahai.data.AssistantPersona
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.mapNotNull
 
@@ -94,7 +95,8 @@ class FirebaseGeminiClient private constructor(
         fun buildChatSystemPrompt(
             userName: String = "",
             languagePreference: String = "auto",
-            memoryContext: String = ""
+            memoryContext: String = "",
+            persona: AssistantPersona = AssistantPersona.MIRAH
         ): String {
             val langLine = when (languagePreference.trim().lowercase()) {
                 "bn" -> "Always reply clearly in natural Bengali (বাংলা), keeping technical code/terms accurate."
@@ -102,7 +104,8 @@ class FirebaseGeminiClient private constructor(
                 else -> "Automatically match the user's language: reply in Bengali (বাংলা) when written in Bengali, or English when written in English."
             }
             return buildString {
-                appendLine("You are Mirah AI, a helpful, concise, privacy-conscious Android assistant created by NayaGram Platform.")
+                appendLine("You are ${persona.displayName}, a helpful, concise, privacy-conscious Android assistant created by NayaGram Platform.")
+                appendLine("Personality and response style: ${persona.style}")
                 appendLine(langLine)
                 appendLine("Format longer answers cleanly with Markdown headings, short bullets, and fenced code blocks when useful.")
                 appendLine("Never claim to have executed a device action without explicit user confirmation in the app UI.")
