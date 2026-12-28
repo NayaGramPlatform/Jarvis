@@ -6,169 +6,196 @@ import com.google.firebase.ai.type.Tool
 import org.nayagram.mirahai.data.JarvisConstants
 
 /**
+ * Pure-Kotlin representation of a tool parameter and declaration so unit tests
+ * can assert exact 1:1 parity with `ToolDeclarations.kt` even though
+ * `FunctionDeclaration` fields are `internal` in `firebase-ai:18.3.0`.
+ */
+internal data class ParamSchemaSpec(
+    val type: String,
+    val description: String,
+    val enumValues: List<String>? = null
+) {
+    fun toFirebaseSchema(): Schema = when (type) {
+        "integer" -> Schema.integer(description)
+        "boolean" -> Schema.boolean(description)
+        "string" -> if (!enumValues.isNullOrEmpty()) {
+            Schema.enumeration(values = enumValues, description = description)
+        } else {
+            Schema.string(description)
+        }
+        else -> error("Unsupported tool parameter schema type: $type")
+    }
+}
+
+internal data class ToolSchemaSpec(
+    val name: String,
+    val description: String,
+    val parameters: Map<String, ParamSchemaSpec> = emptyMap(),
+    val required: List<String> = emptyList()
+) {
+    val optionalParameters: List<String>
+        get() = parameters.keys.filterNot { it in required }
+
+    fun toFunctionDeclaration(): FunctionDeclaration = FunctionDeclaration(
+        name = name,
+        description = description,
+        parameters = parameters.mapValues { (_, spec) -> spec.toFirebaseSchema() },
+        optionalParameters = optionalParameters
+    )
+}
+
+/**
  * Builds Firebase AI Logic `Tool` declarations matching all 16 tools in
- * `ToolDeclarations.kt`. Unit tests assert exact 1:1 parity for names,
- * descriptions, parameter keys, types, enums, and required/optional sets.
+ * `ToolDeclarations.kt`.
  */
 object FirebaseLiveToolSchemas {
 
-    fun buildDeclarations(): List<FunctionDeclaration> = listOf(
-        FunctionDeclaration(
+    internal fun buildSpecs(): List<ToolSchemaSpec> = listOf(
+        ToolSchemaSpec(
             name = "inspect_screen",
-            description = "Inspect labeled interactive elements on the current screen.",
-            parameters = emptyMap(),
-            optionalParameters = emptyList()
+            description = "Inspect labeled interactive elements on the current screen."
         ),
-        FunctionDeclaration(
+        ToolSchemaSpec(
             name = "tap",
             description = "Tap or long-press an element from the latest inspect_screen list.",
             parameters = mapOf(
-                "number" to Schema.integer("1-based element number from inspect_screen"),
-                "label" to Schema.string("Exact element label from inspect_screen"),
-                "mode" to Schema.enumeration(
-                    values = listOf("tap", "long_press"),
-                    description = "tap or long_press"
-                )
+                "number" to ParamSchemaSpec("integer", "1-based element number from inspect_screen"),
+                "label" to ParamSchemaSpec("string", "Exact element label from inspect_screen"),
+                "mode" to ParamSchemaSpec("string", "tap or long_press", listOf("tap", "long_press"))
             ),
-            optionalParameters = listOf("mode")
+            required = listOf("number", "label")
         ),
-        FunctionDeclaration(
+        ToolSchemaSpec(
             name = "type_text",
             description = "Type text into an editable field from the latest inspect_screen list.",
             parameters = mapOf(
-                "number" to Schema.integer("1-based element number"),
-                "label" to Schema.string("Exact element label"),
-                "text" to Schema.string("Text to type"),
-                "submit" to Schema.boolean("Whether to submit/enter after typing"),
-                "clear_first" to Schema.boolean("Whether to clear existing text first")
+                "number" to ParamSchemaSpec("integer", "1-based element number"),
+                "label" to ParamSchemaSpec("string", "Exact element label"),
+                "text" to ParamSchemaSpec("string", "Text to type"),
+                "submit" to ParamSchemaSpec("boolean", "Whether to submit/enter after typing"),
+                "clear_first" to ParamSchemaSpec("boolean", "Whether to clear existing text first")
             ),
-            optionalParameters = listOf("submit", "clear_first")
+            required = listOf("number", "label", "text")
         ),
-        FunctionDeclaration(
+        ToolSchemaSpec(
             name = "scroll",
             description = "Scroll the current screen.",
             parameters = mapOf(
-                "direction" to Schema.enumeration(
-                    values = listOf("down", "up", "left", "right"),
-                    description = "Scroll direction"
-                ),
-                "amount" to Schema.enumeration(
-                    values = listOf("step", "page"),
-                    description = "step or page"
-                )
+                "direction" to ParamSchemaSpec("string", "Scroll direction", listOf("down", "up", "left", "right")),
+                "amount" to ParamSchemaSpec("string", "step or page", listOf("step", "page"))
             ),
-            optionalParameters = listOf("amount")
+            required = listOf("direction")
         ),
-        FunctionDeclaration(
+        ToolSchemaSpec(
             name = "press_key",
             description = "Press a global navigation or IME key.",
             parameters = mapOf(
-                "key" to Schema.enumeration(
-                    values = listOf("back", "home", "recents", "notifications", "enter"),
-                    description = "Key name"
+                "key" to ParamSchemaSpec(
+                    "string",
+                    "Key name",
+                    listOf("back", "home", "recents", "notifications", "enter")
                 )
             ),
-            optionalParameters = emptyList()
+            required = listOf("key")
         ),
-        FunctionDeclaration(
+        ToolSchemaSpec(
             name = "wait",
             description = "Wait briefly for a loading screen to settle and inspect it again.",
             parameters = mapOf(
-                "ms" to Schema.integer("Milliseconds to wait (200..2500)")
+                "ms" to ParamSchemaSpec("integer", "Milliseconds to wait (200..2500)")
             ),
-            optionalParameters = emptyList()
+            required = listOf("ms")
         ),
-        FunctionDeclaration(
+        ToolSchemaSpec(
             name = "open_app",
             description = "Launch an installed app by name.",
             parameters = mapOf(
-                "app_name" to Schema.string("Display name of the app")
+                "app_name" to ParamSchemaSpec("string", "Display name of the app")
             ),
-            optionalParameters = emptyList()
+            required = listOf("app_name")
         ),
-        FunctionDeclaration(
+        ToolSchemaSpec(
             name = "open_url",
             description = "Open a web URL directly in the browser or target app.",
             parameters = mapOf(
-                "url" to Schema.string("HTTP or HTTPS URL")
+                "url" to ParamSchemaSpec("string", "HTTP or HTTPS URL")
             ),
-            optionalParameters = emptyList()
+            required = listOf("url")
         ),
-        FunctionDeclaration(
+        ToolSchemaSpec(
             name = "media_control",
             description = "Control active media playback.",
             parameters = mapOf(
-                "action" to Schema.enumeration(
-                    values = listOf("play", "pause", "play_pause", "next", "previous", "stop"),
-                    description = "Media action"
+                "action" to ParamSchemaSpec(
+                    "string",
+                    "Media action",
+                    listOf("play", "pause", "play_pause", "next", "previous", "stop")
                 )
             ),
-            optionalParameters = emptyList()
+            required = listOf("action")
         ),
-        FunctionDeclaration(
+        ToolSchemaSpec(
             name = "set_volume",
             description = "Set or adjust media volume.",
             parameters = mapOf(
-                "percent" to Schema.integer("Target volume 0..100"),
-                "direction" to Schema.string("up, down, mute, or unmute")
-            ),
-            optionalParameters = listOf("percent", "direction")
+                "percent" to ParamSchemaSpec("integer", "Target volume 0..100"),
+                "direction" to ParamSchemaSpec("string", "up, down, mute, or unmute")
+            )
         ),
-        FunctionDeclaration(
+        ToolSchemaSpec(
             name = "set_flashlight",
             description = "Turn the device flashlight on or off.",
             parameters = mapOf(
-                "on" to Schema.boolean("True for on, false for off")
+                "on" to ParamSchemaSpec("boolean", "True for on, false for off")
             ),
-            optionalParameters = emptyList()
+            required = listOf("on")
         ),
-        FunctionDeclaration(
+        ToolSchemaSpec(
             name = "set_alarm",
             description = "Set an alarm using the clock app.",
             parameters = mapOf(
-                "hour" to Schema.integer("Hour 0..23"),
-                "minute" to Schema.integer("Minute 0..59"),
-                "label" to Schema.string("Optional alarm label")
+                "hour" to ParamSchemaSpec("integer", "Hour 0..23"),
+                "minute" to ParamSchemaSpec("integer", "Minute 0..59"),
+                "label" to ParamSchemaSpec("string", "Optional alarm label")
             ),
-            optionalParameters = listOf("label")
+            required = listOf("hour", "minute")
         ),
-        FunctionDeclaration(
+        ToolSchemaSpec(
             name = "set_timer",
             description = "Start a countdown timer.",
             parameters = mapOf(
-                "seconds" to Schema.integer("Duration in seconds"),
-                "label" to Schema.string("Optional timer label")
+                "seconds" to ParamSchemaSpec("integer", "Duration in seconds"),
+                "label" to ParamSchemaSpec("string", "Optional timer label")
             ),
-            optionalParameters = listOf("label")
+            required = listOf("seconds")
         ),
-        FunctionDeclaration(
+        ToolSchemaSpec(
             name = "call_contact",
             description = "Temporarily unavailable: calling requires trusted in-app confirmation, which is not yet integrated.",
             parameters = mapOf(
-                "name" to Schema.string("Contact name or phone number")
+                "name" to ParamSchemaSpec("string", "Contact name or phone number")
             ),
-            optionalParameters = emptyList()
+            required = listOf("name")
         ),
-        FunctionDeclaration(
+        ToolSchemaSpec(
             name = "set_voice",
             description = "Switch Jarvis's voice to one of the 8 built-in voices.",
             parameters = mapOf(
-                "name" to Schema.enumeration(
-                    values = JarvisConstants.ALL_VOICES,
-                    description = "Voice name"
-                )
+                "name" to ParamSchemaSpec("string", "Voice name", JarvisConstants.ALL_VOICES)
             ),
-            optionalParameters = emptyList()
+            required = listOf("name")
         ),
-        FunctionDeclaration(
+        ToolSchemaSpec(
             name = "task_done",
             description = "Mark the multi-step phone task complete and reset the step budget.",
             parameters = mapOf(
-                "summary" to Schema.string("Short plain-English summary")
+                "summary" to ParamSchemaSpec("string", "Short plain-English summary")
             ),
-            optionalParameters = emptyList()
+            required = listOf("summary")
         )
     )
+
+    fun buildDeclarations(): List<FunctionDeclaration> = buildSpecs().map { it.toFunctionDeclaration() }
 
     fun buildTools(): List<Tool> = listOf(Tool.functionDeclarations(buildDeclarations()))
 }
