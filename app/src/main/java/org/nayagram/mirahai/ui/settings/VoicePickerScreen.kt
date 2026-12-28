@@ -1,6 +1,8 @@
 package org.nayagram.mirahai.ui.settings
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -25,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import org.nayagram.mirahai.data.JarvisConstants
 import org.nayagram.mirahai.data.JarvisPreferences
 import org.nayagram.mirahai.live.VoicePreviewPlayer
@@ -57,10 +60,19 @@ fun VoicePickerScreen(
             .fillMaxSize()
             .background(palette.background)
             .safeDrawingPadding()
-            .padding(horizontal = 24.dp, vertical = 12.dp)
+            .padding(horizontal = 20.dp, vertical = 12.dp)
     ) {
         SettingsTopBar(title = "voice", backLabel = "back", onBack = onBack)
-
+        Spacer(modifier = Modifier.height(10.dp))
+        Column(modifier = Modifier.fillMaxWidth().background(palette.surface, RoundedCornerShape(20.dp)).border(1.dp, palette.divider, RoundedCornerShape(20.dp)).padding(16.dp)) {
+            Text("VOICE STUDIO", style = JarvisTypography.statusMono.copy(fontSize = 9.sp), color = palette.cyan)
+            Spacer(modifier = Modifier.height(7.dp))
+            Text("Choose how Mirah sounds.", style = JarvisTypography.titleLight, color = palette.primary)
+            Spacer(modifier = Modifier.height(5.dp))
+            Text("Select a voice or play a short preview. Your choice is saved for Live Voice.", style = JarvisTypography.bodyLight.copy(fontSize = 13.sp), color = palette.secondary)
+        }
+        Spacer(modifier = Modifier.height(12.dp))
+        Text("AVAILABLE VOICES", style = JarvisTypography.statusMono.copy(fontSize = 9.sp), color = palette.cyan)
         if (!previewError.isNullOrBlank()) {
             Text(
                 text = previewError.orEmpty(),
@@ -82,13 +94,16 @@ fun VoicePickerScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .padding(vertical = 5.dp)
+                        .background(if (isSelected) palette.accent.copy(alpha = if (palette.isDark) 0.12f else 0.06f) else palette.surface, RoundedCornerShape(16.dp))
+                        .border(1.dp, if (isSelected) palette.accent else palette.divider, RoundedCornerShape(16.dp))
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null
                         ) {
                             onSelectVoice(voice)
                         }
-                        .padding(vertical = 18.dp),
+                        .padding(horizontal = 14.dp, vertical = 16.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -97,7 +112,7 @@ fun VoicePickerScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = voice.lowercase(),
+                            text = voice.replaceFirstChar { it.uppercase() },
                             style = JarvisTypography.bodyLight,
                             color = if (isSelected) palette.primary else palette.secondary
                         )
@@ -111,9 +126,9 @@ fun VoicePickerScreen(
                     }
 
                     Text(
-                        text = if (isPlaying) "stop" else "play",
-                        style = JarvisTypography.statusMono,
-                        color = palette.primary,
+                        text = if (isPlaying) "STOP" else "PREVIEW",
+                        style = JarvisTypography.statusMono.copy(fontSize = 9.sp),
+                        color = if (isPlaying) palette.cyan else palette.accent,
                         modifier = Modifier
                             .clickable(
                                 interactionSource = remember { MutableInteractionSource() },
