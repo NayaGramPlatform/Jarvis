@@ -1,5 +1,6 @@
 package org.nayagram.mirahai.ui.home
 
+import org.nayagram.mirahai.BuildConfig
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -153,7 +154,7 @@ fun HomeScreen(
                 color = statusColor, textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth().combinedClickable(
                     interactionSource = remember { MutableInteractionSource() }, indication = null,
-                    onClick = {}, onLongClick = { debugVisible = !debugVisible; if (!debugVisible) debugState = null }
+                    onClick = {}, onLongClick = if (BuildConfig.DEBUG) ({ debugVisible = !debugVisible; if (!debugVisible) debugState = null }) else null
                 ).padding(horizontal = 8.dp, vertical = 8.dp)
             )
             Text(
@@ -192,7 +193,7 @@ fun HomeScreen(
             Spacer(Modifier.height(13.dp))
             Text("BENGALI  ·  ENGLISH     •     POWERED BY FIREBASE AI", style = JarvisTypography.statusMono.copy(fontSize = 8.sp, letterSpacing = 0.8.sp), color = palette.secondary.copy(alpha = 0.8f), textAlign = TextAlign.Center)
 
-            if (debugVisible) {
+            if (BuildConfig.DEBUG && debugVisible) {
                 Spacer(Modifier.height(8.dp))
                 Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
