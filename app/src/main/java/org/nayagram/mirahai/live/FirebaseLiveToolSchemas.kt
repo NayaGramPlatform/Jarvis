@@ -179,7 +179,7 @@ object FirebaseLiveToolSchemas {
         ),
         ToolSchemaSpec(
             name = "set_voice",
-            description = "Switch Jarvis's voice to one of the 8 built-in voices.",
+            description = "Switch Mirah AI's voice to one of the 8 built-in voices.",
             parameters = mapOf(
                 "name" to ParamSchemaSpec("string", "Voice name", JarvisConstants.ALL_VOICES)
             ),
