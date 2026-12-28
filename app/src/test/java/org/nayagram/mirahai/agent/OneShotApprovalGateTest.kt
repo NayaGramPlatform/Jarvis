@@ -222,4 +222,48 @@ class OneShotApprovalGateTest {
             gate.stage(call, "Set another timer")
         }
     }
+
+    @Test
+    fun concurrentConsumersCanUseOneApprovalOnlyOnce() {
+        val gate = OneShotApprovalGate(newId = { "approval-concurrent-consume" })
+        val call = AgentToolCall("open_url", mapOf("url" to "https://example.com"))
+        val pending = gate.stage(call, "Open example.com")
+        assertTrue(gate.approveFromTrustedUi(pending.approvalId))
+
+        val workerCount = 12
+        val ready = java.util.concurrent.CountDownLatch(workerCount)
+        val start = java.util.concurrent.CountDownLatch(1)
+        val pool = java.util.concurrent.Executors.newFixedThreadPool(workerCount)
+        try {
+            val attempts = (1..workerCount).map {
+                pool.submit<Boolean> {
+                    ready.countDown()
+                    check(start.await(5, java.util.concurrent.TimeUnit.SECONDS))
+                    gate.consume(pending.approvalId, call) != null
+                }
+            }
+
+            assertTrue("All consumers should be ready", ready.await(5, java.util.concurrent.TimeUnit.SECONDS))
+            start.countDown()
+            val successfulConsumes = attempts.count { it.get(5, java.util.concurrent.TimeUnit.SECONDS) }
+            assertEquals("Exactly one concurrent consumer may win", 1, successfulConsumes)
+            assertNull(gate.consume(pending.approvalId, call))
+        } finally {
+            start.countDown()
+            pool.shutdownNow()
+        }
+    }
+
+    @Test
+    fun cancellingApprovedActionWinsAgainstLaterConsume() {
+        val gate = OneShotApprovalGate(newId = { "approval-cancel-after-approve" })
+        val call = AgentToolCall("set_timer", mapOf("seconds" to "45"))
+        val pending = gate.stage(call, "Set a timer")
+
+        assertTrue(gate.approveFromTrustedUi(pending.approvalId))
+        gate.cancel(pending.approvalId)
+
+        assertNull(gate.consume(pending.approvalId, call))
+    }
+
 }
