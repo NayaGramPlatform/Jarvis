@@ -182,9 +182,18 @@ class ToolDispatcher(
             "task_done" -> {
                 val summary = args.str("summary")
                 resetTaskState()
+                // This tool only closes the model's task loop. It cannot
+                // independently prove that the requested external/device state
+                // was achieved; the final inspected screen is the evidence.
                 JsonObject().apply {
                     addProperty("ok", true)
+                    addProperty("status", "verification_required")
+                    addProperty("verified", false)
                     addProperty("summary", summary)
+                    addProperty(
+                        "message",
+                        "Task loop closed. Completion is not verified by this tool; report success only if the observed result already proves it."
+                    )
                 }
             }
             else -> fail("unknown_tool", "Unknown tool: $name")
