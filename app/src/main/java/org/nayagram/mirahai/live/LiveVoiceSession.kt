@@ -76,6 +76,10 @@ class LiveVoiceSession(
     @Volatile
     private var setupCompleted = false
 
+    // Serializes client replacement/teardown with callbacks that enqueue audio.
+    // This prevents an old socket callback from feeding the replacement session.
+    private val clientLock = Any()
+
     @Volatile
     private var client: LiveTransportClient? = null
     private var silenceWatchJob: Job? = null
@@ -161,7 +165,13 @@ class LiveVoiceSession(
             context = context,
             scope = scope
         )
-        client = newClient
+        synchronized(clientLock) {
+            if (!active.get()) {
+                newClient.close(1000, "session_inactive")
+                return
+            }
+            client = newClient
+        }
 
         val languagePref = prefs.getLanguage()
         val prompt = PromptBuilder.build(
@@ -188,10 +198,12 @@ class LiveVoiceSession(
                 }
 
                 override fun onAudioChunk(pcmBytes: ByteArray) {
-                    if (client !== newClient) return
-                    if (!active.get()) return
-                    markActivity()
-                    pcmPlayer.enqueue(pcmBytes)
+                    // Keep identity validation and enqueue atomic against reconnect/stop.
+                    synchronized(clientLock) {
+                        if (!active.get() || client !== newClient) return
+                        markActivity()
+                        pcmPlayer.enqueue(pcmBytes)
+                    }
                 }
 
                 override fun onInterrupted() {
@@ -343,8 +355,11 @@ class LiveVoiceSession(
 
         // Detach the old session before closing it. Async callbacks from OkHttp or
         // Firebase Live must never terminate or mutate the replacement session.
-        val previous = client
-        client = null
+        val previous = synchronized(clientLock) {
+            val old = client
+            client = null
+            old
+        }
         previous?.close(1000, "reconnect")
 
         if (active.get()) {
@@ -372,8 +387,12 @@ class LiveVoiceSession(
         if (!active.getAndSet(false)) return
         silenceWatchJob?.cancel()
         silenceWatchJob = null
-        runCatching { client?.close(1000, "session_end") }
-        client = null
+        val previous = synchronized(clientLock) {
+            val old = client
+            client = null
+            old
+        }
+        runCatching { previous?.close(1000, "session_end") }
         micRecorder.stop()
         pcmPlayer.stop()
         audioRouter.release()
