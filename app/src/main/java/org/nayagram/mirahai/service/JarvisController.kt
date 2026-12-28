@@ -275,7 +275,9 @@ class JarvisController private constructor(context: Context) {
 
     private fun onWakePhraseDetected() {
         micExecutor.execute {
+            // A queued wake callback must not reopen the mic after the user disabled wake word.
             wakeWordEngine.stopSync()
+            if (!prefs.isWakeWordEnabled() || !hasRecordAudioPermission()) return@execute
             if (prefs.getApiKey().isNullOrBlank()) {
                 showTransientError("add your api key in settings")
                 if (prefs.isWakeWordEnabled() && hasRecordAudioPermission()) {
