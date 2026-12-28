@@ -70,25 +70,31 @@ class WakeWordEngine(private val context: Context) {
 
             val thread = Thread({
                 val buffer = ByteArray(READ_BYTES)
-                while (running.get()) {
-                    val read = record.read(buffer, 0, buffer.size)
-                    if (read <= 0) {
-                        if (running.get()) Thread.sleep(10)
-                        continue
-                    }
-                    // Ignore partialResult completely; only fire on finalized exact matches.
-                    if (rec.acceptWaveForm(buffer, read)) {
-                        val text = extractText(rec.result)
-                        if (text in JarvisConstants.WAKE_PHRASES &&
-                            running.compareAndSet(true, false)
-                        ) {
-                            // Release the wake-word recorder and recognizer on this worker
-                            // before notifying the controller to open the live microphone.
-                            stopSync()
-                            onWakeDetected()
-                            break
+                try {
+                    while (running.get()) {
+                        val read = record.read(buffer, 0, buffer.size)
+                        if (read <= 0) {
+                            if (running.get()) Thread.sleep(10)
+                            continue
+                        }
+                        // Ignore partialResult completely; only fire on finalized exact matches.
+                        if (rec.acceptWaveForm(buffer, read)) {
+                            val text = extractText(rec.result)
+                            if (text in JarvisConstants.WAKE_PHRASES &&
+                                running.compareAndSet(true, false)
+                            ) {
+                                // Release the wake-word recorder and recognizer on this worker
+                                // before notifying the controller to open the live microphone.
+                                stopSync()
+                                onWakeDetected()
+                                break
+                            }
                         }
                     }
+                } catch (_: Throwable) {
+                    val shouldReport = running.getAndSet(false)
+                    stopSync()
+                    if (shouldReport) onError("wake mic failed")
                 }
             }, "MirahWakeWord")
             recordThread = thread
