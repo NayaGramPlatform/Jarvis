@@ -1,7 +1,7 @@
 # Mirah AI — Google Play Console Upload Guide
 
 **Package:** `org.nayagram.mirahai`  
-**Current source version:** `1.0.3` (`versionCode = 4`)  
+**Current source version:** `1.0.3` (`versionCode = 5`)  
 **Target SDK:** `35`  
 **Minimum SDK:** `26`
 
