@@ -80,7 +80,7 @@ fun AssistantPickerScreen(
                         )
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(persona.displayName, style = JarvisTypography.titleLight, color = palette.primary)
-                            Text("AI CHARACTER PROFILE", style = JarvisTypography.statusMono.copy(fontSize = 8.sp), color = palette.secondary)
+                            Text(persona.roleLabel, style = JarvisTypography.statusMono.copy(fontSize = 8.sp), color = palette.secondary)
                         }
                     }
                     Text(
