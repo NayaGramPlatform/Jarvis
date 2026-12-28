@@ -265,6 +265,7 @@ class OneShotApprovalGateTest {
 
         assertNull(gate.consume(pending.approvalId, call))
     }
+
     @Test
     fun concurrentApprovalAndCancellationCannotLeaveConsumableEntry() {
         repeat(40) { iteration ->
@@ -329,4 +330,4 @@ class OneShotApprovalGateTest {
         }
     }
 
-}}
+}
