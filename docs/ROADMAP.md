@@ -1,49 +1,49 @@
-# Jarvis Roadmap and Verified Status
+# Mirah AI Roadmap and Verified Status
 
-Last reviewed: 2026-12-27
+Last reviewed: 2026-12-28  
+Active branch: `JMasterT`  
+Current app version: `1.0.2` (`versionCode = 3`)
 
-This roadmap distinguishes repository changes from features that have passed build, test, or device verification.
+This document separates source implementation, CI evidence, and real-device verification. A green build is not proof of a working physical-device experience.
 
 ## Completed source/repository work
 
-- [x] Restore the Android Gradle project at repository root.
-- [x] Set `JMasterT` as the default branch and merge the Android project-layout restoration.
-- [x] Include the Gradle wrapper, app module, manifest, resources, Kotlin sources, and Vosk model assets.
-- [x] Exclude machine-specific `local.properties` and the hard-coded local AAPT2 override.
-- [x] Add Agent Core authorization primitives, one-shot approval gate, and a reusable confirmation dialog.
-- [x] Add architecture, registry test-plan, and consent-boundary audit documentation.
-- [x] Add reusable source ZIP validation code and 28 standard-library tests.
-- [x] Configure the Android workflow to run on pushes and pull requests targeting `JMasterT`, with validator tests before Android unit tests and debug APK build.
-- [x] Keep workflow permissions read-only and disable persisted checkout credentials.
+- [x] Android Gradle project, app module, wrapper, manifest, resources, and Vosk model assets.
+- [x] Firebase AI Logic Android foundation and build-specific App Check providers.
+- [x] Firebase-backed chat client and bilingual chat UI integration, conversation archive, attachment validation, and bounded context restoration.
+- [x] Gemini Live WebSocket voice session, offline wake phrase, custom PCM capture/playback, persona voice selection, and reconnect handling.
+- [x] Fail-closed device-action dispatcher and trusted confirmation primitives; model-supplied consent is not authorization.
+- [x] Local opt-in memory and user-controlled deletion controls.
+- [x] Debug and signed release GitHub Actions workflows.
+- [x] PCM worker-safe AudioTrack shutdown in commit `bdaae6295c9769acc66796c5ea049aee470c0a17`.
 
-## Verification still required
+## Latest CI evidence
 
-- [ ] Observe the Python validator test job pass on a provisioned GitHub runner.
-- [ ] Observe `:app:testDebugUnitTest` pass on GitHub Actions.
-- [ ] Complete a clean `:app:assembleDebug` build and verify APK checksum/artifact.
-- [ ] Install and test on physical Android devices and supported Android versions.
-- [ ] Integrate trusted one-shot approval end-to-end with the live tool dispatcher and prove model-supplied consent cannot authorize actions.
-- [ ] Add executable tests for AgentToolRegistry, approval replay/tampering/expiry, cancellation, and dispatcher integration.
-- [ ] Review Vosk model and dependency licences/notices.
-- [ ] Complete privacy/data-flow, Accessibility disclosure, and Play policy review.
+- [x] Release workflow run [52202003615](https://github.com/NayaGramPlatform/Jarvis/actions/runs/52202003615) completed successfully for the latest commit.
+- [ ] Debug workflow run [52202003622](https://github.com/NayaGramPlatform/Jarvis/actions/runs/52202003622): source ZIP validation, Android layout validation, and JVM unit tests passed; debug APK build was still in progress at review time. Confirm final build, checksum, and artifact upload before marking complete.
+- [ ] Install and test the latest APK on physical Android devices.
 
-## Agent capability roadmap
+## Next engineering priorities
 
-1. Connect Gemini Live tool proposals to the allow-listed AgentToolRegistry. The model may propose an action but must never authorize or execute it directly.
-2. Implement harmless read-only local tools first, with strict argument validation and visible results.
-3. Integrate consequential actions only after trusted confirmation is connected and tested; require exact-action/target binding, expiry, one-time consumption, and permission checks.
-4. Add user-started MediaProjection only with Android system consent, persistent visible capture status, and a clear stop action.
-5. Keep Accessibility optional, disclosed, scoped, and disabled until the user explicitly enables it.
-6. Add user-controlled task/history storage with clear and delete controls.
+1. Complete and verify the latest debug APK CI run and artifact.
+2. Prototype Firebase AI Logic Live API in a separate adapter; it is Preview. Keep the existing WebSocket fallback until end-to-end parity is demonstrated.
+3. Verify microphone ownership and audio routing across wake-word, live conversation, interruptions, Bluetooth, speaker, and session shutdown.
+4. Expand tests for approval replay, expiry, tampering, cancellation, and dispatcher integration.
+5. Test Firebase App Check / Play Integrity on real debug and Play-installed release builds.
+6. Audit privacy disclosures, data deletion, logs, third-party model/dependency notices, and Play Console declarations.
+
+## Safety and consent invariants
+
+- Model proposals, tool arguments, spoken acknowledgements, and generated summaries are never trusted user authorization.
+- Consequential device actions remain blocked unless the trusted in-app confirmation path explicitly approves the exact action and target.
+- Never automate banking, payment, wallet, authenticator, or password-manager flows; never enter passwords, PINs, card security codes, or identity numbers.
+- Accessibility and screen capture remain optional, disclosed, and permission-gated.
 
 ## Release blockers
 
-- Successful clean CI build and device validation.
-- End-to-end trusted confirmation and executable security tests.
-- Review of API-key handling, provider data transmission, logs, and listening/recording indicators.
-- Third-party model/dependency licensing and notices.
-- Privacy policy, accurate store disclosures, versioning, protected signing, and release checklist.
-
-## Branch hygiene
-
-The repository default branch is `JMasterT`. The old feature branches may contain historical commits and should not be wholesale merged where they diverge from the current default branch. Only reviewed, missing changes should be transferred.
+- Latest debug build and artifact verification.
+- Firebase Live Voice migration decision and full device-level test coverage (or an explicit decision to retain the legacy voice path).
+- End-to-end security tests for trusted approval.
+- Physical-device validation across supported Android versions and audio routes.
+- Firebase App Check / Play Integrity production verification.
+- Privacy, licensing, and Play Console compliance review.
