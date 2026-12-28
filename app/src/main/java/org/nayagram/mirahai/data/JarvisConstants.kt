@@ -27,4 +27,11 @@ object JarvisConstants {
         "Orus",
         "Zephyr"
     )
+
+    /** Returns the canonical built-in voice name, or null for unsupported input. */
+    fun resolveVoiceName(input: String): String? {
+        val candidate = input.trim()
+        if (candidate.isEmpty()) return null
+        return ALL_VOICES.firstOrNull { it.equals(candidate, ignoreCase = true) }
+    }
 }
