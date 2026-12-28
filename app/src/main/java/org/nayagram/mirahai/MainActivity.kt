@@ -203,7 +203,7 @@ class MainActivity : ComponentActivity() {
 
                             Route.ASSISTANT_PICKER -> AssistantPickerScreen(
                                 selectedPersona = selectedPersona,
-                                onSelectPersona = { controller.prefs.setPersona(it) },
+                                onSelectPersona = { controller.selectAssistantPersona(it) },
                                 onBack = { route = Route.SETTINGS }
                             )
 
