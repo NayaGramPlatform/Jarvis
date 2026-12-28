@@ -76,11 +76,7 @@ class GeminiLiveClient(
 
             override fun onFailure(ws: WebSocket, t: Throwable, response: Response?) {
                 val httpCode = response?.code
-                val msg = when {
-                    httpCode != null -> "http $httpCode"
-                    !t.message.isNullOrBlank() -> t.message!!.take(32).lowercase()
-                    else -> "socket failed"
-                }
+                val msg = LiveVoiceSessionPolicy.classifyConnectionError(httpCode, t.message)
                 val isTransient = httpCode == null || httpCode >= 500 || httpCode == 429
                 listener.onFailure(msg, isTransient)
             }
@@ -262,10 +258,15 @@ class GeminiLiveClient(
             .pingInterval(20, TimeUnit.SECONDS)
             .build()
 
-        suspend fun testConnection(apiKey: String): Boolean {
+        data class ConnectionTestResult(val ok: Boolean, val status: String)
+
+        suspend fun testConnection(apiKey: String): Boolean =
+            testConnectionDetailed(apiKey).ok
+
+        suspend fun testConnectionDetailed(apiKey: String): ConnectionTestResult {
             val trimmed = apiKey.trim()
-            if (trimmed.isEmpty()) return false
-            val result = CompletableDeferred<Boolean>()
+            if (trimmed.isEmpty()) return ConnectionTestResult(false, "api key is empty")
+            val result = CompletableDeferred<ConnectionTestResult>()
             val client = GeminiLiveClient()
             client.connect(
                 apiKey = trimmed,
@@ -274,7 +275,7 @@ class GeminiLiveClient(
                 includeTools = false,
                 listener = object : Listener {
                     override fun onSetupComplete() {
-                        result.complete(true)
+                        result.complete(ConnectionTestResult(true, "connected"))
                     }
                     override fun onAudioChunk(pcmBytes: ByteArray) {}
                     override fun onInterrupted() {}
@@ -283,16 +284,23 @@ class GeminiLiveClient(
                     override fun onToolCalls(calls: List<FunctionCallItem>) {}
                     override fun onGoAway() {}
                     override fun onClosed(code: Int, reason: String) {
-                        result.complete(false)
+                        val status = if (code == 1000) "closed before ready" else "ws $code"
+                        result.complete(ConnectionTestResult(false, status))
                     }
                     override fun onFailure(errorSummary: String, isTransient: Boolean) {
-                        result.complete(false)
+                        result.complete(
+                            ConnectionTestResult(
+                                false,
+                                LiveVoiceSessionPolicy.sanitizeErrorSummary(errorSummary, "connection failed")
+                            )
+                        )
                     }
                 }
             )
-            val ok = withTimeoutOrNull(9_000L) { result.await() } ?: false
+            val outcome = withTimeoutOrNull(9_000L) { result.await() }
+                ?: ConnectionTestResult(false, "connection timed out")
             client.close()
-            return ok
+            return outcome
         }
     }
 }

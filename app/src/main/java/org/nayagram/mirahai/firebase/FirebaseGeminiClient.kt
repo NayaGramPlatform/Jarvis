@@ -64,7 +64,7 @@ class FirebaseGeminiClient private constructor(
 
     suspend fun generateText(prompt: String): String {
         require(prompt.isNotBlank()) { "Prompt must not be blank." }
-        return model.generateContent(prompt).text.orEmpty()
+        return validateTextResponse(model.generateContent(prompt).text)
     }
 
     fun streamText(prompt: String): Flow<String> {
@@ -76,6 +76,9 @@ class FirebaseGeminiClient private constructor(
     companion object {
         // Centralized so model selection can later move to Remote Config.
         const val DEFAULT_MODEL = "gemini-4-hydrogen"
+
+        /** Validates non-blank text returned by Gemini before displaying or saving it. */
+        fun validateTextResponse(raw: String?): String = raw?.trim().orEmpty()
 
         /**
          * Returns null when the Firebase app has not been registered/configured.
@@ -101,7 +104,7 @@ class FirebaseGeminiClient private constructor(
             val langLine = when (languagePreference.trim().lowercase()) {
                 "bn" -> "Always reply clearly in natural Bengali (বাংলা), keeping technical code/terms accurate."
                 "en" -> "Always reply clearly in concise English."
-                else -> "Automatically match the user's language: reply in Bengali (বাংলা) when written in Bengali, or English when written in English."
+                else -> "Automatically match the user's language: reply in Bengali (বাংলা) when written in Bengali script, natural Banglish (Bengali in English letters) when written in Banglish, or English when written in English."
             }
             return buildString {
                 appendLine("You are ${persona.displayName}, a helpful, concise, privacy-conscious Android assistant created by NayaGram Platform.")

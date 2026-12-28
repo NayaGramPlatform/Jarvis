@@ -4,6 +4,7 @@ import kotlinx.coroutines.CancellationException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 
 class ChatConversationLogicTest {
@@ -65,5 +66,18 @@ class ChatConversationLogicTest {
 
         val redacted = ChatErrorFormatter.format(RuntimeException("Key AIza123456789012345678901234567890"), "en-US")
         assertTrue(!redacted.contains("AIza"))
+    }
+
+    @Test
+    fun classifiesTimeoutQuotaAuthAndUnavailableErrors() {
+        assertEquals(ChatErrorKind.TIMEOUT, ChatErrorFormatter.classify(SocketTimeoutException("read timed out")))
+        assertEquals(ChatErrorKind.QUOTA, ChatErrorFormatter.classify(RuntimeException("HTTP 429 RESOURCE_EXHAUSTED")))
+        assertEquals(ChatErrorKind.AUTH, ChatErrorFormatter.classify(RuntimeException("401 API_KEY_INVALID")))
+        assertEquals(ChatErrorKind.MODEL_UNAVAILABLE, ChatErrorFormatter.classify(RuntimeException("503 overloaded")))
+
+        val bnTimeout = ChatErrorFormatter.format(SocketTimeoutException("timed out"), "bn-BD")
+        val enQuota = ChatErrorFormatter.format(RuntimeException("429 quota"), "en-US")
+        assertTrue(bnTimeout.contains("সময়"))
+        assertTrue(enQuota.contains("Rate limit", ignoreCase = true))
     }
 }

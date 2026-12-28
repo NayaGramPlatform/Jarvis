@@ -9,6 +9,7 @@ import org.nayagram.mirahai.data.JarvisPreferences
 import org.nayagram.mirahai.agent.AgentToolCall
 import org.nayagram.mirahai.agent.OneShotApprovalGate
 import org.nayagram.mirahai.live.LiveVoiceSession
+import org.nayagram.mirahai.live.LiveVoiceState
 import org.nayagram.mirahai.tools.ToolApprovalFormatter
 import org.nayagram.mirahai.tools.ToolDispatcher
 import org.nayagram.mirahai.ui.orb.OrbState
@@ -64,6 +65,9 @@ class JarvisController private constructor(context: Context) {
 
     private val _orbState = MutableStateFlow(OrbState.STANDBY)
     val orbState: StateFlow<OrbState> = _orbState.asStateFlow()
+
+    private val _liveVoiceState = MutableStateFlow(LiveVoiceState.DISCONNECTED)
+    val liveVoiceState: StateFlow<LiveVoiceState> = _liveVoiceState.asStateFlow()
 
     private val _audioLevel = MutableStateFlow(0f)
     val audioLevel: StateFlow<Float> = _audioLevel.asStateFlow()
@@ -268,6 +272,11 @@ class JarvisController private constructor(context: Context) {
         JarvisForegroundService.updateNotificationState(appContext, taskRunning = false)
     }
 
+    /** Interrupts Mirah's current spoken reply while keeping the live session connected. */
+    fun stopSpeaking() {
+        activeSession?.stopSpeaking()
+    }
+
     fun stopAll() {
         clearActionApproval()
         toolDispatcher.cancel()
@@ -276,6 +285,7 @@ class JarvisController private constructor(context: Context) {
             activeSession = null
             wakeWordEngine.stopSync()
             _orbState.value = OrbState.STANDBY
+            _liveVoiceState.value = LiveVoiceState.DISCONNECTED
             _audioLevel.value = 0f
             _phoneTaskRunning.value = false
         }
@@ -315,7 +325,8 @@ class JarvisController private constructor(context: Context) {
                 }
             },
             onError = { err -> showTransientError(err) },
-            onSessionFinished = { handleSessionFinished() }
+            onSessionFinished = { handleSessionFinished() },
+            onLiveStateChanged = { state -> _liveVoiceState.value = state }
         )
         activeSession = session
         session.start()
@@ -325,6 +336,9 @@ class JarvisController private constructor(context: Context) {
         micExecutor.execute {
             activeSession = null
             _orbState.value = OrbState.STANDBY
+            if (_liveVoiceState.value != LiveVoiceState.ERROR) {
+                _liveVoiceState.value = LiveVoiceState.DISCONNECTED
+            }
             _audioLevel.value = 0f
             _phoneTaskRunning.value = false
             if (prefs.isWakeWordEnabled() && hasRecordAudioPermission()) {
@@ -344,6 +358,9 @@ class JarvisController private constructor(context: Context) {
             errorClearJob = launch {
                 delay(4_500L)
                 _transientError.value = null
+                if (activeSession == null && _liveVoiceState.value == LiveVoiceState.ERROR) {
+                    _liveVoiceState.value = LiveVoiceState.DISCONNECTED
+                }
             }
         }
     }

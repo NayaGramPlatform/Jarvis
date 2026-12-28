@@ -49,4 +49,17 @@ class PromptBuilderTest {
         assertTrue(prompt.contains("dedicated API/OAuth integration only when"))
         assertTrue(prompt.contains("does not grant permission to send messages"))
     }
+
+    @Test
+    fun promptSupportsBanglaEnglishAndBanglishAndPreservesAllPersonas() {
+        val mirahPrompt = PromptBuilder.build(userName = "", language = "auto", persona = AssistantPersona.MIRAH)
+        val mayaPrompt = PromptBuilder.build(userName = "", language = "auto", persona = AssistantPersona.JARIF)
+        val azirPrompt = PromptBuilder.build(userName = "", language = "auto", persona = AssistantPersona.AZIR)
+
+        assertTrue(mirahPrompt.contains("You are MIRAH AI"))
+        assertTrue(mayaPrompt.contains("You are MAYA AI"))
+        assertTrue(azirPrompt.contains("You are AZIR AI"))
+        assertTrue(mirahPrompt.contains("Bengali (বাংলা)"))
+        assertTrue(mirahPrompt.contains("Banglish"))
+    }
 }

@@ -103,6 +103,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             val isDark by controller.prefs.isDarkThemeFlow.collectAsState()
             val orbState by controller.orbState.collectAsState()
+            val liveVoiceState by controller.liveVoiceState.collectAsState()
             val audioLevel by controller.audioLevel.collectAsState()
             val hasApiKey by controller.prefs.hasApiKeyFlow.collectAsState()
             val useFirebaseLiveVoice by controller.prefs.useFirebaseLiveVoiceFlow.collectAsState()
@@ -152,7 +153,14 @@ class MainActivity : ComponentActivity() {
                                 transientError = transientError,
                                 onOrbTap = { controller.toggleManualSession() },
                                 onOpenSettings = { route = Route.SETTINGS },
-                                onOpenChat = { route = Route.CHAT }
+                                onOpenChat = { route = Route.CHAT },
+                                liveVoiceState = liveVoiceState,
+                                selectedPersonaName = selectedPersona.displayName,
+                                selectedVoice = selectedVoice,
+                                onStopSpeaking = { controller.stopSpeaking() },
+                                onOpenVoicePicker = { route = Route.VOICE_PICKER },
+                                onOpenPersonaPicker = { route = Route.ASSISTANT_PICKER },
+                                onOpenIntegrations = { route = Route.INTEGRATION_MANAGER }
                             )
 
                             Route.SETTINGS -> SettingsScreen(

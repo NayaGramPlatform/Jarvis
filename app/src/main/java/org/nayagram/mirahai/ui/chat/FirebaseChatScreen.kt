@@ -531,7 +531,7 @@ fun FirebaseChatScreen(
                         Text("MIRAH AI  ·  CHAT", style = JarvisTypography.statusMono.copy(fontSize = 9.sp), color = palette.cyan)
                     }
                 }
-                Text("বাংলা  ·  EN", style = JarvisTypography.statusMono.copy(fontSize = 9.sp), color = palette.secondary)
+                Text("বাংলা · EN · BANGLISH", style = JarvisTypography.statusMono.copy(fontSize = 8.sp), color = palette.secondary)
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),

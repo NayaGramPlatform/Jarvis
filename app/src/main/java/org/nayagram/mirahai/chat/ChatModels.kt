@@ -118,30 +118,68 @@ object ConversationTitleFormatter {
     }
 }
 
+enum class ChatErrorKind {
+    CANCELLED,
+    TIMEOUT,
+    NETWORK,
+    APP_CHECK,
+    QUOTA,
+    AUTH,
+    MODEL_UNAVAILABLE,
+    UNKNOWN
+}
+
 object ChatErrorFormatter {
-    fun format(failure: Throwable, languageTag: String = "en-US"): String {
-        if (failure is CancellationException) {
-            return if (languageTag.startsWith("bn")) "অনুরোধটি বাতিল করা হয়েছে।" else "Request cancelled."
-        }
+    private val SECRET_REGEX = Regex("(AIza[0-9A-Za-z_\\-]{20,}|ghp_[0-9A-Za-z]{20,}|sk-[0-9A-Za-z_\\-]{20,})")
+
+    fun classify(failure: Throwable): ChatErrorKind {
+        if (failure is CancellationException) return ChatErrorKind.CANCELLED
         val msg = failure.message.orEmpty().lowercase()
-        val isBn = languageTag.startsWith("bn")
         return when {
-            failure is UnknownHostException || failure is SocketTimeoutException || failure is IOException ||
-                "network" in msg || "timeout" in msg || "unable to resolve host" in msg ->
+            failure is SocketTimeoutException || "timeout" in msg || "timed out" in msg || "deadline_exceeded" in msg ->
+                ChatErrorKind.TIMEOUT
+            failure is UnknownHostException || failure is IOException ||
+                "network" in msg || "unable to resolve host" in msg || "connection reset" in msg ->
+                ChatErrorKind.NETWORK
+            "app check" in msg || "appcheck" in msg || "attestation" in msg || "play integrity" in msg ->
+                ChatErrorKind.APP_CHECK
+            "quota" in msg || "429" in msg || "resource_exhausted" in msg || "rate limit" in msg ->
+                ChatErrorKind.QUOTA
+            "permission" in msg || "403" in msg || "unauthenticated" in msg || "401" in msg ||
+                "api_key_invalid" in msg || "invalid api key" in msg ->
+                ChatErrorKind.AUTH
+            "model not found" in msg || "404" in msg || "503" in msg || "unavailable" in msg || "overloaded" in msg ->
+                ChatErrorKind.MODEL_UNAVAILABLE
+            else -> ChatErrorKind.UNKNOWN
+        }
+    }
+
+    fun format(failure: Throwable, languageTag: String = "en-US"): String {
+        val isBn = languageTag.startsWith("bn")
+        return when (classify(failure)) {
+            ChatErrorKind.CANCELLED ->
+                if (isBn) "অনুরোধটি বাতিল করা হয়েছে।" else "Request cancelled."
+            ChatErrorKind.TIMEOUT ->
+                if (isBn) "উত্তর পেতে সময় বেশি লাগছে। আবার চেষ্টা করুন।"
+                else "Request timed out. Please try again."
+            ChatErrorKind.NETWORK ->
                 if (isBn) "ইন্টারনেট সংযোগ পাওয়া যাচ্ছে না। সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।"
                 else "Network error. Check your internet connection and retry."
-            "app check" in msg || "appcheck" in msg || "attestation" in msg || "play integrity" in msg ->
+            ChatErrorKind.APP_CHECK ->
                 if (isBn) "Firebase App Check যাচাই ব্যর্থ হয়েছে। কনফিগারেশন পরীক্ষা করুন।"
                 else "Firebase App Check verification failed. Please check app configuration."
-            "quota" in msg || "429" in msg || "resource_exhausted" in msg || "rate limit" in msg ->
+            ChatErrorKind.QUOTA ->
                 if (isBn) "ব্যবহারের সীমা পূর্ণ হয়েছে। কিছুক্ষণ পর আবার চেষ্টা করুন।"
                 else "Rate limit reached. Please wait a moment and try again."
-            "permission" in msg || "403" in msg || "unauthenticated" in msg || "401" in msg ->
+            ChatErrorKind.AUTH ->
                 if (isBn) "AI সেবায় প্রবেশের অনুমতি পাওয়া যায়নি। Firebase সেটিংস পরীক্ষা করুন।"
                 else "Access denied by Firebase AI Logic. Check project permissions."
-            else -> {
+            ChatErrorKind.MODEL_UNAVAILABLE ->
+                if (isBn) "AI মডেলটি এখন সাময়িকভাবে পাওয়া যাচ্ছে না। একটু পর আবার চেষ্টা করুন।"
+                else "The AI model is temporarily unavailable. Please try again shortly."
+            ChatErrorKind.UNKNOWN -> {
                 val safeDetail = failure.message
-                    ?.replace(Regex("AIza[0-9A-Za-z_\\-]{20,}"), "[redacted]")
+                    ?.replace(SECRET_REGEX, "[redacted]")
                     ?.filterNot { it.isISOControl() }
                     ?.trim()
                     ?.take(140)

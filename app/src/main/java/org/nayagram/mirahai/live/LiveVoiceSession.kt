@@ -31,7 +31,8 @@ class LiveVoiceSession(
     private val onAudioLevel: (Float) -> Unit,
     private val onPhoneTaskRunning: (Boolean) -> Unit,
     private val onError: (String) -> Unit,
-    private val onSessionFinished: () -> Unit
+    private val onSessionFinished: () -> Unit,
+    private val onLiveStateChanged: (LiveVoiceState) -> Unit = {}
 ) {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -44,12 +45,16 @@ class LiveVoiceSession(
             }
         },
         onPlaybackStateChanged = { playing ->
-            if (playing) {
+            val next = LiveVoiceSessionPolicy.onPlaybackChanged(
+                current = liveState,
+                isPlaying = playing,
+                toolRunning = toolRunning.get()
+            )
+            if (playing || (currentState == OrbState.SPEAKING && !toolRunning.get())) {
                 markActivity()
-                updateState(OrbState.SPEAKING)
-            } else if (currentState == OrbState.SPEAKING && !toolRunning.get()) {
-                markActivity()
-                updateState(OrbState.LISTENING)
+            }
+            if (next != liveState) {
+                updateLiveState(next)
             }
         }
     )
@@ -59,7 +64,11 @@ class LiveVoiceSession(
     private val pendingVoiceReconnect = AtomicBoolean(false)
 
     @Volatile
-    private var currentState: OrbState = OrbState.LISTENING
+    private var liveState: LiveVoiceState = LiveVoiceState.DISCONNECTED
+    @Volatile
+    private var currentState: OrbState = OrbState.STANDBY
+    @Volatile
+    private var sessionHadError = false
     @Volatile
     private var lastActivityMs: Long = SystemClock.elapsedRealtime()
     @Volatile
@@ -75,9 +84,9 @@ class LiveVoiceSession(
         if (!active.compareAndSet(false, true)) return
         val useFirebaseLive = prefs.useFirebaseLiveVoice()
         val apiKey = if (useFirebaseLive) null else prefs.getApiKey()
+        sessionHadError = false
         if (!LiveTransportConfig.isVoiceReady(useFirebaseLive, apiKey)) {
-            onError("add your api key in settings")
-            stopInternal(notify = true)
+            failAndStop("add your api key in settings")
             return
         }
 
@@ -85,7 +94,7 @@ class LiveVoiceSession(
         audioRouter.acquire()
         ChimePlayer.playConnectChime()
         pcmPlayer.start()
-        updateState(OrbState.LISTENING)
+        updateLiveState(LiveVoiceState.CONNECTING)
         markActivity()
 
         val micStarted = micRecorder.start(
@@ -103,12 +112,12 @@ class LiveVoiceSession(
                 }
             },
             onError = { err ->
-                onError(err)
-                stopInternal(notify = true)
+                failAndStop(err)
             }
         )
 
         if (!micStarted) {
+            sessionHadError = true
             stopInternal(notify = true)
             return
         }
@@ -120,6 +129,23 @@ class LiveVoiceSession(
     fun stop() {
         toolDispatcher.cancel()
         stopInternal(notify = true)
+    }
+
+    /**
+     * Interrupts current spoken playback immediately without ending the live session.
+     * Lets the user say the next request naturally in a continuous conversation.
+     */
+    fun stopSpeaking() {
+        if (!active.get()) return
+        markActivity()
+        pcmPlayer.interrupt()
+        onAudioLevel(0f)
+        val next = LiveVoiceSessionPolicy.onUserInterrupt(
+            current = liveState,
+            setupCompleted = setupCompleted,
+            toolRunning = toolRunning.get()
+        )
+        updateLiveState(next)
     }
 
     fun requestVoiceReconnect() {
@@ -157,7 +183,7 @@ class LiveVoiceSession(
                     reconnectCount = 0
                     markActivity()
                     if (!pcmPlayer.isPlaying() && !toolRunning.get()) {
-                        updateState(OrbState.LISTENING)
+                        updateLiveState(LiveVoiceState.LISTENING)
                     }
                 }
 
@@ -177,7 +203,7 @@ class LiveVoiceSession(
                         return
                     }
                     if (!toolRunning.get()) {
-                        updateState(OrbState.LISTENING)
+                        updateLiveState(LiveVoiceState.LISTENING)
                     }
                 }
 
@@ -222,7 +248,8 @@ class LiveVoiceSession(
                     }
                     if (code != 1000) {
                         val note = if (reason.isNotBlank()) "ws $code ${reason.take(20)}" else "ws $code"
-                        onError(note.lowercase())
+                        failAndStop(note)
+                        return
                     }
                     stopInternal(notify = true)
                 }
@@ -233,8 +260,7 @@ class LiveVoiceSession(
                     if (isTransient) {
                         scheduleTransientReconnect(newClient, errorSummary)
                     } else {
-                        onError(errorSummary)
-                        stopInternal(notify = true)
+                        failAndStop(errorSummary)
                     }
                 }
             }
@@ -252,7 +278,7 @@ class LiveVoiceSession(
 
             toolRunning.set(true)
             markActivity()
-            updateState(OrbState.THINKING)
+            updateLiveState(LiveVoiceState.THINKING)
 
             val hasPhoneTask = calls.any { toolDispatcher.isPhoneTaskTool(it.name) }
             if (hasPhoneTask) {
@@ -284,7 +310,7 @@ class LiveVoiceSession(
             if (active.get() && client === sourceClient && responses.isNotEmpty()) {
                 sourceClient.sendToolResponses(responses)
                 if (!pcmPlayer.isPlaying()) {
-                    updateState(OrbState.LISTENING)
+                    updateLiveState(if (setupCompleted) LiveVoiceState.LISTENING else LiveVoiceState.CONNECTING)
                 }
             }
         }
@@ -293,8 +319,7 @@ class LiveVoiceSession(
     private fun scheduleTransientReconnect(sourceClient: LiveTransportClient, reason: String) {
         if (!active.get() || client !== sourceClient) return
         if (reconnectCount >= MAX_RECONNECTS) {
-            onError(reason.take(32).lowercase())
-            stopInternal(notify = true)
+            failAndStop(reason)
             return
         }
         reconnectCount++
@@ -312,8 +337,7 @@ class LiveVoiceSession(
         val useFirebaseLive = prefs.useFirebaseLiveVoice()
         val apiKey = if (useFirebaseLive) null else prefs.getApiKey()
         if (!LiveTransportConfig.isVoiceReady(useFirebaseLive, apiKey)) {
-            onError("add your api key in settings")
-            stopInternal(notify = true)
+            failAndStop("add your api key in settings")
             return
         }
 
@@ -324,6 +348,7 @@ class LiveVoiceSession(
         previous?.close(1000, "reconnect")
 
         if (active.get()) {
+            updateLiveState(LiveVoiceState.CONNECTING)
             connectSocket(apiKey, useFirebaseLive)
         }
     }
@@ -354,18 +379,28 @@ class LiveVoiceSession(
         audioRouter.release()
         onPhoneTaskRunning(false)
         onAudioLevel(0f)
+        updateLiveState(LiveVoiceSessionPolicy.onStopped(sessionHadError))
         if (notify) {
             onSessionFinished()
         }
+    }
+
+    private fun failAndStop(rawError: String) {
+        sessionHadError = true
+        val safe = LiveVoiceSessionPolicy.sanitizeErrorSummary(rawError)
+        onError(safe)
+        stopInternal(notify = true)
     }
 
     private fun markActivity() {
         lastActivityMs = SystemClock.elapsedRealtime()
     }
 
-    private fun updateState(newState: OrbState) {
-        currentState = newState
-        onStateChanged(newState)
+    private fun updateLiveState(newState: LiveVoiceState) {
+        liveState = newState
+        currentState = newState.toOrbState()
+        onLiveStateChanged(newState)
+        onStateChanged(currentState)
     }
 
     companion object {

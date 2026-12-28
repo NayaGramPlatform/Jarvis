@@ -128,8 +128,8 @@ fun ApiKeyEntryView(
                 testing = true
                 testStatus = null
                 scope.launch {
-                    val ok = GeminiLiveClient.testConnection(draft)
-                    testStatus = if (ok) "ok" else "failed"
+                    val outcome = GeminiLiveClient.testConnectionDetailed(draft)
+                    testStatus = outcome.status
                     testing = false
                 }
             }
@@ -138,7 +138,7 @@ fun ApiKeyEntryView(
                 Text(
                     text = status,
                     style = JarvisTypography.statusMono,
-                    color = palette.primary
+                    color = if (status == "connected" || status == "ok") palette.emerald else palette.error
                 )
             }
         }

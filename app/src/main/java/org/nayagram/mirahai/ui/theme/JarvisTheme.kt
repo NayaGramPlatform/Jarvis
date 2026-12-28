@@ -26,35 +26,38 @@ data class JarvisPalette(
     val divider: Color,
     val isDark: Boolean,
     val surface: Color = background,
-    val accent: Color = Color(0xFF7C3AED),
+    val accent: Color = Color(0xFF2563EB),
     val cyan: Color = Color(0xFF0891B2),
+    val emerald: Color = Color(0xFF059669),
     val onAccent: Color = Color(0xFFFFFFFF),
     val error: Color = Color(0xFFDC2626)
 )
 
-/** Mirah AI dark theme: deep plum-night canvas, crisp white ink, violet & subtle cyan accents. */
+/** Mirah AI dark theme: deep navy canvas, slate-blue surfaces, cyan, blue & emerald accents. */
 val DarkJarvisPalette = JarvisPalette(
-    background = Color(0xFF0D0917),
-    surface = Color(0xFF171128),
-    primary = Color(0xFFF7F5FC),
-    secondary = Color(0xFFB4A9CF),
-    divider = Color(0xFF2D214A),
-    accent = Color(0xFF9B6DFF),
+    background = Color(0xFF050B16),
+    surface = Color(0xFF0C172B),
+    primary = Color(0xFFEFF6FF),
+    secondary = Color(0xFF94A3B8),
+    divider = Color(0xFF1C3052),
+    accent = Color(0xFF3B82F6),
     cyan = Color(0xFF22D3EE),
-    onAccent = Color(0xFF120924),
+    emerald = Color(0xFF10B981),
+    onAccent = Color(0xFF041122),
     error = Color(0xFFF87171),
     isDark = true
 )
 
-/** Mirah AI light theme: crisp white canvas, soft lilac surface, royal purple & subtle cyan accents. */
+/** Mirah AI light theme: crisp white canvas, cool mist surface, royal blue, cyan & emerald accents. */
 val LightJarvisPalette = JarvisPalette(
     background = Color(0xFFFFFFFF),
-    surface = Color(0xFFF6F3FF),
-    primary = Color(0xFF1A1033),
-    secondary = Color(0xFF5A4F75),
-    divider = Color(0xFFE3DCF2),
-    accent = Color(0xFF6D28D9),
+    surface = Color(0xFFF0F6FF),
+    primary = Color(0xFF0B192C),
+    secondary = Color(0xFF475569),
+    divider = Color(0xFFD5E3F5),
+    accent = Color(0xFF1D4ED8),
     cyan = Color(0xFF0891B2),
+    emerald = Color(0xFF059669),
     onAccent = Color(0xFFFFFFFF),
     error = Color(0xFFB91C1C),
     isDark = false
@@ -111,6 +114,8 @@ fun JarvisTheme(
             onPrimary = palette.onAccent,
             secondary = palette.cyan,
             onSecondary = palette.onAccent,
+            tertiary = palette.emerald,
+            onTertiary = palette.onAccent,
             background = palette.background,
             onBackground = palette.primary,
             surface = palette.surface,
@@ -126,6 +131,8 @@ fun JarvisTheme(
             onPrimary = palette.onAccent,
             secondary = palette.cyan,
             onSecondary = Color.White,
+            tertiary = palette.emerald,
+            onTertiary = Color.White,
             background = palette.background,
             onBackground = palette.primary,
             surface = palette.surface,

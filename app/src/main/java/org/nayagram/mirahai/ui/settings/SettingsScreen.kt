@@ -191,7 +191,7 @@ fun SettingsScreen(
         HairlineDivider()
         SettingsActionRow(
             label = "theme",
-            value = if (isDarkTheme) "plum dark" else "white",
+            value = if (isDarkTheme) "navy dark" else "white",
             onClick = { onToggleTheme(!isDarkTheme) }
         )
         HairlineDivider()
