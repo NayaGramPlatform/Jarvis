@@ -28,3 +28,6 @@ Thumbs.db
 *.apk
 *.aab
 *.ap_
+
+__pycache__/
+*.py[cod]
