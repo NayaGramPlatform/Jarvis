@@ -2,6 +2,7 @@ package org.nayagram.mirahai.live
 
 import android.content.Context
 import com.google.firebase.Firebase
+import com.google.firebase.ai.LiveGenerativeModel
 import com.google.firebase.ai.ai
 import com.google.firebase.ai.type.Content
 import com.google.firebase.ai.type.FunctionCallPart
@@ -9,7 +10,6 @@ import com.google.firebase.ai.type.FunctionResponsePart
 import com.google.firebase.ai.type.GenerativeBackend
 import com.google.firebase.ai.type.InlineData
 import com.google.firebase.ai.type.InlineDataPart
-import com.google.firebase.ai.LiveGenerativeModel
 import com.google.firebase.ai.type.LiveServerContent
 import com.google.firebase.ai.type.LiveServerGoAway
 import com.google.firebase.ai.type.LiveServerSetupComplete
@@ -34,9 +34,10 @@ import kotlinx.coroutines.sync.withLock
 import org.nayagram.mirahai.data.JarvisConstants
 import org.nayagram.mirahai.firebase.MirahFirebase
 import java.io.IOException
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Isolated prototype adapter bridging Firebase AI Logic Live API (`gemini-4-live`)
+ * Isolated adapter bridging Firebase AI Logic Live API (`gemini-4-live`)
  * to Mirah AI's existing `GeminiLiveClient.Listener` contract.
  *
  * SAFETY & OWNERSHIP GUARANTEES:
@@ -64,26 +65,31 @@ class FirebaseLiveVoiceAdapter(
     @Volatile private var receiveJob: Job? = null
     @Volatile private var listenerRef: GeminiLiveClient.Listener? = null
 
+    /**
+     * Connects a new Firebase Live session and returns its unique generation token,
+     * or -1L if validation/initialization failed synchronously.
+     */
     fun connect(
         voiceName: String,
         systemInstruction: String,
         languageCode: String? = null,
         includeTools: Boolean,
         listener: GeminiLiveClient.Listener
-    ) {
+    ): Long {
         val resolvedVoice = JarvisConstants.resolveVoiceName(voiceName)
             ?: run {
                 listener.onFailure("unsupported voice", isTransient = false)
-                return
+                return -1L
             }
 
         if (!MirahFirebase.initialize(context.applicationContext)) {
             listener.onFailure("firebase not configured", isTransient = false)
-            return
+            return -1L
         }
 
         close()
         val generation = guard.beginSession()
+        val setupNotified = AtomicBoolean(false)
         listenerRef = listener
 
         scope.launch {
@@ -102,10 +108,12 @@ class FirebaseLiveVoiceAdapter(
                 }
 
                 activeSession = session
-                listener.onSetupComplete()
+                if (setupNotified.compareAndSet(false, true)) {
+                    listener.onSetupComplete()
+                }
 
                 receiveJob = scope.launch {
-                    collectResponses(session, generation, listener)
+                    collectResponses(session, generation, setupNotified, listener)
                 }
             } catch (ce: CancellationException) {
                 throw ce
@@ -115,6 +123,8 @@ class FirebaseLiveVoiceAdapter(
                 }
             }
         }
+
+        return generation
     }
 
     private fun createLiveModel(
@@ -156,6 +166,7 @@ class FirebaseLiveVoiceAdapter(
     private suspend fun collectResponses(
         session: LiveSession,
         generation: Long,
+        setupNotified: AtomicBoolean,
         listener: GeminiLiveClient.Listener
     ) {
         try {
@@ -163,7 +174,11 @@ class FirebaseLiveVoiceAdapter(
                 if (!guard.isCurrent(generation)) return@collect
 
                 when (message) {
-                    is LiveServerSetupComplete -> listener.onSetupComplete()
+                    is LiveServerSetupComplete -> {
+                        if (setupNotified.compareAndSet(false, true)) {
+                            listener.onSetupComplete()
+                        }
+                    }
 
                     is LiveServerContent -> {
                         if (message.interrupted) {

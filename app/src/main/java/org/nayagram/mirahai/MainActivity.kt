@@ -99,6 +99,7 @@ class MainActivity : ComponentActivity() {
             val orbState by controller.orbState.collectAsState()
             val audioLevel by controller.audioLevel.collectAsState()
             val hasApiKey by controller.prefs.hasApiKeyFlow.collectAsState()
+            val useFirebaseLiveVoice by controller.prefs.useFirebaseLiveVoiceFlow.collectAsState()
             val maskedKey by controller.prefs.maskedApiKeyFlow.collectAsState()
             val selectedVoice by controller.prefs.voiceFlow.collectAsState()
             val selectedPersona by controller.prefs.personaFlow.collectAsState()
@@ -141,7 +142,7 @@ class MainActivity : ComponentActivity() {
                             Route.HOME -> HomeScreen(
                                 orbState = orbState,
                                 audioLevel = audioLevel,
-                                hasApiKey = hasApiKey,
+                                hasApiKey = hasApiKey || useFirebaseLiveVoice,
                                 transientError = transientError,
                                 onOrbTap = { controller.toggleManualSession() },
                                 onOpenSettings = { route = Route.SETTINGS },
@@ -154,10 +155,14 @@ class MainActivity : ComponentActivity() {
                                 selectedPersona = selectedPersona,
                                 selectedLanguage = selectedLanguage,
                                 memoryEnabled = memoryEnabled,
+                                useFirebaseLiveVoice = useFirebaseLiveVoice,
                                 wakeWordEnabled = wakeWordEnabled,
                                 isDarkTheme = isDark,
                                 onBack = { route = Route.HOME },
                                 onOpenApiKey = { route = Route.API_KEY },
+                                onToggleFirebaseLiveVoice = { enabled ->
+                                    controller.prefs.setUseFirebaseLiveVoice(enabled)
+                                },
                                 onOpenVoicePicker = { route = Route.VOICE_PICKER },
                                 onOpenPersonaPicker = { route = Route.ASSISTANT_PICKER },
                                 onCycleLanguage = {

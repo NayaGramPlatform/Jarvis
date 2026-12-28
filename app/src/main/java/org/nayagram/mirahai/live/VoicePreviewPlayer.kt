@@ -24,7 +24,7 @@ class VoicePreviewPlayer(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val generation = AtomicLong(0L)
 
-    @Volatile private var currentClient: GeminiLiveClient? = null
+    @Volatile private var currentClient: LiveTransportClient? = null
     @Volatile private var currentPlayer: PcmPlayer? = null
     @Volatile private var currentRouter: AudioSessionRouter? = null
     @Volatile private var timeoutJob: Job? = null
@@ -45,8 +45,9 @@ class VoicePreviewPlayer(
         }
         prefs.setVoice(resolvedVoice)
 
-        val apiKey = prefs.getApiKey()
-        if (apiKey.isNullOrBlank()) {
+        val useFirebaseLive = prefs.useFirebaseLiveVoice()
+        val apiKey = if (useFirebaseLive) null else prefs.getApiKey()
+        if (!LiveTransportConfig.isVoiceReady(useFirebaseLive, apiKey)) {
             onError("add your api key in settings")
             onState(null)
             return
@@ -55,7 +56,11 @@ class VoicePreviewPlayer(
         onState(resolvedVoice)
         val router = AudioSessionRouter(context).also { it.acquire() }
         val player = PcmPlayer(onLevel = {}, onPlaybackStateChanged = {}).also { it.start() }
-        val client = GeminiLiveClient()
+        val client = LiveTransportClient(
+            transport = LiveTransportConfig.resolveTransport(useFirebaseLive),
+            context = context,
+            scope = scope
+        )
 
         currentRouter = router
         currentPlayer = player
@@ -72,7 +77,8 @@ class VoicePreviewPlayer(
         client.connect(
             apiKey = apiKey,
             voiceName = resolvedVoice,
-            systemInstruction = "You are Jarvis. Speak concisely and naturally.",
+            systemInstruction = "You are Mirah AI. Speak concisely and naturally.",
+            languageCode = LiveTransportConfig.speechLanguageCode(prefs.getLanguage()),
             includeTools = false,
             listener = object : GeminiLiveClient.Listener {
                 override fun onSetupComplete() {
@@ -124,7 +130,7 @@ class VoicePreviewPlayer(
         )
     }
 
-    private fun isCurrent(id: Long, client: GeminiLiveClient): Boolean {
+    private fun isCurrent(id: Long, client: LiveTransportClient): Boolean {
         return generation.get() == id && currentClient === client
     }
 

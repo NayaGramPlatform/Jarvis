@@ -45,10 +45,12 @@ fun SettingsScreen(
     selectedPersona: AssistantPersona,
     selectedLanguage: String,
     memoryEnabled: Boolean,
+    useFirebaseLiveVoice: Boolean,
     wakeWordEnabled: Boolean,
     isDarkTheme: Boolean,
     onBack: () -> Unit,
     onOpenApiKey: () -> Unit,
+    onToggleFirebaseLiveVoice: (Boolean) -> Unit,
     onOpenVoicePicker: () -> Unit,
     onOpenPersonaPicker: () -> Unit,
     onCycleLanguage: () -> Unit,
@@ -105,6 +107,35 @@ fun SettingsScreen(
             value = maskedApiKey,
             onClick = onOpenApiKey
         )
+        HairlineDivider()
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null
+                ) { onToggleFirebaseLiveVoice(!useFirebaseLiveVoice) }
+                .padding(vertical = 18.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                Text(
+                    text = "firebase live (beta)",
+                    style = JarvisTypography.bodyLight,
+                    color = palette.primary
+                )
+                Text(
+                    text = if (useFirebaseLiveVoice) "gemini-4-live via App Check · off = WebSocket" else "off · using standard WebSocket fallback",
+                    style = JarvisTypography.statusMono.copy(fontSize = 10.sp),
+                    color = palette.secondary
+                )
+            }
+            MonochromeSwitch(
+                checked = useFirebaseLiveVoice,
+                onCheckedChange = onToggleFirebaseLiveVoice
+            )
+        }
         HairlineDivider()
         SettingsActionRow(
             label = "voice",

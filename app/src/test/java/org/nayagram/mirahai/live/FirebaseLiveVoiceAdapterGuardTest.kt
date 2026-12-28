@@ -34,4 +34,22 @@ class FirebaseLiveVoiceAdapterGuardTest {
         assertFalse(guard.isCurrent(gen2))
         assertEquals(-1L, guard.currentGeneration())
     }
+
+    @Test
+    fun transportSelectionAndApiKeyRulesAreSafe() {
+        assertEquals(LiveVoiceTransport.LEGACY_WEBSOCKET, LiveTransportConfig.resolveTransport(false))
+        assertEquals(LiveVoiceTransport.FIREBASE_AI_LOGIC, LiveTransportConfig.resolveTransport(true))
+
+        assertTrue(LiveTransportConfig.requiresApiKey(LiveVoiceTransport.LEGACY_WEBSOCKET))
+        assertFalse(LiveTransportConfig.requiresApiKey(LiveVoiceTransport.FIREBASE_AI_LOGIC))
+
+        assertFalse(LiveTransportConfig.isVoiceReady(useFirebaseLive = false, apiKey = null))
+        assertFalse(LiveTransportConfig.isVoiceReady(useFirebaseLive = false, apiKey = "   "))
+        assertTrue(LiveTransportConfig.isVoiceReady(useFirebaseLive = false, apiKey = "test-key"))
+        assertTrue(LiveTransportConfig.isVoiceReady(useFirebaseLive = true, apiKey = null))
+
+        assertEquals("bn-BD", LiveTransportConfig.speechLanguageCode("bn"))
+        assertEquals("en-US", LiveTransportConfig.speechLanguageCode("en"))
+        assertEquals(null, LiveTransportConfig.speechLanguageCode("auto"))
+    }
 }

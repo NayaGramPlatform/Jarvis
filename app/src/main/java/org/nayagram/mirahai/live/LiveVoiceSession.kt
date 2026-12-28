@@ -68,13 +68,14 @@ class LiveVoiceSession(
     private var setupCompleted = false
 
     @Volatile
-    private var client: GeminiLiveClient? = null
+    private var client: LiveTransportClient? = null
     private var silenceWatchJob: Job? = null
 
     fun start() {
         if (!active.compareAndSet(false, true)) return
-        val apiKey = prefs.getApiKey()
-        if (apiKey.isNullOrBlank()) {
+        val useFirebaseLive = prefs.useFirebaseLiveVoice()
+        val apiKey = if (useFirebaseLive) null else prefs.getApiKey()
+        if (!LiveTransportConfig.isVoiceReady(useFirebaseLive, apiKey)) {
             onError("add your api key in settings")
             stopInternal(notify = true)
             return
@@ -112,7 +113,7 @@ class LiveVoiceSession(
             return
         }
 
-        connectSocket(apiKey)
+        connectSocket(apiKey, useFirebaseLive)
         startSilenceWatchdog()
     }
 
@@ -125,15 +126,21 @@ class LiveVoiceSession(
         pendingVoiceReconnect.set(true)
     }
 
-    private fun connectSocket(apiKey: String) {
+    private fun connectSocket(apiKey: String?, useFirebaseLive: Boolean) {
         if (!active.get()) return
         setupCompleted = false
-        val newClient = GeminiLiveClient()
+        val transport = LiveTransportConfig.resolveTransport(useFirebaseLive)
+        val newClient = LiveTransportClient(
+            transport = transport,
+            context = context,
+            scope = scope
+        )
         client = newClient
 
+        val languagePref = prefs.getLanguage()
         val prompt = PromptBuilder.build(
             userName = prefs.getUserName(),
-            language = prefs.getLanguage(),
+            language = languagePref,
             persona = prefs.getPersona()
         )
 
@@ -141,6 +148,7 @@ class LiveVoiceSession(
             apiKey = apiKey,
             voiceName = prefs.getVoice(),
             systemInstruction = prompt,
+            languageCode = LiveTransportConfig.speechLanguageCode(languagePref),
             includeTools = true,
             listener = object : GeminiLiveClient.Listener {
                 override fun onSetupComplete() {
@@ -235,7 +243,7 @@ class LiveVoiceSession(
 
     private fun handleToolCalls(
         calls: List<GeminiLiveClient.FunctionCallItem>,
-        sourceClient: GeminiLiveClient
+        sourceClient: LiveTransportClient
     ) {
         scope.launch {
             // A reconnect can replace the socket while a tool is still running.
@@ -282,7 +290,7 @@ class LiveVoiceSession(
         }
     }
 
-    private fun scheduleTransientReconnect(sourceClient: GeminiLiveClient, reason: String) {
+    private fun scheduleTransientReconnect(sourceClient: LiveTransportClient, reason: String) {
         if (!active.get() || client !== sourceClient) return
         if (reconnectCount >= MAX_RECONNECTS) {
             onError(reason.take(32).lowercase())
@@ -301,17 +309,22 @@ class LiveVoiceSession(
     @Synchronized
     private fun reconnectQuietly() {
         if (!active.get()) return
-        val apiKey = prefs.getApiKey() ?: return
+        val useFirebaseLive = prefs.useFirebaseLiveVoice()
+        val apiKey = if (useFirebaseLive) null else prefs.getApiKey()
+        if (!LiveTransportConfig.isVoiceReady(useFirebaseLive, apiKey)) {
+            onError("add your api key in settings")
+            stopInternal(notify = true)
+            return
+        }
 
-        // Detach the old socket before closing it. OkHttp may deliver onClosed/onFailure
-        // asynchronously after close(); listener identity guards prevent stale callbacks
-        // from terminating or mutating the replacement session.
+        // Detach the old session before closing it. Async callbacks from OkHttp or
+        // Firebase Live must never terminate or mutate the replacement session.
         val previous = client
         client = null
         previous?.close(1000, "reconnect")
 
         if (active.get()) {
-            connectSocket(apiKey)
+            connectSocket(apiKey, useFirebaseLive)
         }
     }
 

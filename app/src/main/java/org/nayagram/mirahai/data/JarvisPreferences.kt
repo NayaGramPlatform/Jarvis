@@ -66,6 +66,9 @@ class JarvisPreferences(context: Context) {
     private val _languageFlow = MutableStateFlow(getLanguage())
     val languageFlow: StateFlow<String> = _languageFlow.asStateFlow()
 
+    private val _useFirebaseLiveVoiceFlow = MutableStateFlow(useFirebaseLiveVoice())
+    val useFirebaseLiveVoiceFlow: StateFlow<Boolean> = _useFirebaseLiveVoiceFlow.asStateFlow()
+
     fun getApiKey(): String? = securePrefs.getString(KEY_API_KEY, null)?.trim()?.ifBlank { null }
 
     fun setApiKey(rawKey: String) {
@@ -139,6 +142,23 @@ class JarvisPreferences(context: Context) {
         _languageFlow.value = normalized
     }
 
+    fun useFirebaseLiveVoice(): Boolean =
+        prefs.getBoolean(
+            KEY_USE_FIREBASE_LIVE_VOICE,
+            org.nayagram.mirahai.live.LiveTransportConfig.DEFAULT_USE_FIREBASE_LIVE
+        )
+
+    fun setUseFirebaseLiveVoice(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_USE_FIREBASE_LIVE_VOICE, enabled).apply()
+        _useFirebaseLiveVoiceFlow.value = enabled
+    }
+
+    fun isLiveVoiceConfigured(): Boolean =
+        org.nayagram.mirahai.live.LiveTransportConfig.isVoiceReady(
+            useFirebaseLive = useFirebaseLiveVoice(),
+            apiKey = getApiKey()
+        )
+
     fun hasShownBatteryPrompt(): Boolean = prefs.getBoolean(KEY_BATTERY_PROMPT_SHOWN, false)
 
     fun markBatteryPromptShown() {
@@ -169,6 +189,7 @@ class JarvisPreferences(context: Context) {
         private const val KEY_DARK_THEME = "dark_theme"
         private const val KEY_USER_NAME = "user_name"
         private const val KEY_LANGUAGE = "language"
+        private const val KEY_USE_FIREBASE_LIVE_VOICE = "use_firebase_live_voice"
         private const val KEY_BATTERY_PROMPT_SHOWN = "battery_prompt_shown"
     }
 }

@@ -125,7 +125,7 @@ class JarvisController private constructor(context: Context) {
                 showTransientError("mic permission needed")
                 return@execute
             }
-            if (prefs.getApiKey().isNullOrBlank()) {
+            if (!prefs.isLiveVoiceConfigured()) {
                 showTransientError("add your api key in settings")
                 return@execute
             }
@@ -278,7 +278,7 @@ class JarvisController private constructor(context: Context) {
             // A queued wake callback must not reopen the mic after the user disabled wake word.
             wakeWordEngine.stopSync()
             if (!prefs.isWakeWordEnabled() || !hasRecordAudioPermission()) return@execute
-            if (prefs.getApiKey().isNullOrBlank()) {
+            if (!prefs.isLiveVoiceConfigured()) {
                 showTransientError("add your api key in settings")
                 if (prefs.isWakeWordEnabled() && hasRecordAudioPermission()) {
                     wakeWordEngine.start(
