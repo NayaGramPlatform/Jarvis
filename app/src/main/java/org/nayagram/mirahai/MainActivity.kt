@@ -51,6 +51,7 @@ import org.nayagram.mirahai.service.JarvisController
 import org.nayagram.mirahai.ui.home.HomeScreen
 import org.nayagram.mirahai.ui.settings.AccessibilityExplainerView
 import org.nayagram.mirahai.ui.settings.ApiKeyEntryView
+import org.nayagram.mirahai.ui.settings.AssistantPickerScreen
 import org.nayagram.mirahai.data.AssistantPersona
 import org.nayagram.mirahai.data.ChatHistoryStore
 import org.nayagram.mirahai.data.MemoryPolicy
@@ -70,6 +71,7 @@ class MainActivity : ComponentActivity() {
         SETTINGS,
         API_KEY,
         VOICE_PICKER,
+        ASSISTANT_PICKER,
         MEMORY_PRIVACY,
         ACCESSIBILITY_EXPLAINER
     }
@@ -112,7 +114,7 @@ class MainActivity : ComponentActivity() {
 
             BackHandler(enabled = route != Route.HOME) {
                 route = when (route) {
-                    Route.API_KEY, Route.VOICE_PICKER, Route.MEMORY_PRIVACY, Route.ACCESSIBILITY_EXPLAINER -> Route.SETTINGS
+                    Route.API_KEY, Route.VOICE_PICKER, Route.ASSISTANT_PICKER, Route.MEMORY_PRIVACY, Route.ACCESSIBILITY_EXPLAINER -> Route.SETTINGS
                     Route.CHAT, Route.SETTINGS -> Route.HOME
                     Route.HOME -> Route.HOME
                 }
@@ -157,11 +159,7 @@ class MainActivity : ComponentActivity() {
                                 onBack = { route = Route.HOME },
                                 onOpenApiKey = { route = Route.API_KEY },
                                 onOpenVoicePicker = { route = Route.VOICE_PICKER },
-                                onCyclePersona = {
-                                    val personas = AssistantPersona.values()
-                                    val next = personas[(personas.indexOf(selectedPersona) + 1) % personas.size]
-                                    controller.prefs.setPersona(next)
-                                },
+                                onOpenPersonaPicker = { route = Route.ASSISTANT_PICKER },
                                 onCycleLanguage = {
                                     val langs = MemoryPolicy.SUPPORTED_LANGUAGES
                                     val next = langs[(langs.indexOf(selectedLanguage) + 1) % langs.size]
@@ -196,6 +194,12 @@ class MainActivity : ComponentActivity() {
                                     controller.prefs.clearApiKey()
                                 },
                                 onCancel = { route = Route.SETTINGS }
+                            )
+
+                            Route.ASSISTANT_PICKER -> AssistantPickerScreen(
+                                selectedPersona = selectedPersona,
+                                onSelectPersona = { controller.prefs.setPersona(it) },
+                                onBack = { route = Route.SETTINGS }
                             )
 
                             Route.VOICE_PICKER -> VoicePickerScreen(
