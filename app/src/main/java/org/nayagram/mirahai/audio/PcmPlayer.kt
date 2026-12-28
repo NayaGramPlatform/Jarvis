@@ -4,8 +4,6 @@ import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
 import android.os.Process
-import java.util.concurrent.LinkedBlockingQueue
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
@@ -22,7 +20,7 @@ class PcmPlayer(
     private data class AudioChunk(val generation: Int, val pcm: ByteArray)
 
     private val generation = AtomicInteger(0)
-    private val queue = LinkedBlockingQueue<AudioChunk>()
+    private val queue = BoundedAudioQueue<AudioChunk>(MAX_QUEUED_AUDIO_BYTES) { it.pcm.size }
     private val running = AtomicBoolean(false)
     private val activelyWriting = AtomicBoolean(false)
     private val lastAudioEndMs = AtomicLong(0L)
@@ -64,7 +62,7 @@ class PcmPlayer(
         val thread = Thread({
             Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
             while (running.get()) {
-                val chunk = queue.poll(50, TimeUnit.MILLISECONDS)
+                val chunk = queue.poll(POLL_INTERVAL_MS)
                 if (chunk == null) {
                     if (activelyWriting.getAndSet(false)) {
                         lastAudioEndMs.set(System.currentTimeMillis())
@@ -212,5 +210,8 @@ class PcmPlayer(
 
     companion object {
         const val SAMPLE_RATE = 24_000
+        // About two seconds of 24 kHz mono 16-bit PCM.
+        private const val MAX_QUEUED_AUDIO_BYTES = SAMPLE_RATE * 2 * 2
+        private const val POLL_INTERVAL_MS = 50L
     }
 }
