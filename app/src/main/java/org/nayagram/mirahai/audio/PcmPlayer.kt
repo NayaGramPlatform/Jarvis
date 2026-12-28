@@ -130,21 +130,57 @@ class PcmPlayer(
         running.set(false)
         generation.incrementAndGet()
         queue.clear()
-        runCatching { playThread?.join(500) }
+
+        // Detach the track immediately, but never release it while the audio
+        // worker may still be inside AudioTrack.write(). pause()/flush() asks
+        // the platform to unblock a pending write; cleanup then waits for the
+        // worker to exit before releasing the native audio resource.
+        val worker = playThread
         playThread = null
-        val t = track
+        val audioTrack = track
         track = null
-        if (t != null) {
+
+        if (audioTrack != null) {
             runCatching {
-                t.pause()
-                t.flush()
-                t.stop()
-                t.release()
+                if (audioTrack.state == AudioTrack.STATE_INITIALIZED) {
+                    audioTrack.pause()
+                    audioTrack.flush()
+                }
+            }
+
+            if (worker == null || !worker.isAlive) {
+                releaseTrack(audioTrack)
+            } else {
+                Thread({
+                    var interrupted = false
+                    while (worker.isAlive) {
+                        try {
+                            worker.join()
+                        } catch (_: InterruptedException) {
+                            interrupted = true
+                        }
+                    }
+                    releaseTrack(audioTrack)
+                    if (interrupted) Thread.currentThread().interrupt()
+                }, "MirahPcmCleanup").apply {
+                    isDaemon = true
+                    start()
+                }
             }
         }
+
         activelyWriting.set(false)
         onLevel(0f)
         onPlaybackStateChanged(false)
+    }
+
+    private fun releaseTrack(audioTrack: AudioTrack) {
+        runCatching {
+            if (audioTrack.state == AudioTrack.STATE_INITIALIZED) {
+                audioTrack.stop()
+            }
+        }
+        runCatching { audioTrack.release() }
     }
 
     private fun writeChunk(audioTrack: AudioTrack, chunk: AudioChunk) {
