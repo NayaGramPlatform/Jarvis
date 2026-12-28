@@ -2,9 +2,12 @@ package org.nayagram.mirahai.tools
 
 import android.content.Context
 import com.google.gson.JsonObject
+import org.nayagram.mirahai.agent.ActionIdempotencyClass
+import org.nayagram.mirahai.agent.TaskExecutionStatus
+import org.nayagram.mirahai.agent.ToolRiskClassifier
+import org.nayagram.mirahai.agent.VerifiedActionResult
 import org.nayagram.mirahai.data.JarvisConstants
 import org.nayagram.mirahai.data.JarvisPreferences
-import org.nayagram.mirahai.agent.ToolRiskClassifier
 import java.util.ArrayDeque
 import java.util.concurrent.Callable
 import java.util.concurrent.CancellationException
@@ -16,8 +19,9 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
 /**
- * Dispatches all 16 tools with safety guards, 25-step budget, 3-repeat stuck check,
- * 5s timeout, cancellable in-flight work, and a 50-entry in-memory audit log
+ * Dispatches all 16 tools with fail-closed safety guards, trusted one-shot approval,
+ * task-scoped duplicate prevention, 25-step budget, 8s timeout, cancellable in-flight
+ * work, structured outcome verification, and a 50-entry in-memory audit log
  * (never logging typed text or keys).
  */
 class ToolDispatcher(
@@ -27,17 +31,35 @@ class ToolDispatcher(
     private val trustedApprovalVerifier: ((toolName: String, args: Map<String, String>) -> Boolean)? = null
 ) {
 
-    data class AuditEntry(val timestampMs: Long, val tool: String, val ok: Boolean, val status: String)
+    data class AuditEntry(
+        val timestampMs: Long,
+        val tool: String,
+        val ok: Boolean,
+        val status: String = if (ok) TaskExecutionStatus.SUCCESS.name else TaskExecutionStatus.FAILED.name,
+    )
 
     private val screenInspector = ScreenInspector(context.applicationContext)
-    private val directTools = DirectTools(context.applicationContext)
+    private val directTools = DirectTools(
+        context = context.applicationContext,
+        foregroundPackageProvider = { screenInspector.captureCurrentPackage() },
+    )
     private val executor = Executors.newSingleThreadExecutor()
+    private val dedupLedger = ActionDeduplicationLedger()
 
     private val cancelled = AtomicBoolean(false)
     private val activeFuture = AtomicReference<Future<JsonObject>?>(null)
     private var stepsUsed = 0
     private var lastActionSignature = ""
     private var repeatCount = 0
+
+    // Tracks task-level consequential outcomes so task_done never masks failures or uncertainty.
+    private var totalConsequential = 0
+    private var verifiedSucceeded = 0
+    private var failedSteps = 0
+    private var blockedSteps = 0
+    private var needsUserInputSteps = 0
+    private var unverifiedSteps = 0
+    private var partialSteps = 0
 
     private val auditLog = ArrayDeque<AuditEntry>(MAX_AUDIT_ENTRIES)
 
@@ -46,6 +68,15 @@ class ToolDispatcher(
         stepsUsed = 0
         lastActionSignature = ""
         repeatCount = 0
+        totalConsequential = 0
+        verifiedSucceeded = 0
+        failedSteps = 0
+        blockedSteps = 0
+        needsUserInputSteps = 0
+        unverifiedSteps = 0
+        partialSteps = 0
+        dedupLedger.clear(rotateKey = true)
+        directTools.resetTaskState()
     }
 
     fun cancel() {
@@ -70,41 +101,64 @@ class ToolDispatcher(
         val requiresApproval = ToolRiskClassifier.requiresTrustedApproval(name)
         when (val decision = ToolDispatchGuard.evaluate(name, argMap, cancelled.get(), trustedApprovalVerifier)) {
             is ToolDispatchGuard.Decision.Denied -> {
-                return recordAndReturn(name, fail(decision.error, decision.hint))
+                return recordAndReturn(name, fail(name, decision.error, decision.hint), trackOutcome = requiresApproval)
             }
             ToolDispatchGuard.Decision.Allowed -> Unit
         }
         // Re-check cancellation after waiting on the user confirmation dialog.
         if (cancelled.get()) {
-            return recordAndReturn(name, fail("cancelled", "Stopped by user."))
+            return recordAndReturn(name, fail(name, "cancelled", "Stopped by user."), trackOutcome = requiresApproval)
         }
 
         if (name != "task_done" && stepsUsed >= MAX_STEPS) {
             return recordAndReturn(
                 name,
-                fail("step_limit", "Reached the 25-step task budget. Tell the user where you stopped.")
+                fail(name, "step_limit", "Reached the 25-step task budget. Tell the user where you stopped."),
+                trackOutcome = requiresApproval,
+            )
+        }
+
+        val idempotencyClass = ResultVerifier.idempotencyFor(name, argMap)
+        val dedupDigest = buildDedupDigest(name, argMap)
+        val priorDuplicate = dedupLedger.shouldBlockDuplicate(idempotencyClass, dedupDigest)
+        if (priorDuplicate != null) {
+            return recordAndReturn(
+                name,
+                fail(
+                    name,
+                    "duplicate_blocked",
+                    "Blocked duplicate '$name' after prior attempt (${priorDuplicate.status.name}). Verify the current state instead of retrying."
+                ),
+                trackOutcome = requiresApproval,
             )
         }
 
         val actionSig = buildRepeatSignature(name, args)
-        if (actionSig == lastActionSignature && name != "wait" && name != "inspect_screen") {
-            repeatCount++
-            if (repeatCount >= 3) {
-                return recordAndReturn(
-                    name,
-                    fail("stuck", "Repeated the same action 3 times. Try something else or ask the user.")
-                )
+        if (name != "wait" && name != "inspect_screen") {
+            if (actionSig == lastActionSignature) {
+                repeatCount++
+                if (repeatCount >= 3) {
+                    return recordAndReturn(
+                        name,
+                        fail(name, "stuck", "Repeated the same action 3 times. Try something else or ask the user."),
+                        trackOutcome = requiresApproval,
+                    )
+                }
+            } else {
+                lastActionSignature = actionSig
+                repeatCount = 1
             }
-        } else {
-            lastActionSignature = actionSig
-            repeatCount = 1
         }
 
         if (name != "task_done") {
             stepsUsed++
         }
 
-        val future = executor.submit(Callable { executeTool(name, args, trustedApproved = requiresApproval) })
+        val executionStarted = AtomicBoolean(false)
+        val future = executor.submit(Callable {
+            executionStarted.set(true)
+            executeTool(name, args, trustedApproved = requiresApproval)
+        })
         activeFuture.set(future)
         // Close the race where cancel() runs between the initial flag check and
         // publishing the future reference.
@@ -116,20 +170,36 @@ class ToolDispatcher(
             future.get(TOOL_TIMEOUT_SECONDS, TimeUnit.SECONDS)
         } catch (_: TimeoutException) {
             future.cancel(true)
-            fail("timeout", "Tool '$name' timed out after 5 seconds.")
+            val started = executionStarted.get()
+            ResultVerifier.classifyError(
+                tool = name,
+                errorCode = "timeout",
+                hint = if (started) {
+                    "Tool '$name' timed out after starting; do not retry blindly before checking the screen."
+                } else {
+                    "Tool '$name' timed out before starting."
+                },
+                actionDispatched = started,
+            ).toToolJson()
         } catch (_: CancellationException) {
-            fail("cancelled", "Stopped by user.")
+            fail(name, "cancelled", "Stopped by user.")
         } catch (_: InterruptedException) {
             Thread.currentThread().interrupt()
             future.cancel(true)
-            fail("cancelled", "Stopped by user.")
+            fail(name, "cancelled", "Stopped by user.")
         } catch (t: Throwable) {
-            fail("tool_error", t.message ?: "Tool execution failed.")
+            fail(name, "tool_error", t.message ?: "Tool execution failed.")
         } finally {
             activeFuture.compareAndSet(future, null)
         }
 
-        return recordAndReturn(name, result)
+        val status = parseStatus(result)
+        val dispatched = result.get("action_dispatched")?.asBoolean ?: executionStarted.get()
+        if (idempotencyClass == ActionIdempotencyClass.NON_IDEMPOTENT && dispatched) {
+            dedupLedger.record(dedupDigest, name, dispatched = true, status = status)
+        }
+
+        return recordAndReturn(name, result, trackOutcome = name != "task_done" && requiresApproval)
     }
 
     fun getAuditSnapshot(): List<AuditEntry> = synchronized(auditLog) { auditLog.toList() }
@@ -181,22 +251,19 @@ class ToolDispatcher(
             "set_voice" -> handleSetVoice(args.str("name"))
             "task_done" -> {
                 val summary = args.str("summary")
+                val snapshot = ResultVerifier.TaskOutcomeSummary(
+                    totalConsequential = totalConsequential,
+                    succeeded = verifiedSucceeded,
+                    failed = failedSteps,
+                    blocked = blockedSteps,
+                    needsUserInput = needsUserInputSteps,
+                    unverified = unverifiedSteps,
+                    partial = partialSteps,
+                )
                 resetTaskState()
-                // This tool only closes the model's task loop. It cannot
-                // independently prove that the requested external/device state
-                // was achieved; the final inspected screen is the evidence.
-                JsonObject().apply {
-                    addProperty("ok", true)
-                    addProperty("status", "verification_required")
-                    addProperty("verified", false)
-                    addProperty("summary", summary)
-                    addProperty(
-                        "message",
-                        "Task loop closed. Completion is not verified by this tool; report success only if the observed result already proves it."
-                    )
-                }
+                ResultVerifier.verifyTaskDone(summary, snapshot).toToolJson()
             }
-            else -> fail("unknown_tool", "Unknown tool: $name")
+            else -> fail(name, "unknown_tool", "Unknown tool: $name")
         }
     }
 
@@ -204,31 +271,81 @@ class ToolDispatcher(
         val matched = JarvisConstants.ALL_VOICES.firstOrNull {
             it.equals(rawName.trim(), ignoreCase = true)
         } ?: return fail(
+            "set_voice",
             "invalid_voice",
             "Voice must be one of: ${JarvisConstants.ALL_VOICES.joinToString(", ")}"
         )
 
         prefs.setVoice(matched)
         onVoiceSwitched(matched)
-        return JsonObject().apply {
-            addProperty("ok", true)
-            addProperty("voice", matched)
-            addProperty("message", "Voice switched to $matched.")
-        }
+        return VerifiedActionResult(
+            status = TaskExecutionStatus.SUCCESS,
+            tool = "set_voice",
+            actionDispatched = true,
+            verified = true,
+            verificationNote = "Voice switched to $matched.",
+            extras = mapOf("voice" to matched),
+        ).toToolJson()
     }
 
-    private fun recordAndReturn(tool: String, result: JsonObject): JsonObject {
+    private fun buildDedupDigest(name: String, argMap: Map<String, String>): String {
+        val scopedArgs = when (name) {
+            "tap" -> {
+                val label = argMap["label"].orEmpty()
+                if (BlockedApps.isRiskyTapLabel(label)) {
+                    // Risky taps (Send/Delete/Order/etc.) stay blocked task-wide.
+                    argMap
+                } else {
+                    // Non-risky UI controls are scoped to the inspected screen signature
+                    // so multi-step wizards with repeated button labels still work.
+                    argMap + ("__screen_sig" to screenInspector.currentSnapshotSignature())
+                }
+            }
+            "type_text" -> argMap + ("__screen_sig" to screenInspector.currentSnapshotSignature())
+            else -> argMap
+        }
+        return dedupLedger.fingerprint(name, scopedArgs)
+    }
+
+    private fun recordAndReturn(
+        tool: String,
+        result: JsonObject,
+        trackOutcome: Boolean,
+    ): JsonObject {
         val ok = result.get("ok")?.asBoolean ?: false
+        val status = parseStatus(result)
+        if (trackOutcome) {
+            totalConsequential++
+            when (status) {
+                TaskExecutionStatus.SUCCESS -> verifiedSucceeded++
+                TaskExecutionStatus.PARTIAL_SUCCESS -> partialSteps++
+                TaskExecutionStatus.FAILED -> failedSteps++
+                TaskExecutionStatus.BLOCKED -> blockedSteps++
+                TaskExecutionStatus.NEEDS_USER_INPUT -> needsUserInputSteps++
+                TaskExecutionStatus.VERIFICATION_REQUIRED -> unverifiedSteps++
+            }
+        }
         synchronized(auditLog) {
             if (auditLog.size >= MAX_AUDIT_ENTRIES) {
                 auditLog.removeFirst()
             }
-            val explicitStatus = result.get("status")?.takeIf { it.isJsonPrimitive }?.asString
-            val status = explicitStatus?.replace('_', ' ')
-                ?: if (ok) "acknowledged" else "failed"
-            auditLog.addLast(AuditEntry(System.currentTimeMillis(), tool, ok, status))
+            val displayStatus = status.name.lowercase().replace('_', ' ')
+            auditLog.addLast(AuditEntry(System.currentTimeMillis(), tool, ok, displayStatus))
         }
         return result
+    }
+
+    private fun parseStatus(result: JsonObject): TaskExecutionStatus {
+        val raw = result.get("status")?.asString
+        if (!raw.isNullOrBlank()) {
+            return runCatching { TaskExecutionStatus.valueOf(raw.uppercase()) }
+                .getOrDefault(TaskExecutionStatus.VERIFICATION_REQUIRED)
+        }
+        return if (result.get("ok")?.asBoolean == true) {
+            TaskExecutionStatus.SUCCESS
+        } else {
+            TaskExecutionStatus.FAILED
+        }
     }
 
     private fun buildRepeatSignature(name: String, args: JsonObject): String {
@@ -239,12 +356,13 @@ class ToolDispatcher(
         }
     }
 
-    private fun fail(error: String, hint: String): JsonObject {
-        return JsonObject().apply {
-            addProperty("ok", false)
-            addProperty("error", error)
-            addProperty("hint", hint)
-        }
+    private fun fail(tool: String, error: String, hint: String): JsonObject {
+        return ResultVerifier.classifyError(
+            tool = tool,
+            errorCode = error,
+            hint = hint,
+            actionDispatched = false,
+        ).toToolJson()
     }
 
     private fun JsonObject.str(key: String, default: String = ""): String {
@@ -269,7 +387,7 @@ class ToolDispatcher(
 
     companion object {
         private const val MAX_STEPS = 25
-        private const val TOOL_TIMEOUT_SECONDS = 5L
+        private const val TOOL_TIMEOUT_SECONDS = 8L
         private const val MAX_AUDIT_ENTRIES = 50
     }
 }
