@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.os.Bundle
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -76,8 +77,22 @@ class PermissionProxyActivity : Activity() {
                     putExtra(EXTRA_REQUEST_ID, id)
                     putExtra(EXTRA_PERMISSIONS, missing.toTypedArray())
                 }
-                context.startActivity(intent)
-                deferred.await()
+                try {
+                    context.startActivity(intent)
+                    deferred.await()
+                } catch (cancelled: CancellationException) {
+                    // Preserve structured cancellation for the calling task.
+                    throw cancelled
+                } catch (_: Exception) {
+                    // Activity launch can fail when the app is backgrounded or
+                    // Android denies the launch. Treat this as unavailable rather
+                    // than leaving a request permanently pending.
+                    false
+                } finally {
+                    // onDestroy/onRequestPermissionsResult may already have
+                    // removed the entry. This is intentionally idempotent.
+                    pendingRequests.remove(id)?.complete(false)
+                }
             }
         }
     }
