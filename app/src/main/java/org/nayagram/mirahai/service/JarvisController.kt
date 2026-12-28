@@ -217,7 +217,9 @@ class JarvisController private constructor(context: Context) {
                 cancelActionApproval(pending.approvalId)
                 false
             } else {
-                actionApprovalGate.consume(pending.approvalId, call) != null
+                synchronized(approvalStateLock) {
+                    actionApprovalGate.consume(pending.approvalId, call) != null
+                }
             }
         } catch (_: InterruptedException) {
             Thread.currentThread().interrupt()
