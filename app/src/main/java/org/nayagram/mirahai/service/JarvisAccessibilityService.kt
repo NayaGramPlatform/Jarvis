@@ -13,14 +13,26 @@ import android.view.accessibility.AccessibilityEvent
  */
 class JarvisAccessibilityService : AccessibilityService() {
 
+    @Volatile
     private var handlerThread: HandlerThread? = null
+
+    @Volatile
     private var serviceHandler: Handler? = null
+
+    @Volatile
+    private var inspectorActive = false
 
     override fun onServiceConnected() {
         super.onServiceConnected()
+        // Tear down any stale dispatcher before publishing this service instance.
+        inspectorActive = false
+        serviceHandler = null
+        handlerThread?.quitSafely()
+
         val thread = HandlerThread("JarvisAccessibilityThread").apply { start() }
         handlerThread = thread
         serviceHandler = Handler(thread.looper)
+        inspectorActive = true
         instance = this
     }
 
@@ -33,16 +45,26 @@ class JarvisAccessibilityService : AccessibilityService() {
     }
 
     override fun onDestroy() {
-        super.onDestroy()
+        // Invalidate queued work before shutting down the looper. quitSafely()
+        // drains already-queued messages, so callers must also check this flag.
+        inspectorActive = false
+        val thread = handlerThread
+        serviceHandler = null
         if (instance === this) {
             instance = null
         }
-        handlerThread?.quitSafely()
         handlerThread = null
-        serviceHandler = null
+        thread?.quitSafely()
+        super.onDestroy()
     }
 
     fun getInspectorHandler(): Handler? = serviceHandler
+
+    /** True only while this exact handler belongs to the live service instance. */
+    fun isInspectorHandlerCurrent(handler: Handler): Boolean {
+        return inspectorActive && instance === this && serviceHandler === handler &&
+            handlerThread?.isAlive == true
+    }
 
     companion object {
         @Volatile
