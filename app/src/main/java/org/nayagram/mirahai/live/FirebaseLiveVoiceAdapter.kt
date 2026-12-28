@@ -29,6 +29,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -60,6 +62,11 @@ class FirebaseLiveVoiceAdapter(
     private val toolsProvider: () -> List<Tool> = FirebaseLiveToolSchemas::buildTools
 ) {
     private val sendMutex = Mutex()
+    // Keep at most 100 ms of waiting microphone audio; discard stale frames under backpressure.
+    private val audioSendQueue = Channel<AudioSendRequest>(
+        capacity = MAX_PENDING_AUDIO_FRAMES,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST
+    )
     private val guard = LiveSessionGenerationGuard()
     private val sessionStateLock = Any()
 
@@ -68,6 +75,40 @@ class FirebaseLiveVoiceAdapter(
         val generation: Long,
         val listener: GeminiLiveClient.Listener
     )
+
+    private data class AudioSendRequest(
+        val snapshot: SessionSnapshot,
+        val pcmBytes: ByteArray
+    )
+
+    init {
+        // A single sender preserves frame order without creating one coroutine per mic frame.
+        scope.launch {
+            for (request in audioSendQueue) {
+                val snapshot = request.snapshot
+                try {
+                    sendMutex.withLock {
+                        if (!isCurrent(snapshot)) return@withLock
+                        snapshot.session.sendAudioRealtime(
+                            InlineData(
+                                data = request.pcmBytes,
+                                mimeType = LiveTransportConfig.INPUT_AUDIO_MIME_TYPE
+                            )
+                        )
+                    }
+                } catch (ce: CancellationException) {
+                    throw ce
+                } catch (t: Throwable) {
+                    if (isCurrent(snapshot)) {
+                        snapshot.listener.onFailure(
+                            formatError(t, "audio send failed"),
+                            isTransientError(t)
+                        )
+                    }
+                }
+            }
+        }
+    }
 
     @Volatile private var activeSession: LiveSession? = null
     @Volatile private var activeGeneration: Long = -1L
@@ -280,27 +321,8 @@ class FirebaseLiveVoiceAdapter(
     fun sendAudioChunk(pcmBytes: ByteArray) {
         if (pcmBytes.isEmpty()) return
         val snapshot = sessionSnapshot() ?: return
-
-        scope.launch {
-            sendMutex.withLock {
-                if (!isCurrent(snapshot)) return@withLock
-                runCatching {
-                    snapshot.session.sendAudioRealtime(
-                        InlineData(
-                            data = pcmBytes,
-                            mimeType = LiveTransportConfig.INPUT_AUDIO_MIME_TYPE
-                        )
-                    )
-                }.onFailure { t ->
-                    if (isCurrent(snapshot)) {
-                        snapshot.listener.onFailure(
-                            formatError(t, "audio send failed"),
-                            isTransientError(t)
-                        )
-                    }
-                }
-            }
-        }
+        // Copy ownership at the boundary; MicRecorder may reuse its source buffer.
+        audioSendQueue.trySend(AudioSendRequest(snapshot, pcmBytes.copyOf()))
     }
 
     fun sendClientUserText(text: String) {
@@ -404,5 +426,9 @@ class FirebaseLiveVoiceAdapter(
             msg.contains("timeout") ||
             msg.contains("unavailable") ||
             msg.contains("going away")
+    }
+
+    companion object {
+        private const val MAX_PENDING_AUDIO_FRAMES = 5 // 5 × 20 ms = 100 ms maximum queued mic audio.
     }
 }
