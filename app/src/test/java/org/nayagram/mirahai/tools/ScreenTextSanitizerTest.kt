@@ -88,4 +88,32 @@ class ScreenTextSanitizerTest {
             )
         )
     }
+
+    @Test
+    fun redactsBanglaDigitsInStandaloneCodeNodes() {
+        assertEquals(
+            "[verification code hidden]",
+            ScreenTextSanitizer.label(
+                isEditable = false,
+                isPassword = false,
+                text = "৪৮২৯১৩",
+                contentDescription = "",
+                hint = ""
+            )
+        )
+    }
+
+    @Test
+    fun redactsBanglaDigitsInBanglaVerificationMessages() {
+        assertEquals(
+            "আপনার যাচাইকরণ কোড [code hidden]",
+            ScreenTextSanitizer.label(
+                isEditable = false,
+                isPassword = false,
+                text = "আপনার যাচাইকরণ কোড ৪৮২৯১৩",
+                contentDescription = "",
+                hint = ""
+            )
+        )
+    }
 }
