@@ -51,7 +51,7 @@ class JarvisController private constructor(context: Context) {
     private val micExecutor = Executors.newSingleThreadExecutor()
 
     private val wakeWordEngine = WakeWordEngine(appContext)
-    private var activeApprovalDecision: Pair<String, Pair<AtomicBoolean, CountDownLatch>>? = null
+    private val approvalWaiters = ApprovalWaiterRegistry()
 
     private val toolDispatcher = ToolDispatcher(
         context = appContext,
@@ -162,11 +162,7 @@ class JarvisController private constructor(context: Context) {
         // Staging replaces the gate entry even when no blocking caller supplied
         // a waiter. Always release any older waiter so it cannot remain blocked
         // after its approval has become impossible to consume.
-        activeApprovalDecision?.second?.let { previous ->
-            previous.first.set(false)
-            previous.second.countDown()
-        }
-        activeApprovalDecision = waiter?.let { pending.approvalId to it }
+        approvalWaiters.replace(pending.approvalId, waiter)
         approvalExpiryJob?.cancel()
         _pendingActionApproval.value = pending
 
@@ -182,11 +178,7 @@ class JarvisController private constructor(context: Context) {
                     _pendingActionApproval.value = null
                     approvalExpiryJob = null
                 }
-                activeApprovalDecision?.takeIf { it.first == pending.approvalId }?.let { (_, pair) ->
-                    pair.first.set(false)
-                    pair.second.countDown()
-                    activeApprovalDecision = null
-                }
+                approvalWaiters.complete(pending.approvalId, approved = false)
             }
         }
         pending
@@ -227,9 +219,7 @@ class JarvisController private constructor(context: Context) {
             false
         } finally {
             synchronized(approvalStateLock) {
-                if (activeApprovalDecision?.first == pending.approvalId) {
-                    activeApprovalDecision = null
-                }
+                approvalWaiters.clearIfCurrent(pending.approvalId)
             }
         }
     }
@@ -243,11 +233,7 @@ class JarvisController private constructor(context: Context) {
                 if (_pendingActionApproval.value?.approvalId == approvalId) {
                     _pendingActionApproval.value = null
                 }
-                activeApprovalDecision?.takeIf { it.first == approvalId }?.let { (_, pair) ->
-                    pair.first.set(true)
-                    pair.second.countDown()
-                    activeApprovalDecision = null
-                }
+                approvalWaiters.complete(approvalId, approved = true)
             }
         }
     }
@@ -261,11 +247,7 @@ class JarvisController private constructor(context: Context) {
                 approvalExpiryJob = null
                 _pendingActionApproval.value = null
             }
-            activeApprovalDecision?.takeIf { it.first == approvalId }?.let { (_, pair) ->
-                pair.first.set(false)
-                pair.second.countDown()
-                activeApprovalDecision = null
-            }
+            approvalWaiters.complete(approvalId, approved = false)
         }
     }
 
@@ -284,11 +266,7 @@ class JarvisController private constructor(context: Context) {
             approvalExpiryJob = null
             _pendingActionApproval.value?.let { actionApprovalGate.cancel(it.approvalId) }
             _pendingActionApproval.value = null
-            activeApprovalDecision?.let { (_, pair) ->
-                pair.first.set(false)
-                pair.second.countDown()
-            }
-            activeApprovalDecision = null
+            approvalWaiters.clear()
             actionApprovalGate.clear()
         }
     }
