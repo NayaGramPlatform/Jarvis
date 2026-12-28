@@ -213,4 +213,67 @@ class ResultVerifierTest {
             ResultVerifier.verifyMediaControl("next", wasActive = true, isActiveAfter = true).status
         )
     }
+
+    @Test
+    fun taskDoneNeverClaimsCompletionAndReportsUnverifiedWork() {
+        val result = ResultVerifier.verifyTaskDone(
+            summary = "Opened a requested page",
+            outcomes = ResultVerifier.TaskOutcomeSummary(
+                totalConsequential = 2,
+                succeeded = 1,
+                failed = 0,
+                blocked = 0,
+                needsUserInput = 0,
+                unverified = 1,
+                partial = 0,
+            ),
+        )
+        assertEquals(TaskExecutionStatus.VERIFICATION_REQUIRED, result.status)
+        assertFalse(result.verified)
+        assertFalse(result.toToolJson().get("ok").asBoolean)
+        assertEquals("1", result.toToolJson().get("unverified_steps").asString)
+        assertEquals("1", result.toToolJson().get("verified_steps").asString)
+    }
+
+    @Test
+    fun taskDoneReportsPartialWhenAnyStepFailedOrWasBlocked() {
+        val result = ResultVerifier.verifyTaskDone(
+            summary = "Some requested actions were not completed",
+            outcomes = ResultVerifier.TaskOutcomeSummary(
+                totalConsequential = 3,
+                succeeded = 1,
+                failed = 1,
+                blocked = 1,
+                needsUserInput = 0,
+                unverified = 0,
+                partial = 0,
+            ),
+        )
+        assertEquals(TaskExecutionStatus.PARTIAL_SUCCESS, result.status)
+        assertFalse(result.verified)
+        assertFalse(result.toToolJson().get("ok").asBoolean)
+        assertTrue(result.toToolJson().get("message").asString.contains("Do not claim full success"))
+        assertEquals("1", result.toToolJson().get("failed_steps").asString)
+        assertEquals("1", result.toToolJson().get("blocked_steps").asString)
+    }
+
+    @Test
+    fun taskDoneWithNoConsequentialActionsStillRequiresIndependentEvidence() {
+        val result = ResultVerifier.verifyTaskDone(
+            summary = "No device actions were needed",
+            outcomes = ResultVerifier.TaskOutcomeSummary(
+                totalConsequential = 0,
+                succeeded = 0,
+                failed = 0,
+                blocked = 0,
+                needsUserInput = 0,
+                unverified = 0,
+                partial = 0,
+            ),
+        )
+        assertEquals(TaskExecutionStatus.VERIFICATION_REQUIRED, result.status)
+        assertFalse(result.verified)
+        assertFalse(result.toToolJson().get("ok").asBoolean)
+    }
+
 }
