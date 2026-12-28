@@ -791,10 +791,7 @@ class ScreenInspector(private val context: Context) {
         }
         val handler = service.getInspectorHandler()
             ?: return ResultVerifier.GestureOutcome.REJECTED
-        if (!service.isInspectorHandlerCurrent(handler)) {
-            return ResultVerifier.GestureOutcome.REJECTED
-        }
-        val accepted = service.dispatchGesture(gesture, callback, handler)
+        val accepted = service.dispatchGestureIfInspectorHandlerCurrent(handler, gesture, callback)
         if (!accepted) return ResultVerifier.GestureOutcome.REJECTED
         val finished = try {
             latch.await(timeoutMs, TimeUnit.MILLISECONDS)
@@ -860,8 +857,9 @@ class ScreenInspector(private val context: Context) {
         val handler: Handler = service.getInspectorHandler() ?: return null
         if (!service.isInspectorHandlerCurrent(handler)) return null
         if (Thread.currentThread() === handler.looper.thread) {
-            if (!service.isInspectorHandlerCurrent(handler)) return null
-            return runCatching { block() }.getOrNull()
+            return runCatching {
+                service.runIfInspectorHandlerCurrent(handler, block)
+            }.getOrNull()
         }
 
         // 0 = queued, 1 = running, 2 = cancelled before execution.
@@ -871,13 +869,10 @@ class ScreenInspector(private val context: Context) {
         var result: T? = null
         val posted = handler.post {
             if (state.compareAndSet(0, 1)) {
-                if (!service.isInspectorHandlerCurrent(handler)) {
-                    state.set(2)
-                    latch.countDown()
-                    return@post
-                }
                 try {
-                    result = runCatching { block() }.getOrNull()
+                    result = runCatching {
+                        service.runIfInspectorHandlerCurrent(handler, block)
+                    }.getOrNull()
                 } finally {
                     latch.countDown()
                 }
