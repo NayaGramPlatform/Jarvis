@@ -708,6 +708,10 @@ class ScreenInspector(private val context: Context) {
     ): ScrollOutcome {
         val nodeActed = runOnServiceThread(service) {
             val root = service.rootInActiveWindow ?: return@runOnServiceThread false
+            val pkg = root.packageName?.toString().orEmpty()
+            if (BlockedApps.isBlockedAppOrPackage(pkg, resolveAppLabel(pkg))) {
+                return@runOnServiceThread false
+            }
             val scrollable = findFirstScrollable(root) ?: return@runOnServiceThread false
             if (amount == "page") return@runOnServiceThread false
             val forward = direction == "down" || direction == "right"
@@ -721,6 +725,15 @@ class ScreenInspector(private val context: Context) {
 
         if (nodeActed) {
             return ScrollOutcome.NodeActionApplied
+        }
+
+        // The foreground app can change after the node-action check. Re-check
+        // immediately before coordinate fallback so a gesture is never sent to
+        // a newly foregrounded sensitive app.
+        val currentPkg = captureCurrentPackage()
+        if (currentPkg != null && BlockedApps.isBlockedAppOrPackage(currentPkg, resolveAppLabel(currentPkg))) {
+            lastSnapshot = null
+            return ScrollOutcome.Failed("blocked_app", "Sensitive app is blocked.")
         }
 
         val metrics = context.resources.displayMetrics
