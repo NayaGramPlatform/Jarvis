@@ -11,10 +11,10 @@ import kotlinx.coroutines.flow.asStateFlow
 /**
  * Manages user settings and stores the Gemini API key exclusively in EncryptedSharedPreferences.
  */
-enum class AssistantPersona(val displayName: String, val voiceName: String, val style: String) {
-    JARIF("MAYA AI", "Aoede", "Be friendly, perceptive and naturally expressive. Speak with a warm, confident feminine voice; explain clearly, listen carefully and stay practical."),
-    AZIR("AZIR AI", "Fenrir", "Be a confident, thoughtful male assistant. Stay energetic, proactive and concise; explain clearly and act responsibly without exaggeration."),
-    MIRAH("MIRAH AI", "Kore", "Be a warm, intelligent female assistant. Speak naturally and thoughtfully; keep responses clear, balanced and reassuring.");
+enum class AssistantPersona(val displayName: String, val voiceName: String, val roleLabel: String, val style: String) {
+    JARIF("MAYA AI", "Aoede", "FEMALE ASSISTANT", "Be friendly, perceptive and naturally expressive. Speak with a warm, confident feminine voice; explain clearly, listen carefully and stay practical."),
+    AZIR("AZIR AI", "Fenrir", "MALE ASSISTANT", "Be a confident, thoughtful male assistant. Stay energetic, proactive and concise; explain clearly and act responsibly without exaggeration."),
+    MIRAH("MIRAH AI", "Kore", "FEMALE ASSISTANT", "Be a warm, intelligent female assistant. Speak naturally and thoughtfully; keep responses clear, balanced and reassuring.");
 
     companion object {
         fun fromId(id: String?): AssistantPersona =
