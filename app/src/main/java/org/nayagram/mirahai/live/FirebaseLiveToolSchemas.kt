@@ -187,7 +187,7 @@ object FirebaseLiveToolSchemas {
         ),
         ToolSchemaSpec(
             name = "task_done",
-            description = "Mark the multi-step phone task complete and reset the step budget.",
+            description = "Close the multi-step task loop and reset its step budget; this tool does not verify that the requested outcome occurred.",
             parameters = mapOf(
                 "summary" to ParamSchemaSpec("string", "Short plain-English summary")
             ),

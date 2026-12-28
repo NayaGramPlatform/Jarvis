@@ -181,7 +181,7 @@ object ToolDeclarations {
             add(
                 decl(
                     "task_done",
-                    "Mark the multi-step phone task complete and reset the step budget.",
+                    "Close the multi-step task loop and reset its step budget; this tool does not verify that the requested outcome occurred.",
                     props = mapOf("summary" to prop("string", "Short plain-English summary")),
                     required = listOf("summary")
                 )

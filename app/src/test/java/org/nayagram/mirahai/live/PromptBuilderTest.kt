@@ -29,6 +29,16 @@ class PromptBuilderTest {
     }
 
     @Test
+    fun promptSeparatesToolAcknowledgementFromVerifiedTaskCompletion() {
+        val prompt = PromptBuilder.build(userName = "", language = "auto")
+
+        assertTrue(prompt.contains("screen_changed=true is not by itself proof"))
+        assertTrue(prompt.contains("operation was accepted or dispatched"))
+        assertTrue(prompt.contains("Never repeat a consequential action just because its outcome is uncertain"))
+        assertTrue(prompt.contains("task-loop marker, never proof of completion"))
+    }
+
+    @Test
     fun promptReusesExistingSignedInSessionsWithoutRequestingUnnecessaryCredentials() {
         val prompt = PromptBuilder.build(userName = "", language = "auto")
 
