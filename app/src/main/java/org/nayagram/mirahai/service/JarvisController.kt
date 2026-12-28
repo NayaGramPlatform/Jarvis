@@ -114,6 +114,12 @@ class JarvisController private constructor(context: Context) {
         }
     }
 
+    /** Applies a character change and asks an active Live session to adopt its prompt and voice. */
+    fun selectAssistantPersona(persona: org.nayagram.mirahai.data.AssistantPersona) {
+        prefs.setPersona(persona)
+        activeSession?.requestVoiceReconnect()
+    }
+
     fun toggleManualSession() {
         micExecutor.execute {
             val running = activeSession
