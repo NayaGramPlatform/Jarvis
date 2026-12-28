@@ -5,7 +5,7 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * Builds the exact Mirah live voice system instruction with runtime context substitutions.
+ * Builds the selected assistant persona's live voice system instruction with runtime context substitutions.
  */
 object PromptBuilder {
 
