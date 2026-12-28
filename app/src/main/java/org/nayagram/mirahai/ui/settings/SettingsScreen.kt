@@ -1,11 +1,13 @@
 package org.nayagram.mirahai.ui.settings
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -25,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -80,8 +83,22 @@ fun SettingsScreen(
             .padding(horizontal = 24.dp, vertical = 12.dp)
     ) {
         SettingsTopBar(title = "settings", backLabel = "done", onBack = onBack)
-        Spacer(modifier = Modifier.height(20.dp))
-
+        Spacer(modifier = Modifier.height(12.dp))
+        Column(
+            modifier = Modifier.fillMaxWidth()
+                .background(palette.surface, RoundedCornerShape(22.dp))
+                .border(1.dp, palette.divider, RoundedCornerShape(22.dp))
+                .padding(18.dp)
+        ) {
+            Text("MIRAH CONTROL CENTER", style = JarvisTypography.statusMono.copy(fontSize = 9.sp), color = palette.cyan)
+            Spacer(modifier = Modifier.height(8.dp))
+            Text("Make Mirah yours.", style = JarvisTypography.titleLight.copy(fontSize = 22.sp), color = palette.primary)
+            Spacer(modifier = Modifier.height(5.dp))
+            Text("Manage your voice, assistant, privacy and device experience.", style = JarvisTypography.bodyLight.copy(fontSize = 13.sp), color = palette.secondary)
+        }
+        Spacer(modifier = Modifier.height(18.dp))
+        Text("AI EXPERIENCE", style = JarvisTypography.statusMono.copy(fontSize = 9.sp), color = palette.cyan)
+        Spacer(modifier = Modifier.height(4.dp))
         HairlineDivider()
         SettingsActionRow(
             label = "api key (live voice)",
@@ -107,6 +124,7 @@ fun SettingsScreen(
             onClick = onCycleLanguage
         )
         HairlineDivider()
+        Text("PRIVACY & DEVICE", style = JarvisTypography.statusMono.copy(fontSize = 9.sp), color = palette.cyan, modifier = Modifier.padding(top = 16.dp, bottom = 4.dp))
         SettingsActionRow(
             label = "memory & privacy",
             value = if (memoryEnabled) "on" else "off",
