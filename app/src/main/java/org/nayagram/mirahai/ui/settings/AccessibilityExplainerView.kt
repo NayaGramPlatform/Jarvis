@@ -46,7 +46,7 @@ fun AccessibilityExplainerView(
         Spacer(modifier = Modifier.height(24.dp))
 
         Text(
-            text = "Jarvis needs Android Accessibility permission to read screen labels and tap, type, or scroll when you ask for help inside other apps. Banking, payment, wallet, and password apps are always blocked.",
+            text = "Mirah AI needs Android Accessibility permission to read screen labels and tap, type, or scroll when you ask for help inside other apps. Banking, payment, wallet, and password apps are always blocked.",
             style = JarvisTypography.bodyLight,
             color = palette.primary
         )
@@ -62,7 +62,7 @@ fun AccessibilityExplainerView(
         Spacer(modifier = Modifier.height(12.dp))
 
         Text(
-            text = "1. Open App info below, tap the three dots in the top-right corner, and choose Allow restricted settings.\n2. Open Accessibility below, select Jarvis, and turn it on.",
+            text = "1. Open App info below, tap the three dots in the top-right corner, and choose Allow restricted settings.\n2. Open Accessibility below, select Mirah AI, and turn it on.",
             style = JarvisTypography.bodyLight,
             color = palette.secondary
         )

@@ -4,6 +4,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -76,5 +77,66 @@ class ApprovalWaiterRegistryTest {
         assertTrue(newLatch.count == 1L)
         assertTrue(registry.complete("new", approved = true))
         assertTrue(newDecision.get())
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun blankApprovalIdIsRejected() {
+        val registry = ApprovalWaiterRegistry()
+        registry.replace("   ", null)
+    }
+
+    @Test
+    fun repeatedCompleteAndClearCallsReturnFalseAfterFirstRelease() {
+        val registry = ApprovalWaiterRegistry()
+        val decision = AtomicBoolean(false)
+        val latch = CountDownLatch(1)
+        registry.replace("once", decision to latch)
+
+        assertTrue(registry.complete("once", approved = true))
+        assertTrue(decision.get())
+        assertTrue(latch.await(1, TimeUnit.SECONDS))
+        assertFalse(registry.complete("once", approved = false))
+        assertFalse(registry.clearIfCurrent("once"))
+    }
+
+    @Test
+    fun concurrentReplaceCompleteAndClearNeverLeaveWaitersBlocked() {
+        repeat(40) { iteration ->
+            val registry = ApprovalWaiterRegistry()
+            val firstDecision = AtomicBoolean(true)
+            val firstLatch = CountDownLatch(1)
+            val secondDecision = AtomicBoolean(false)
+            val secondLatch = CountDownLatch(1)
+            registry.replace("first-$iteration", firstDecision to firstLatch)
+
+            val start = CountDownLatch(1)
+            val pool = Executors.newFixedThreadPool(3)
+            try {
+                val replaceJob = pool.submit {
+                    check(start.await(5, TimeUnit.SECONDS))
+                    registry.replace("second-$iteration", secondDecision to secondLatch)
+                }
+                val completeFirstJob = pool.submit<Boolean> {
+                    check(start.await(5, TimeUnit.SECONDS))
+                    registry.complete("first-$iteration", approved = true)
+                }
+                val clearJob = pool.submit {
+                    check(start.await(5, TimeUnit.SECONDS))
+                    registry.clear()
+                }
+                start.countDown()
+                replaceJob.get(5, TimeUnit.SECONDS)
+                completeFirstJob.get(5, TimeUnit.SECONDS)
+                clearJob.get(5, TimeUnit.SECONDS)
+                // Always clear once more so whichever waiter won the race is guaranteed released.
+                registry.clear()
+
+                assertTrue("First waiter must release on iteration $iteration", firstLatch.await(2, TimeUnit.SECONDS))
+                assertTrue("Second waiter must release on iteration $iteration", secondLatch.await(2, TimeUnit.SECONDS))
+            } finally {
+                start.countDown()
+                pool.shutdownNow()
+            }
+        }
     }
 }

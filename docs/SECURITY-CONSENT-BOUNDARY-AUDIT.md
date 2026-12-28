@@ -88,3 +88,16 @@ Remaining limitation: the gate has dedicated JVM tests, but the Android-context-
 ## Voice-session shutdown cleanup (2026-12-28)
 
 Commit `30796e69fd803e3f35e6343f07d0e37d4f53d37e` calls `clearActionApproval()` when the voice session finishes. This releases a pending approval waiter instead of leaving the dispatcher blocked until the approval TTL expires. The existing `ApprovalWaiterRegistry` clear behavior is covered by its JVM tests, and the Debug workflow for this commit passed. The Android-bound controller lifecycle and actual dialog/session timing still require physical-device validation; no controller-level test suite or device test is claimed here.
+
+## Final Engineering & Lifecycle Audit (2026-12-28)
+
+Base HEAD inspected: `1a5ab583befefb084cbf5654a012fe0344009504` (branch `JMasterT`).
+
+### Verified invariants (source-reviewed & JVM-tested where noted)
+- **No main-thread deadlock:** Added an explicit fail-closed `Looper.myLooper() == Looper.getMainLooper()` check in `JarvisController.requestAndConsumeTrustedApproval()` before invoking `CountDownLatch.await()`.
+- **Dialog accidental-dismiss protection:** `AgentActionConfirmationDialog` now sets `DialogProperties(dismissOnBackPress = true, dismissOnClickOutside = false)` so accidental taps outside the dialog cannot silently cancel or lose context.
+- **No stale approval replay / blocked waiters:** `ApprovalWaiterRegistryTest` expanded with blank-ID rejection, repeated `complete`/`clearIfCurrent` idempotency, and 40-iteration concurrent `replace`/`complete`/`clear` stress verification.
+- **Accessibility disclosure accuracy:** Updated `AccessibilityExplainerView` from stale `"Jarvis"` text to `"Mirah AI"` so the prominent disclosure matches `@string/app_name` shown in Android Settings.
+- **Wake-word notification consistency:** Updated `JarvisForegroundService` and `MainActivity` battery prompt copy from `"Hey Jarvis"` to `"Hey Mirah"`, and avoided `ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` (permission is intentionally omitted from `AndroidManifest.xml`).
+- **Build-type App Check separation:** Confirmed `src/debug/.../MirahAppCheck.kt` installs `DebugAppCheckProviderFactory` (asserts `isDebuggable`) and `src/release/.../MirahAppCheck.kt` installs `PlayIntegrityAppCheckProviderFactory` (asserts `!isDebuggable`).
+- **Remaining manual/external requirements:** Firebase Console SHA-256 fingerprint registration & App Check enforcement, Play Console declarations (`AccessibilityService`, `FOREGROUND_SERVICE_MICROPHONE`, `CALL_PHONE`, Data Safety), and physical-device end-to-end validation.

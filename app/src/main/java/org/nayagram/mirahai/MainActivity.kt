@@ -1,7 +1,6 @@
 package org.nayagram.mirahai
 
 import android.Manifest
-import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -31,6 +30,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -42,6 +42,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import org.nayagram.mirahai.agent.AgentActionConfirmationDialog
@@ -308,13 +310,16 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    @SuppressLint("BatteryLife")
     private fun openBatteryExemptionSettings() {
-        val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
-            data = Uri.parse("package:$packageName")
-        }
-        runCatching { startActivity(intent) }.onFailure {
-            runCatching { startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
+        // REQUEST_IGNORE_BATTERY_OPTIMIZATIONS is intentionally omitted from the manifest;
+        // open the standard system Battery Optimization settings list instead.
+        runCatching {
+            startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+        }.onFailure {
+            val appInfo = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                data = Uri.fromParts("package", packageName, null)
+            }
+            runCatching { startActivity(appInfo) }
         }
     }
 }
@@ -353,39 +358,52 @@ private fun BatteryExemptionOverlay(
             )
             Spacer(modifier = Modifier.height(14.dp))
             Text(
-                text = "Allow unrestricted battery use so Mirah can keep listening for \"Hey Jarvis\" when the screen is off. You can change this anytime in system settings.",
+                text = "Allow unrestricted battery use so Mirah AI can keep listening for \"Hey Mirah\" when the screen is off. You can change this anytime in system settings.",
                 style = JarvisTypography.bodyLight,
                 color = palette.secondary
             )
             Spacer(modifier = Modifier.height(22.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = "later",
-                    style = JarvisTypography.statusMono,
-                    color = palette.secondary,
+                Box(
                     modifier = Modifier
+                        .heightIn(min = 48.dp)
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null,
                             onClick = onDismiss
                         )
-                        .padding(horizontal = 12.dp, vertical = 6.dp)
-                )
-                Text(
-                    text = "allow",
-                    style = JarvisTypography.statusMono,
-                    color = palette.primary,
+                        .semantics { contentDescription = "Dismiss battery optimization prompt" }
+                        .padding(horizontal = 16.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "later",
+                        style = JarvisTypography.statusMono,
+                        color = palette.secondary
+                    )
+                }
+                Box(
                     modifier = Modifier
+                        .heightIn(min = 48.dp)
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null,
                             onClick = onAllow
                         )
-                        .padding(start = 12.dp, top = 6.dp, bottom = 6.dp)
-                )
+                        .semantics { contentDescription = "Open battery optimization settings" }
+                        .padding(horizontal = 16.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "allow",
+                        style = JarvisTypography.statusMono,
+                        color = palette.primary
+                    )
+                }
             }
         }
     }

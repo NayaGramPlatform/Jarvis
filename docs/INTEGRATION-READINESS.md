@@ -46,3 +46,9 @@ No Telegram, YouTube, or GitHub API integration is claimed by the current Androi
 ## Local activity history
 
 The app exposes a read-only recent activity view backed by the dispatcher's bounded 50-entry in-memory audit log. It records tool name, timestamp, and the tool-level ok flag only; it does not store typed text or key values. Entries are temporary and disappear when the app process restarts. An acknowledged tool response is not proof that the requested task succeeded.
+
+## Final release-readiness notes (2026-12-28)
+- `ExternalIntegrationCatalog`, `ExternalIntegrationManager`, and `IntegrationManagerScreen` provide truthful status views without claiming unimplemented direct OAuth/API execution.
+- Firebase project config (`app/google-services.json`) is present for `org.nayagram.mirahai` (values not printed or documented); **Firebase Console setup required:** verify Play App Signing & upload SHA-1/SHA-256 fingerprints, confirm Firebase AI Logic API enablement, and verify App Check Play Integrity enforcement before production launch.
+- Direct Telegram, YouTube, WhatsApp Business, and GitHub API integrations remain **not connected** until official OAuth flows, scoped tokens, previews, and explicit per-action confirmation are implemented and tested on physical devices.
+- Physical-device matrix still required before public release: onboarding, permission denials, Bangla/English/Banglish chat & attachments, all 8 voices + previews, wake word (`hey mirah`), interruption/stop-speaking, mid-session Bluetooth/wired headset switching, background/foreground transitions, network drop recovery, and Accessibility confirmation dialog timing.

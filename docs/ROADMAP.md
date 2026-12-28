@@ -4,7 +4,7 @@ Last reviewed: 2026-12-28
 Active branch: `JMasterT`  
 Current app version: `1.0.3` (`versionCode = 4`)
 
-Current source HEAD: `30796e69fd803e3f35e6343f07d0e37d4f53d37e`
+Base source HEAD before final audit: `1a5ab583befefb084cbf5654a012fe0344009504` (previous source `30796e69fd803e3f35e6343f07d0e37d4f53d37e`)
 
 This document separates source implementation, CI evidence, and real-device verification. A green workflow is not proof of a signed release or a working physical-device experience.
 
@@ -29,6 +29,11 @@ This document separates source implementation, CI evidence, and real-device veri
 - [ ] GitHub Release publishing was skipped by the workflow; the signed outputs are workflow artifacts, not a published GitHub Release.
 - [ ] Install and test the latest APK on physical Android devices.
 - [x] Clear pending trusted approvals when the voice session finishes (commit `30796e69fd803e3f35e6343f07d0e37d4f53d37e`); Debug CI passed, but hardware behavior still needs device testing.
+
+- [x] Final engineering audit fixes: fail-closed main-thread guard on approval waiter, non-outside-dismissable confirmation dialog, aligned `Hey Mirah` / `Mirah AI` wake-word and Accessibility disclosure copy, initial foreground-service notification state fix, direct Battery Optimization settings intent, 48dp minimum touch targets on `BatteryExemptionOverlay`, improved `VoicePickerScreen` touch targets/error contrast/TalkBack labels, and expanded `ApprovalWaiterRegistryTest` concurrency tests.
+- [ ] Add dynamic `AudioDeviceCallback` routing in `AudioSessionRouter` for mid-session Bluetooth/wired headset plug/unplug events (verified on physical hardware).
+- [ ] Verify Firebase App Check Play Integrity tokens using Play App Signing SHA-256 fingerprints in Firebase Console.
+- [ ] Complete Play Console Accessibility API, Foreground Service (Microphone), `CALL_PHONE`, Data Safety, and release listing reviews before production rollout.
 
 ## Next engineering priorities
 

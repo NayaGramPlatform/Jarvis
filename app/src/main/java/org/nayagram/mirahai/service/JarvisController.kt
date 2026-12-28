@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.Looper
 import androidx.core.content.ContextCompat
 import org.nayagram.mirahai.data.JarvisPreferences
 import org.nayagram.mirahai.agent.AgentToolCall
@@ -193,6 +194,10 @@ class JarvisController private constructor(context: Context) {
         toolName: String,
         args: Map<String, String>
     ): Boolean {
+        // Never block the Android main thread waiting for a dialog on that same thread.
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            return false
+        }
         val call = AgentToolCall(toolName, args)
         val description = ToolApprovalFormatter.describe(toolName, args)
         val decision = AtomicBoolean(false)

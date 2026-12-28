@@ -36,7 +36,9 @@ class JarvisForegroundService : Service() {
         // Promote the service before handling every action. A service restarted by
         // Android or launched from the notification must meet the foreground deadline
         // even when the incoming intent is STOP_TASK or UPDATE_TASK.
-        val notification = buildNotification(taskRunning = false)
+        val initialTaskRunning =
+            intent?.action == ACTION_UPDATE_TASK && intent.getBooleanExtra(EXTRA_TASK_RUNNING, false)
+        val notification = buildNotification(taskRunning = initialTaskRunning)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             startForeground(
                 NOTIFICATION_ID,
@@ -92,7 +94,7 @@ class JarvisForegroundService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val subtitle = if (taskRunning) "running phone task" else "listening for Hey Jarvis"
+        val subtitle = if (taskRunning) "running phone task" else "listening for Hey Mirah"
         val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
             .setContentTitle(getString(R.string.app_name))

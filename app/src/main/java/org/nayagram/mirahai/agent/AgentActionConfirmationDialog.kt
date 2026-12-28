@@ -8,6 +8,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 
 /**
  * Trusted, visible confirmation surface for a single pending agent action.
@@ -26,6 +27,10 @@ fun AgentActionConfirmationDialog(
 
     AlertDialog(
         onDismissRequest = { onCancel(request.approvalId) },
+        properties = DialogProperties(
+            dismissOnBackPress = true,
+            dismissOnClickOutside = false,
+        ),
         title = {
             Text(
                 text = "Allow Mirah AI to perform this action?",
