@@ -64,7 +64,7 @@ class FirebaseLiveVoiceAdapter(
     private val sendMutex = Mutex()
     // Keep at most 100 ms of waiting microphone audio; discard stale frames under backpressure.
     private val audioSendQueue = Channel<AudioSendRequest>(
-        capacity = MAX_PENDING_AUDIO_FRAMES,
+        capacity = MAX_PENDING_AUDIO_FRAMES - 1,
         onBufferOverflow = BufferOverflow.DROP_OLDEST
     )
     private val guard = LiveSessionGenerationGuard()
