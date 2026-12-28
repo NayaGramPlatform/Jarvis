@@ -18,6 +18,7 @@ import org.nayagram.mirahai.service.JarvisAccessibilityService
 import java.security.MessageDigest
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -777,29 +778,55 @@ class ScreenInspector(private val context: Context) {
         timeoutMs: Long = GESTURE_TIMEOUT_MS,
     ): ResultVerifier.GestureOutcome {
         val latch = CountDownLatch(1)
+        val terminal = AtomicBoolean(false)
         val outcomeRef = java.util.concurrent.atomic.AtomicReference(ResultVerifier.GestureOutcome.TIMED_OUT)
+        val handler = service.getInspectorHandler()
+            ?: return ResultVerifier.GestureOutcome.REJECTED
         val callback = object : AccessibilityService.GestureResultCallback() {
+            private fun finish(outcome: ResultVerifier.GestureOutcome) {
+                if (terminal.compareAndSet(false, true)) {
+                    // A callback arriving after service teardown is cancellation,
+                    // never evidence that the old service completed the gesture.
+                    outcomeRef.set(
+                        if (service.isInspectorHandlerCurrent(handler)) outcome
+                        else ResultVerifier.GestureOutcome.CANCELLED
+                    )
+                    latch.countDown()
+                }
+            }
+
             override fun onCompleted(gestureDescription: GestureDescription?) {
-                outcomeRef.set(ResultVerifier.GestureOutcome.COMPLETED)
-                latch.countDown()
+                finish(ResultVerifier.GestureOutcome.COMPLETED)
             }
 
             override fun onCancelled(gestureDescription: GestureDescription?) {
-                outcomeRef.set(ResultVerifier.GestureOutcome.CANCELLED)
-                latch.countDown()
+                finish(ResultVerifier.GestureOutcome.CANCELLED)
             }
         }
-        val handler = service.getInspectorHandler()
-            ?: return ResultVerifier.GestureOutcome.REJECTED
         val accepted = service.dispatchGestureIfInspectorHandlerCurrent(handler, gesture, callback)
         if (!accepted) return ResultVerifier.GestureOutcome.REJECTED
         val finished = try {
             latch.await(timeoutMs, TimeUnit.MILLISECONDS)
         } catch (_: InterruptedException) {
+            terminal.compareAndSet(false, true)
             Thread.currentThread().interrupt()
             return ResultVerifier.GestureOutcome.TIMED_OUT
         }
-        return if (finished) outcomeRef.get() else ResultVerifier.GestureOutcome.TIMED_OUT
+        if (finished) return outcomeRef.get()
+
+        // Close the callback window on timeout. A late Android callback must
+        // not revise the outcome after the caller has moved on.
+        if (terminal.compareAndSet(false, true)) {
+            return ResultVerifier.GestureOutcome.TIMED_OUT
+        }
+        // The callback won the terminal race immediately before timeout.
+        return try {
+            latch.await()
+            outcomeRef.get()
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+            ResultVerifier.GestureOutcome.TIMED_OUT
+        }
     }
 
     private fun findMatchingNode(

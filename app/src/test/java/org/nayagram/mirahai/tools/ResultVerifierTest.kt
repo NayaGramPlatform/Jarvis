@@ -69,6 +69,16 @@ class ResultVerifierTest {
         assertEquals(TaskExecutionStatus.VERIFICATION_REQUIRED, timedOut.status)
         assertTrue(timedOut.actionDispatched)
         assertFalse(timedOut.retryAllowed)
+
+        val rejected = ResultVerifier.verifyUiAction(
+            tool = "tap",
+            screenChanged = false,
+            loading = false,
+            gestureOutcome = ResultVerifier.GestureOutcome.REJECTED,
+        )
+        assertEquals(TaskExecutionStatus.FAILED, rejected.status)
+        assertFalse(rejected.actionDispatched)
+        assertFalse(rejected.retryAllowed)
     }
 
     @Test
