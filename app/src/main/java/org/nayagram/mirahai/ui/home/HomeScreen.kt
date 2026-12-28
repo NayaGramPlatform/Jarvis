@@ -157,7 +157,7 @@ fun HomeScreen(
                 ).padding(horizontal = 8.dp, vertical = 8.dp)
             )
             Text(
-                "TAP THE ORB TO " + if (effectiveState == OrbState.STANDBY) "START" else "CONTROL" + " LIVE VOICE",
+                "TAP THE ORB TO " + (if (effectiveState == OrbState.STANDBY) "START" else "CONTROL") + " LIVE VOICE",
                 style = JarvisTypography.statusMono.copy(fontSize = 9.sp, letterSpacing = 1.1.sp),
                 color = palette.secondary.copy(alpha = 0.82f), textAlign = TextAlign.Center
             )
