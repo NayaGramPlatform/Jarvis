@@ -26,6 +26,7 @@ import com.google.firebase.ai.type.content
 import com.google.firebase.ai.type.liveGenerationConfig
 import com.google.gson.JsonObject
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -138,8 +139,26 @@ class FirebaseLiveVoiceAdapter(
                     listener.onSetupComplete()
                 }
 
-                receiveJob = scope.launch {
+                val collector = scope.launch(start = CoroutineStart.LAZY) {
                     collectResponses(session, generation, setupNotified, listener)
+                }
+                val collectorAccepted = synchronized(sessionStateLock) {
+                    if (activeSession === session &&
+                        activeGeneration == generation &&
+                        guard.isCurrent(generation)
+                    ) {
+                        receiveJob = collector
+                        true
+                    } else {
+                        false
+                    }
+                }
+                if (collectorAccepted) {
+                    collector.start()
+                } else {
+                    collector.cancel()
+                    runCatching { session.stopReceiving() }
+                    runCatching { session.close() }
                 }
             } catch (ce: CancellationException) {
                 throw ce
@@ -340,15 +359,14 @@ class FirebaseLiveVoiceAdapter(
     fun currentGeneration(): Long = guard.currentGeneration()
 
     fun close() {
-        val oldSession = synchronized(sessionStateLock) {
+        val (oldSession, job) = synchronized(sessionStateLock) {
             guard.closeSession()
             listenerRef = null
             activeGeneration = -1L
-            activeSession.also { activeSession = null }
+            val session = activeSession.also { activeSession = null }
+            val collector = receiveJob.also { receiveJob = null }
+            session to collector
         }
-
-        val job = receiveJob
-        receiveJob = null
         job?.cancel()
         if (oldSession != null) {
             scope.launch {
