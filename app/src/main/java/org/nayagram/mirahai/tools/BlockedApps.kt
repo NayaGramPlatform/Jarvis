@@ -71,7 +71,16 @@ object BlockedApps {
         "debit card",
         "ssn",
         "aadhaar",
-        "otp"
+        "otp",
+        "পাসওয়ার্ড",
+        "পাসওয়ার্ড",
+        "পিন",
+        "ওটিপি",
+        "যাচাইকরণ কোড",
+        "ভেরিফিকেশন কোড",
+        "নিরাপত্তা কোড",
+        "কার্ড নম্বর",
+        "সিভিভি"
     )
 
     private val RISKY_TAP_LABELS = listOf(
@@ -89,7 +98,24 @@ object BlockedApps {
         "pay",
         "buy",
         "order",
-        "book"
+        "book",
+        "পাঠান",
+        "পাঠিয়ে দিন",
+        "প্রেরণ করুন",
+        "মুছুন",
+        "ডিলিট",
+        "সরান",
+        "পেমেন্ট",
+        "অর্থ প্রদান",
+        "ট্রান্সফার",
+        "স্থানান্তর",
+        "কিনুন",
+        "অর্ডার করুন",
+        "প্রকাশ করুন",
+        "পোস্ট করুন",
+        "বুকিং করুন",
+        "নিশ্চিত করুন",
+        "সাবমিট করুন"
     )
 
     fun isBlockedAppOrPackage(packageName: String?, appName: String? = null): Boolean {
@@ -110,7 +136,7 @@ object BlockedApps {
         val normalized = label.lowercase().trim()
         if (normalized.isEmpty() || normalized == "(no label)") return false
         return RISKY_TAP_LABELS.any { risky ->
-            Regex("""\b${Regex.escape(risky)}\b""").containsMatchIn(normalized)
+            Regex("""(?<![\p{L}\p{N}])${Regex.escape(risky)}(?![\p{L}\p{N}])""").containsMatchIn(normalized)
         }
     }
 
