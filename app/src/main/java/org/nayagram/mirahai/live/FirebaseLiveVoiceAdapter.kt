@@ -268,7 +268,7 @@ class FirebaseLiveVoiceAdapter(
                         )
                     )
                 }.onFailure { t ->
-                    if (guard.isCurrent(generation)) {
+                    if (isCurrent(snapshot)) {
                         listenerRef?.onFailure(
                             formatError(t, "audio send failed"),
                             isTransientError(t)
@@ -293,7 +293,7 @@ class FirebaseLiveVoiceAdapter(
                         turnComplete = true
                     )
                 }.onFailure { t ->
-                    if (guard.isCurrent(generation)) {
+                    if (isCurrent(snapshot)) {
                         listenerRef?.onFailure(
                             formatError(t, "text send failed"),
                             isTransientError(t)
