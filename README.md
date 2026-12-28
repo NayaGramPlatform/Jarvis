@@ -9,7 +9,7 @@ Mirah AI is a native Android voice-assistant project built with Kotlin and Jetpa
 - **Application ID:** `org.nayagram.mirahai`
 - **Module:** `:app`
 - **Toolchain:** JDK 17, Gradle 8.9, Android Gradle Plugin 8.7.2, Kotlin 2.0.20
-- **SDK:** compileSdk 35, minSdk 26, targetSdk 34
+- **SDK:** compileSdk 36, minSdk 26, targetSdk 36
 - **Voice:** Gemini Live network voice session and on-device Vosk wake-word model
 
 ## Build

@@ -19,9 +19,9 @@ The Android project lives at the repository root and uses a standard Gradle mult
 - Kotlin: 2.0.20
 - Gradle wrapper: 8.9
 - JDK: 17
-- compileSdk: 35
+- compileSdk: 36
 - minSdk: 26
-- targetSdk: 34
+- targetSdk: 36
 - Application ID: `org.nayagram.mirahai`
 
 ## Local build

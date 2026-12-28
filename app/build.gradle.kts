@@ -30,14 +30,14 @@ if (hasReleaseKeystore) {
 
 android {
     namespace = "org.nayagram.mirahai"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "org.nayagram.mirahai"
         minSdk = 26
-        targetSdk = 35
-        versionCode = 6
-        versionName = "1.0.4"
+        targetSdk = 36
+        versionCode = 7
+        versionName = "1.0.5"
     }
 
     signingConfigs {
