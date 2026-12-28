@@ -96,7 +96,8 @@ class PcmPlayer(
 
     fun enqueue(pcmBytes: ByteArray) {
         if (!running.get() || pcmBytes.isEmpty()) return
-        queue.offer(AudioChunk(generation.get(), pcmBytes))
+        // The worker consumes this asynchronously, so isolate it from caller-side mutation.
+        queue.offer(AudioChunk(generation.get(), pcmBytes.copyOf()))
     }
 
     /**
