@@ -7,10 +7,10 @@ Package: `org.nayagram.mirahai`
 
 ## Latest source and CI evidence
 
-- Current source HEAD before this audit: `811251d2cc96475fe215f549cb404e56a18790e2`.
-- Debug workflow [52211498959](https://github.com/NayaGramPlatform/Jarvis/actions/runs/52211498959) completed successfully for that HEAD. JVM unit tests, debug APK build, checksum generation, and artifact upload all passed.
-- Release workflow [52211498913](https://github.com/NayaGramPlatform/Jarvis/actions/runs/52211498913) completed successfully for that HEAD. Keystore decode/verification, signed release APK/AAB build, signature verification, and artifact upload passed. GitHub Release publishing was skipped because the workflow was not asked to publish a release.
-- The release artifact is `mirah-ai-release-v1.0.3`; this is a workflow artifact, not a published GitHub Release.
+- Current source HEAD: `245c522288c4950e075633d109627a5c24f8e107` (branch `JMasterT`).
+- Android Debug Build [#261](https://github.com/NayaGramPlatform/Jarvis/actions/runs/52274134405) completed successfully. JVM unit tests, debug APK build, checksum generation, and artifact upload passed.
+- Mirah AI Release [#146](https://github.com/NayaGramPlatform/Jarvis/actions/runs/52274134402) completed successfully. Signing configuration, keystore verification, signed release APK/AAB build, signature verification, and artifact upload passed.
+- GitHub Release publishing was skipped by the workflow; signed APK/AAB were uploaded as workflow artifacts, not published as a GitHub Release.
 - CI does not replace installation and real-device testing.
 
 ## Implemented capabilities

@@ -2,7 +2,9 @@
 
 Last reviewed: 2026-12-28  
 Active branch: `JMasterT`  
-Current app version: `1.0.2` (`versionCode = 3`)
+Current app version: `1.0.3` (`versionCode = 4`)
+
+Current source HEAD: `245c522288c4950e075633d109627a5c24f8e107`
 
 This document separates source implementation, CI evidence, and real-device verification. A green workflow is not proof of a signed release or a working physical-device experience.
 
@@ -22,9 +24,9 @@ This document separates source implementation, CI evidence, and real-device veri
 
 ## Latest CI evidence
 
-- [ ] Debug workflow for the current source HEAD: verify completion, unit tests, APK build, checksum, and artifact upload before marking complete. The observed run for the previous source commit was still pending.
-- [ ] A release workflow run for commit `a1ec9d95` reported success, but release keystore decoding, APK/AAB compilation, signature verification, and artifact upload were skipped because it was not triggered by a release tag. A signed release build is therefore **not yet verified by that run**.
-- [x] GitHub Pages run [52205325461](https://github.com/NayaGramPlatform/Jarvis/actions/runs/52205325461) completed successfully for commit `a1ec9d95`.
+- [x] Android Debug Build [#261](https://github.com/NayaGramPlatform/Jarvis/actions/runs/52274134405) passed for current HEAD `245c522288c4950e075633d109627a5c24f8e107`, including JVM tests, APK build, checksum, and artifact upload.
+- [x] Mirah AI Release [#146](https://github.com/NayaGramPlatform/Jarvis/actions/runs/52274134402) passed for the same HEAD. Signed APK/AAB compilation, signature verification, and artifact upload succeeded.
+- [ ] GitHub Release publishing was skipped by the workflow; the signed outputs are workflow artifacts, not a published GitHub Release.
 - [ ] Install and test the latest APK on physical Android devices.
 
 ## Next engineering priorities

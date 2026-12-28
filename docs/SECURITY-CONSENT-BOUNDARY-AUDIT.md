@@ -65,3 +65,21 @@ Verification status: source committed; GitHub file read-back and content review 
 A standalone Kotlin/JVM smoke harness was compiled with the locally available Kotlin compiler and exercised the current approval-gate behavior: exact-action approval, replay rejection, missing-approval rejection, argument-tampering rejection, expiry, invalid TTL, overflow-safe expiry, and unmodifiable returned arguments. The harness passed.
 
 Scope limitation: this was an isolated JVM smoke check, not the Android/Gradle project build and not an executable test committed to the Android test source set. It does not establish UI/dispatcher integration. The complete Android project is still absent from the feature branch, and no APK has been built.
+
+
+## Current branch correction (2026-12-28)
+
+The historical findings above describe an earlier recovered-source state and are superseded by the current `JMasterT` implementation. The trusted approval path is now wired through the app:
+
+- `JarvisController` owns the `OneShotApprovalGate`, publishes the pending request as a `StateFlow`, and exposes approve/cancel callbacks.
+- `MainActivity` observes the pending request and displays `AgentActionConfirmationDialog`; the dialog's Approve, Cancel, and dismiss callbacks route to the controller.
+- `ToolDispatcher` receives a trusted verifier from `JarvisController`. `ToolDispatchGuard` fails closed if the verifier is absent, throws, or denies.
+- The controller waits for the trusted UI decision, then consumes the one-shot approval against the exact tool call. Timeout, interruption, cancellation, and task shutdown cancel the pending approval.
+- Approval state transitions and consumption/cancellation are serialized by the controller's shared lock. The gate itself synchronizes its entry operations and rejects replay or mismatched tool/arguments.
+
+Recent verification:
+- `9767035` added concurrent gate tests; Android Debug Build #259 and Release #144 passed for that commit.
+- `8d86780` and `245c522` added controller lifecycle synchronization fixes.
+- Current HEAD `245c522`: Android Debug Build #261 and signed Mirah AI Release #146 both passed, including signed APK/AAB signature verification and artifact upload.
+
+Remaining limitation: the gate has dedicated JVM tests, but the Android-context-bound controller lifecycle does not yet have a focused controller-level unit test suite. Physical-device testing of the confirmation dialog and cancellation timing remains outstanding. The approval UI is integrated in source and CI-verified; this does not mean the full phone-control experience has been validated on hardware.
