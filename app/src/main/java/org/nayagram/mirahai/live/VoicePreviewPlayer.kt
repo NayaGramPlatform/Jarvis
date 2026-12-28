@@ -37,9 +37,7 @@ class VoicePreviewPlayer(
     ) {
         stop()
         val previewGeneration = generation.incrementAndGet()
-        val resolvedVoice = JarvisConstants.ALL_VOICES.firstOrNull {
-            it.equals(voiceName.trim(), ignoreCase = true)
-        }
+        val resolvedVoice = JarvisConstants.resolveVoiceName(voiceName)
         if (resolvedVoice == null) {
             onError("choose one of the available voices")
             onState(null)
@@ -54,7 +52,7 @@ class VoicePreviewPlayer(
             return
         }
 
-        onState(voiceName)
+        onState(resolvedVoice)
         val router = AudioSessionRouter(context).also { it.acquire() }
         val player = PcmPlayer(onLevel = {}, onPlaybackStateChanged = {}).also { it.start() }
         val client = GeminiLiveClient()
@@ -95,8 +93,11 @@ class VoicePreviewPlayer(
                 override fun onTurnComplete() {
                     if (!isCurrent(previewGeneration, client)) return
                     scope.launch {
-                        player.awaitDrain(6_000L)
+                        // Do not leave queued audio playing after the preview session closes.
+                        // A timeout is treated as an incomplete preview and explicitly flushed.
+                        val drained = player.awaitDrain(6_000L)
                         if (isCurrent(previewGeneration, client)) {
+                            if (!drained) player.interrupt()
                             stop()
                             onState(null)
                         }
