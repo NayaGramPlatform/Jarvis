@@ -41,10 +41,10 @@ fun AssistantPickerScreen(
     ) {
         SettingsTopBar(title = "choose your assistant", backLabel = "done", onBack = onBack)
         Spacer(Modifier.height(8.dp))
-        Text("THREE DISTINCT PERSONALITIES", style = JarvisTypography.statusMono, color = palette.cyan)
+        Text("THREE AI CHARACTERS", style = JarvisTypography.statusMono, color = palette.cyan)
         Spacer(Modifier.height(8.dp))
         Text(
-            "Choose the assistant you want to talk with. Your choice is saved automatically.",
+            "Choose AZIR, MIRAH or MAYA. Your selected character and voice are saved automatically.",
             style = JarvisTypography.bodyLight, color = palette.secondary
         )
         Spacer(Modifier.height(22.dp))
@@ -80,7 +80,7 @@ fun AssistantPickerScreen(
                         )
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(persona.displayName, style = JarvisTypography.titleLight, color = palette.primary)
-                            Text("PERSONALITY PROFILE", style = JarvisTypography.statusMono.copy(fontSize = 8.sp), color = palette.secondary)
+                            Text("AI CHARACTER PROFILE", style = JarvisTypography.statusMono.copy(fontSize = 8.sp), color = palette.secondary)
                         }
                     }
                     Text(
