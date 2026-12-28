@@ -26,7 +26,11 @@ object ToolDispatchGuard {
             return Decision.Denied("unknown_tool", "This tool is not registered.")
         }
         if (ToolRiskClassifier.requiresTrustedApproval(normalizedTool)) {
-            val approved = trustedApprovalVerifier?.invoke(normalizedTool, arguments) == true
+            // A broken UI/gate callback must never turn into permission to execute.
+            // Treat both a missing verifier and any verifier exception as denial.
+            val approved = runCatching {
+                trustedApprovalVerifier?.invoke(normalizedTool, arguments) == true
+            }.getOrDefault(false)
             if (!approved) {
                 return Decision.Denied(
                     "approval_required",

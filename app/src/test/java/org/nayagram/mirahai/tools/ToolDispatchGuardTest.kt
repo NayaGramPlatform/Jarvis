@@ -75,4 +75,36 @@ class ToolDispatchGuardTest {
         assertTrue(replay is ToolDispatchGuard.Decision.Denied)
         assertEquals("approval_required", (replay as ToolDispatchGuard.Decision.Denied).error)
     }
+
+    @Test
+    fun deniesConsequentialActionWhenTrustedVerifierThrows() {
+        val decision = ToolDispatchGuard.evaluate(
+            toolName = "open_url",
+            arguments = mapOf("url" to "https://example.com"),
+            cancelled = false,
+            trustedApprovalVerifier = { _, _ -> error("approval UI unavailable") }
+        )
+        assertTrue(decision is ToolDispatchGuard.Decision.Denied)
+        assertEquals("approval_required", (decision as ToolDispatchGuard.Decision.Denied).error)
+    }
+
+    @Test
+    fun passesExactToolAndArgumentsToTrustedVerifier() {
+        val expected = mapOf("url" to "https://example.com")
+        var receivedTool = ""
+        var receivedArguments: Map<String, String>? = null
+        val decision = ToolDispatchGuard.evaluate(
+            toolName = " open_url ",
+            arguments = expected,
+            cancelled = false,
+            trustedApprovalVerifier = { tool, args ->
+                receivedTool = tool
+                receivedArguments = args
+                true
+            }
+        )
+        assertEquals(ToolDispatchGuard.Decision.Allowed, decision)
+        assertEquals("open_url", receivedTool)
+        assertEquals(expected, receivedArguments)
+    }
 }
