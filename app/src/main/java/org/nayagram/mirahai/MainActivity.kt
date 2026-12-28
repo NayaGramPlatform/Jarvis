@@ -51,6 +51,7 @@ import org.nayagram.mirahai.service.JarvisController
 import org.nayagram.mirahai.ui.home.HomeScreen
 import org.nayagram.mirahai.ui.settings.AccessibilityExplainerView
 import org.nayagram.mirahai.ui.settings.ApiKeyEntryView
+import org.nayagram.mirahai.data.AssistantPersona
 import org.nayagram.mirahai.data.ChatHistoryStore
 import org.nayagram.mirahai.data.MemoryPolicy
 import org.nayagram.mirahai.data.MirahMemoryStore
@@ -98,6 +99,7 @@ class MainActivity : ComponentActivity() {
             val hasApiKey by controller.prefs.hasApiKeyFlow.collectAsState()
             val maskedKey by controller.prefs.maskedApiKeyFlow.collectAsState()
             val selectedVoice by controller.prefs.voiceFlow.collectAsState()
+            val selectedPersona by controller.prefs.personaFlow.collectAsState()
             val wakeWordEnabled by controller.prefs.wakeWordEnabledFlow.collectAsState()
             val selectedLanguage by controller.prefs.languageFlow.collectAsState()
             val memoryStore = remember { MirahMemoryStore(applicationContext) }
@@ -147,6 +149,7 @@ class MainActivity : ComponentActivity() {
                             Route.SETTINGS -> SettingsScreen(
                                 maskedApiKey = maskedKey,
                                 selectedVoice = selectedVoice,
+                                selectedPersona = selectedPersona,
                                 selectedLanguage = selectedLanguage,
                                 memoryEnabled = memoryEnabled,
                                 wakeWordEnabled = wakeWordEnabled,
@@ -154,6 +157,11 @@ class MainActivity : ComponentActivity() {
                                 onBack = { route = Route.HOME },
                                 onOpenApiKey = { route = Route.API_KEY },
                                 onOpenVoicePicker = { route = Route.VOICE_PICKER },
+                                onCyclePersona = {
+                                    val personas = AssistantPersona.values()
+                                    val next = personas[(personas.indexOf(selectedPersona) + 1) % personas.size]
+                                    controller.prefs.setPersona(next)
+                                },
                                 onCycleLanguage = {
                                     val langs = MemoryPolicy.SUPPORTED_LANGUAGES
                                     val next = langs[(langs.indexOf(selectedLanguage) + 1) % langs.size]
