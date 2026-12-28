@@ -50,6 +50,7 @@ import org.nayagram.mirahai.ui.chat.FirebaseChatScreen
 import org.nayagram.mirahai.service.JarvisController
 import org.nayagram.mirahai.ui.home.HomeScreen
 import org.nayagram.mirahai.ui.settings.AccessibilityExplainerView
+import org.nayagram.mirahai.ui.settings.CapabilityDashboardScreen
 import org.nayagram.mirahai.ui.settings.ApiKeyEntryView
 import org.nayagram.mirahai.ui.settings.AssistantPickerScreen
 import org.nayagram.mirahai.data.AssistantPersona
@@ -73,7 +74,8 @@ class MainActivity : ComponentActivity() {
         VOICE_PICKER,
         ASSISTANT_PICKER,
         MEMORY_PRIVACY,
-        ACCESSIBILITY_EXPLAINER
+        ACCESSIBILITY_EXPLAINER,
+        CAPABILITY_DASHBOARD
     }
 
     private lateinit var controller: JarvisController
@@ -115,7 +117,7 @@ class MainActivity : ComponentActivity() {
 
             BackHandler(enabled = route != Route.HOME) {
                 route = when (route) {
-                    Route.API_KEY, Route.VOICE_PICKER, Route.ASSISTANT_PICKER, Route.MEMORY_PRIVACY, Route.ACCESSIBILITY_EXPLAINER -> Route.SETTINGS
+                    Route.API_KEY, Route.VOICE_PICKER, Route.ASSISTANT_PICKER, Route.MEMORY_PRIVACY, Route.ACCESSIBILITY_EXPLAINER, Route.CAPABILITY_DASHBOARD -> Route.SETTINGS
                     Route.CHAT, Route.SETTINGS -> Route.HOME
                     Route.HOME -> Route.HOME
                 }
@@ -180,7 +182,8 @@ class MainActivity : ComponentActivity() {
                                 },
                                 onOpenPhoneControlExplainer = {
                                     route = Route.ACCESSIBILITY_EXPLAINER
-                                }
+                                },
+                                onOpenCapabilityDashboard = { route = Route.CAPABILITY_DASHBOARD }
                             )
                             Route.MEMORY_PRIVACY -> MemoryPrivacyScreen(
                                 prefs = controller.prefs,
@@ -215,6 +218,12 @@ class MainActivity : ComponentActivity() {
                             )
 
                             Route.ACCESSIBILITY_EXPLAINER -> AccessibilityExplainerView(
+                                onBack = { route = Route.SETTINGS }
+                            )
+
+                            Route.CAPABILITY_DASHBOARD -> CapabilityDashboardScreen(
+                                hasApiKey = hasApiKey,
+                                firebaseLiveEnabled = useFirebaseLiveVoice,
                                 onBack = { route = Route.SETTINGS }
                             )
                         }

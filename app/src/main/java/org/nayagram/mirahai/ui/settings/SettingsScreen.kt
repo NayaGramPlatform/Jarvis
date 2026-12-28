@@ -57,7 +57,8 @@ fun SettingsScreen(
     onOpenMemoryPrivacy: () -> Unit,
     onToggleWakeWord: (Boolean) -> Unit,
     onToggleTheme: (Boolean) -> Unit,
-    onOpenPhoneControlExplainer: () -> Unit
+    onOpenPhoneControlExplainer: () -> Unit,
+    onOpenCapabilityDashboard: () -> Unit
 ) {
     val palette = LocalJarvisPalette.current
     val context = LocalContext.current
@@ -194,6 +195,12 @@ fun SettingsScreen(
             label = "phone control",
             value = if (accessibilityOn) "on" else "off",
             onClick = onOpenPhoneControlExplainer
+        )
+        HairlineDivider()
+        SettingsActionRow(
+            label = "capability dashboard",
+            value = "view status",
+            onClick = onOpenCapabilityDashboard
         )
         HairlineDivider()
     }
