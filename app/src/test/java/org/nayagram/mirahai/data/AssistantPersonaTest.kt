@@ -10,12 +10,15 @@ class AssistantPersonaTest {
     fun exposesTheThreeExpectedCharacterNamesAndVoiceProfiles() {
         assertEquals("AZIR AI", AssistantPersona.AZIR.displayName)
         assertEquals("Fenrir", AssistantPersona.AZIR.voiceName)
+        assertEquals("MALE ASSISTANT", AssistantPersona.AZIR.roleLabel)
 
         assertEquals("MIRAH AI", AssistantPersona.MIRAH.displayName)
         assertEquals("Kore", AssistantPersona.MIRAH.voiceName)
+        assertEquals("FEMALE ASSISTANT", AssistantPersona.MIRAH.roleLabel)
 
         assertEquals("MAYA AI", AssistantPersona.JARIF.displayName)
         assertEquals("Aoede", AssistantPersona.JARIF.voiceName)
+        assertEquals("FEMALE ASSISTANT", AssistantPersona.JARIF.roleLabel)
     }
 
     @Test
