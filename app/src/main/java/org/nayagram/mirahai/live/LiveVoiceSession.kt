@@ -80,6 +80,10 @@ class LiveVoiceSession(
     // This prevents an old socket callback from feeding the replacement session.
     private val clientLock = Any()
 
+    // Prevents a stale tool coroutine from entering dispatch after reconnect reset.
+    // Cancellation is requested before taking this lock so an in-flight dispatch can exit.
+    private val toolExecutionLock = Any()
+
     @Volatile
     private var client: LiveTransportClient? = null
     private var silenceWatchJob: Job? = null
@@ -94,7 +98,9 @@ class LiveVoiceSession(
             return
         }
 
-        toolDispatcher.resetTaskState()
+        synchronized(toolExecutionLock) {
+            toolDispatcher.resetTaskState()
+        }
         audioRouter.acquire()
         ChimePlayer.playConnectChime()
         pcmPlayer.start()
@@ -300,8 +306,15 @@ class LiveVoiceSession(
             val responses = ArrayList<Pair<GeminiLiveClient.FunctionCallItem, JsonObject>>(calls.size)
             try {
                 for (call in calls) {
-                    if (!active.get() || client !== sourceClient) break
-                    val result = toolDispatcher.dispatch(call.name, call.args)
+                    val result = synchronized(toolExecutionLock) {
+                        // Recheck inside the lock: reconnect may have detached this client
+                        // while this coroutine was waiting to enter the dispatcher.
+                        if (!active.get() || client !== sourceClient) {
+                            null
+                        } else {
+                            toolDispatcher.dispatch(call.name, call.args)
+                        }
+                    } ?: break
                     if (!active.get() || client !== sourceClient) break
                     responses.add(call to result)
                     markActivity()
@@ -360,6 +373,14 @@ class LiveVoiceSession(
             client = null
             old
         }
+        // Interrupt any old-session tool before resetting task-scoped dispatcher state.
+        // The execution lock ensures a queued stale coroutine cannot run after the reset.
+        toolDispatcher.cancel()
+        synchronized(toolExecutionLock) {
+            toolDispatcher.resetTaskState()
+            toolRunning.set(false)
+            onPhoneTaskRunning(false)
+        }
         previous?.close(1000, "reconnect")
 
         if (active.get()) {
@@ -391,6 +412,12 @@ class LiveVoiceSession(
             val old = client
             client = null
             old
+        }
+        // Teardown must invalidate in-flight tool work as well as the transport.
+        toolDispatcher.cancel()
+        synchronized(toolExecutionLock) {
+            toolRunning.set(false)
+            onPhoneTaskRunning(false)
         }
         runCatching { previous?.close(1000, "session_end") }
         micRecorder.stop()
