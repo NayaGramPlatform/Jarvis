@@ -197,7 +197,7 @@ class LiveVoiceSession(
 
                 override fun onToolCalls(calls: List<GeminiLiveClient.FunctionCallItem>) {
                     if (client !== newClient) return
-                    handleToolCalls(calls)
+                    handleToolCalls(calls, newClient)
                 }
 
                 override fun onGoAway() {
@@ -233,8 +233,15 @@ class LiveVoiceSession(
         )
     }
 
-    private fun handleToolCalls(calls: List<GeminiLiveClient.FunctionCallItem>) {
+    private fun handleToolCalls(
+        calls: List<GeminiLiveClient.FunctionCallItem>,
+        sourceClient: GeminiLiveClient
+    ) {
         scope.launch {
+            // A reconnect can replace the socket while a tool is still running.
+            // Ignore work from an obsolete session before it can affect the new one.
+            if (!active.get() || client !== sourceClient) return@launch
+
             toolRunning.set(true)
             markActivity()
             updateState(OrbState.THINKING)
@@ -247,20 +254,27 @@ class LiveVoiceSession(
             val responses = ArrayList<Pair<GeminiLiveClient.FunctionCallItem, JsonObject>>(calls.size)
             try {
                 for (call in calls) {
-                    if (!active.get()) break
+                    if (!active.get() || client !== sourceClient) break
                     val result = toolDispatcher.dispatch(call.name, call.args)
+                    if (!active.get() || client !== sourceClient) break
                     responses.add(call to result)
                     markActivity()
                 }
             } finally {
-                toolRunning.set(false)
-                if (hasPhoneTask) {
-                    onPhoneTaskRunning(false)
+                // Do not let an old tool coroutine clear the busy state or UI
+                // indicator belonging to a replacement Live session.
+                if (client === sourceClient) {
+                    toolRunning.set(false)
+                    if (hasPhoneTask) {
+                        onPhoneTaskRunning(false)
+                    }
                 }
             }
 
-            if (active.get() && responses.isNotEmpty()) {
-                client?.sendToolResponses(responses)
+            // Function responses must go back to the socket that issued the calls.
+            // Never send stale call IDs to a newly connected session.
+            if (active.get() && client === sourceClient && responses.isNotEmpty()) {
+                sourceClient.sendToolResponses(responses)
                 if (!pcmPlayer.isPlaying()) {
                     updateState(OrbState.LISTENING)
                 }
