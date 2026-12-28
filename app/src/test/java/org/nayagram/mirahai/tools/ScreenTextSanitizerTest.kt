@@ -60,4 +60,32 @@ class ScreenTextSanitizerTest {
             )
         )
     }
+
+    @Test
+    fun redactsDigitsInVerificationCodeMessages() {
+        assertEquals(
+            "Your verification code is [code hidden]",
+            ScreenTextSanitizer.label(
+                isEditable = false,
+                isPassword = false,
+                text = "Your verification code is 482913",
+                contentDescription = "",
+                hint = ""
+            )
+        )
+    }
+
+    @Test
+    fun redactsStandaloneNumericCodesFromSeparateTextNodes() {
+        assertEquals(
+            "[verification code hidden]",
+            ScreenTextSanitizer.label(
+                isEditable = false,
+                isPassword = false,
+                text = "482913",
+                contentDescription = "",
+                hint = ""
+            )
+        )
+    }
 }
