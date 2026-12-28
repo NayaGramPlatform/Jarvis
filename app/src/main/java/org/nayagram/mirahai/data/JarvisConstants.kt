@@ -4,9 +4,8 @@ package org.nayagram.mirahai.data
  * Core app-wide constants for wake phrases, Gemini Live model/endpoint, and voices.
  */
 object JarvisConstants {
-    // "Hey Mirah" is the primary branded phrase; legacy aliases remain supported.
+    // Exact finalized wake phrases accepted by the constrained Vosk grammar.
     val WAKE_PHRASES: List<String> = listOf(
-        "hey mirah",
         "hey jarvis",
         "ok jarvis",
         "jarvis"
