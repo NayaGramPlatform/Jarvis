@@ -113,7 +113,7 @@ class PcmPlayer(
         onPlaybackStateChanged(false)
     }
 
-    fun isPlaying(): Boolean = activelyWriting.get() || queue.isNotEmpty()
+    fun isPlaying(): Boolean = activelyWriting.get() || !queue.isEmpty()
 
     fun awaitDrain(timeoutMs: Long = 8_000L): Boolean {
         val deadline = System.currentTimeMillis() + timeoutMs
