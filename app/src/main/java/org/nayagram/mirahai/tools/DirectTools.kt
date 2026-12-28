@@ -60,13 +60,11 @@ class DirectTools(private val context: Context) {
     }
 
     fun openUrl(url: String): JsonObject {
-        val trimmed = url.trim()
-        if (trimmed.isEmpty()) return fail("invalid_arg", "url is required.")
-        val normalized = if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
-            trimmed
-        } else {
-            "https://$trimmed"
-        }
+        val normalized = WebUrlValidator.normalize(url)
+            ?: return fail(
+                "invalid_url",
+                "Only valid HTTP or HTTPS web addresses are allowed."
+            )
         val intent = Intent(Intent.ACTION_VIEW, Uri.parse(normalized)).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
@@ -267,5 +265,35 @@ class DirectTools(private val context: Context) {
             addProperty("error", error)
             addProperty("hint", hint)
         }
+    }
+}
+
+
+/**
+ * Restricts open_url to ordinary web destinations. This prevents arbitrary URI
+ * schemes from launching phone, intent, file, or other application handlers.
+ */
+internal object WebUrlValidator {
+    fun normalize(input: String): String? {
+        val trimmed = input.trim()
+        if (trimmed.isEmpty() || trimmed.any { it.isWhitespace() || it.isISOControl() }) {
+            return null
+        }
+
+        val candidate = when {
+            trimmed.startsWith("https://", ignoreCase = true) ||
+                trimmed.startsWith("http://", ignoreCase = true) -> trimmed
+            Regex("^[A-Za-z][A-Za-z0-9+.-]*:").containsMatchIn(trimmed) -> return null
+            else -> "https://$trimmed"
+        }
+
+        return runCatching {
+            val uri = java.net.URI(candidate)
+            val scheme = uri.scheme?.lowercase()
+            if (scheme !in setOf("http", "https")) return null
+            if (uri.host.isNullOrBlank() || uri.rawUserInfo != null) return null
+            if (uri.port !in -1..65535) return null
+            uri.toASCIIString()
+        }.getOrNull()
     }
 }
