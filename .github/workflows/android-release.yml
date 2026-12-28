@@ -79,12 +79,12 @@ jobs:
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
           KEY_PASSWORD_2: ${{ secrets.KEY_PASSWORD_2 }}
         run: |
           set -euo pipefail
           missing=()
-          for name in KEYSTORE_BASE64 KEY_ALIAS STORE_PASSWORD KEY_PASSWORD_2; do
+          for name in KEYSTORE_BASE64 KEY_ALIAS KEY_PASSWORD KEY_PASSWORD_2; do
             if [[ -z "${!name:-}" ]]; then
               missing+=("$name")
             fi
@@ -115,11 +115,11 @@ jobs:
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
           KEY_PASSWORD_2: ${{ secrets.KEY_PASSWORD_2 }}
         run: |
           set -euo pipefail
-          for name in KEYSTORE_BASE64 KEY_ALIAS STORE_PASSWORD KEY_PASSWORD_2; do
+          for name in KEYSTORE_BASE64 KEY_ALIAS KEY_PASSWORD KEY_PASSWORD_2; do
             if [[ -z "${!name:-}" ]]; then
               echo "::error::$name secret is empty or missing."
               exit 1
@@ -188,7 +188,7 @@ jobs:
           print(f"Detected keystore format: {fmt} ({len(data)} bytes)")
 
           alias = os.environ["KEY_ALIAS"].strip()
-          store_pass = os.environ["STORE_PASSWORD"].rstrip("\r\n")
+          store_pass = os.environ["KEY_PASSWORD"].rstrip("\r\n")
           key_pass = os.environ["KEY_PASSWORD_2"].rstrip("\r\n")
 
           env = dict(os.environ)
@@ -198,7 +198,7 @@ jobs:
               capture_output=True, text=True, env=env
           )
           if r.returncode != 0:
-              print("::error::Could not open keystore with STORE_PASSWORD.")
+              print("::error::Could not open keystore with KEY_PASSWORD.")
               print(f"keytool diagnostic: {(r.stdout + ' ' + r.stderr).strip()}")
               sys.exit(1)
 
@@ -245,7 +245,7 @@ jobs:
         env:
           RELEASE_STORE_FILE: ${{ runner.temp }}/mirah-ai-release.jks
           RELEASE_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          RELEASE_STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          RELEASE_STORE_PASSWORD: ${{ secrets.KEY_PASSWORD }}
           RELEASE_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD_2 }}
         run: |
           set -euo pipefail
