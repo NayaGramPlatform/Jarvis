@@ -80,7 +80,9 @@ class WakeWordEngine(private val context: Context) {
                     if (rec.acceptWaveForm(buffer, read)) {
                         val text = extractText(rec.result)
                         if (text in JarvisConstants.WAKE_PHRASES) {
-                            running.set(false)
+                            // Release the wake-word recorder and recognizer on this worker
+                            // before notifying the controller to open the live microphone.
+                            stopSync()
                             onWakeDetected()
                             break
                         }
@@ -106,7 +108,17 @@ class WakeWordEngine(private val context: Context) {
         }
 
         if (threadToJoin != null && threadToJoin != Thread.currentThread()) {
-            runCatching { threadToJoin.join(1000) }
+            // AudioRecord.stop() unblocks the blocking read. Do not release the
+            // recognizer while the worker may still be using it.
+            var interrupted = false
+            while (threadToJoin.isAlive) {
+                try {
+                    threadToJoin.join()
+                } catch (_: InterruptedException) {
+                    interrupted = true
+                }
+            }
+            if (interrupted) Thread.currentThread().interrupt()
         }
 
         synchronized(lock) {
