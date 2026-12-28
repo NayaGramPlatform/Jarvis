@@ -31,6 +31,8 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import org.nayagram.mirahai.agent.ExternalIntegrationCatalog
+import org.nayagram.mirahai.agent.ExternalIntegrationManager
 import org.nayagram.mirahai.data.AssistantPersona
 import org.nayagram.mirahai.data.MemoryPolicy
 import org.nayagram.mirahai.service.JarvisAccessibilityService
@@ -59,6 +61,7 @@ fun SettingsScreen(
     onToggleTheme: (Boolean) -> Unit,
     onOpenPhoneControlExplainer: () -> Unit,
     onOpenCapabilityDashboard: () -> Unit,
+    onOpenIntegrationManager: () -> Unit,
     onOpenRecentActivity: () -> Unit
 ) {
     val palette = LocalJarvisPalette.current
@@ -198,10 +201,19 @@ fun SettingsScreen(
             onClick = onOpenPhoneControlExplainer
         )
         HairlineDivider()
+        val integrationSummary = remember {
+            ExternalIntegrationManager.statusSummary(ExternalIntegrationCatalog.all())
+        }
         SettingsActionRow(
             label = "capability dashboard",
             value = "view status",
             onClick = onOpenCapabilityDashboard
+        )
+        HairlineDivider()
+        SettingsActionRow(
+            label = "integration manager",
+            value = "${integrationSummary.connectedCount} / ${integrationSummary.total} connected",
+            onClick = onOpenIntegrationManager
         )
         HairlineDivider()
         SettingsActionRow(

@@ -51,6 +51,7 @@ import org.nayagram.mirahai.service.JarvisController
 import org.nayagram.mirahai.ui.home.HomeScreen
 import org.nayagram.mirahai.ui.settings.AccessibilityExplainerView
 import org.nayagram.mirahai.ui.settings.CapabilityDashboardScreen
+import org.nayagram.mirahai.ui.settings.IntegrationManagerScreen
 import org.nayagram.mirahai.ui.settings.RecentActivityScreen
 import org.nayagram.mirahai.ui.settings.ApiKeyEntryView
 import org.nayagram.mirahai.ui.settings.AssistantPickerScreen
@@ -77,6 +78,7 @@ class MainActivity : ComponentActivity() {
         MEMORY_PRIVACY,
         ACCESSIBILITY_EXPLAINER,
         CAPABILITY_DASHBOARD,
+        INTEGRATION_MANAGER,
         RECENT_ACTIVITY
     }
 
@@ -119,7 +121,7 @@ class MainActivity : ComponentActivity() {
 
             BackHandler(enabled = route != Route.HOME) {
                 route = when (route) {
-                    Route.API_KEY, Route.VOICE_PICKER, Route.ASSISTANT_PICKER, Route.MEMORY_PRIVACY, Route.ACCESSIBILITY_EXPLAINER, Route.CAPABILITY_DASHBOARD, Route.RECENT_ACTIVITY -> Route.SETTINGS
+                    Route.API_KEY, Route.VOICE_PICKER, Route.ASSISTANT_PICKER, Route.MEMORY_PRIVACY, Route.ACCESSIBILITY_EXPLAINER, Route.CAPABILITY_DASHBOARD, Route.INTEGRATION_MANAGER, Route.RECENT_ACTIVITY -> Route.SETTINGS
                     Route.CHAT, Route.SETTINGS -> Route.HOME
                     Route.HOME -> Route.HOME
                 }
@@ -186,6 +188,7 @@ class MainActivity : ComponentActivity() {
                                     route = Route.ACCESSIBILITY_EXPLAINER
                                 },
                                 onOpenCapabilityDashboard = { route = Route.CAPABILITY_DASHBOARD },
+                                onOpenIntegrationManager = { route = Route.INTEGRATION_MANAGER },
                                 onOpenRecentActivity = { route = Route.RECENT_ACTIVITY }
                             )
                             Route.MEMORY_PRIVACY -> MemoryPrivacyScreen(
@@ -227,6 +230,9 @@ class MainActivity : ComponentActivity() {
                             Route.CAPABILITY_DASHBOARD -> CapabilityDashboardScreen(
                                 hasApiKey = hasApiKey,
                                 firebaseLiveEnabled = useFirebaseLiveVoice,
+                                onBack = { route = Route.SETTINGS }
+                            )
+                            Route.INTEGRATION_MANAGER -> IntegrationManagerScreen(
                                 onBack = { route = Route.SETTINGS }
                             )
 

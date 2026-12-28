@@ -25,6 +25,8 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import org.nayagram.mirahai.agent.ExternalIntegrationCatalog
+import org.nayagram.mirahai.agent.ExternalIntegrationManager
 import org.nayagram.mirahai.service.JarvisAccessibilityService
 import org.nayagram.mirahai.ui.theme.JarvisTypography
 import org.nayagram.mirahai.ui.theme.LocalJarvisPalette
@@ -82,9 +84,13 @@ fun CapabilityDashboardScreen(hasApiKey: Boolean, firebaseLiveEnabled: Boolean, 
         Spacer(Modifier.height(20.dp))
         Text("EXTERNAL SERVICES", style = JarvisTypography.statusMono.copy(fontSize = 9.sp), color = palette.cyan)
         Spacer(Modifier.height(6.dp))
-        CapabilityRow("Telegram", "not connected", "No dedicated authenticated Telegram send/manage integration is wired.")
-        CapabilityRow("YouTube", "not connected", "No dedicated YouTube account or channel-management integration is wired.")
-        CapabilityRow("GitHub", "not connected", "Android repository operations need a separately configured, permission-scoped integration.")
+        ExternalIntegrationCatalog.all().forEach { descriptor ->
+            CapabilityRow(
+                title = descriptor.displayName,
+                value = ExternalIntegrationManager.statusLabel(descriptor.connectionState).lowercase(),
+                detail = descriptor.note
+            )
+        }
         Spacer(Modifier.height(16.dp))
         Row(Modifier.fillMaxWidth().clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
             runCatching { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
