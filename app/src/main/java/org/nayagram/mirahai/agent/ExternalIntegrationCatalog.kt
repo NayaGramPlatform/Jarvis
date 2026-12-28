@@ -17,6 +17,9 @@ enum class IntegrationProvider {
 }
 
 enum class IntegrationConnectionState {
+    /** A provider adapter has independently verified current authorization and availability. */
+    CONNECTED,
+
     /** No authenticated provider adapter is currently wired into the app. */
     NOT_CONNECTED,
 
@@ -109,6 +112,5 @@ object ExternalIntegrationCatalog {
         descriptors.firstOrNull { it.provider == provider }
 
     fun isConnected(provider: IntegrationProvider): Boolean =
-        get(provider)?.connectionState == IntegrationConnectionState.NOT_CONNECTED
-            .let { false } // A catalog entry is never proof of live authorization.
+        get(provider)?.connectionState == IntegrationConnectionState.CONNECTED
 }
