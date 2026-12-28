@@ -47,7 +47,7 @@ fun SettingsScreen(
     onBack: () -> Unit,
     onOpenApiKey: () -> Unit,
     onOpenVoicePicker: () -> Unit,
-    onCyclePersona: () -> Unit,
+    onOpenPersonaPicker: () -> Unit,
     onCycleLanguage: () -> Unit,
     onOpenMemoryPrivacy: () -> Unit,
     onToggleWakeWord: (Boolean) -> Unit,
@@ -98,7 +98,7 @@ fun SettingsScreen(
         SettingsActionRow(
             label = "assistant",
             value = selectedPersona.displayName.lowercase(),
-            onClick = onCyclePersona
+            onClick = onOpenPersonaPicker
         )
         HairlineDivider()
         SettingsActionRow(
