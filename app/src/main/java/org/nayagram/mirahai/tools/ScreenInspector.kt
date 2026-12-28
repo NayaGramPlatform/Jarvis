@@ -321,13 +321,23 @@ class ScreenInspector(private val context: Context) {
         }
 
         val acted = runOnServiceThread(service) {
+            // Re-read the foreground window on the service thread immediately
+            // before dispatching the key; the earlier snapshot may be stale.
+            val root = service.rootInActiveWindow ?: return@runOnServiceThread false
+            val activePackage = root.packageName?.toString()?.takeIf { it.isNotBlank() }
+                ?: return@runOnServiceThread false
+            if (BlockedApps.isBlockedAppOrPackage(activePackage, resolveAppLabel(activePackage))) {
+                lastSnapshot = null
+                return@runOnServiceThread false
+            }
+
             when (normalizedKey) {
                 "back" -> service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
                 "home" -> service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
                 "recents" -> service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_RECENTS)
                 "notifications" -> service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS)
                 "enter" -> {
-                    val focused = service.rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+                    val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
                     if (focused != null && !focused.isPassword && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                         focused.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)
                     } else {
