@@ -2,6 +2,7 @@ package org.nayagram.mirahai.live
 
 import android.content.Context
 import org.nayagram.mirahai.audio.AudioSessionRouter
+import org.nayagram.mirahai.data.JarvisConstants
 import org.nayagram.mirahai.audio.PcmPlayer
 import org.nayagram.mirahai.data.JarvisPreferences
 import kotlinx.coroutines.CoroutineScope
@@ -36,7 +37,15 @@ class VoicePreviewPlayer(
     ) {
         stop()
         val previewGeneration = generation.incrementAndGet()
-        prefs.setVoice(voiceName)
+        val resolvedVoice = JarvisConstants.ALL_VOICES.firstOrNull {
+            it.equals(voiceName.trim(), ignoreCase = true)
+        }
+        if (resolvedVoice == null) {
+            onError("choose one of the available voices")
+            onState(null)
+            return
+        }
+        prefs.setVoice(resolvedVoice)
 
         val apiKey = prefs.getApiKey()
         if (apiKey.isNullOrBlank()) {
@@ -64,7 +73,7 @@ class VoicePreviewPlayer(
 
         client.connect(
             apiKey = apiKey,
-            voiceName = voiceName,
+            voiceName = resolvedVoice,
             systemInstruction = "You are Jarvis. Speak concisely and naturally.",
             includeTools = false,
             listener = object : GeminiLiveClient.Listener {
