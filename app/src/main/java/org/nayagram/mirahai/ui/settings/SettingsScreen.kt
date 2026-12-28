@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import org.nayagram.mirahai.data.AssistantPersona
 import org.nayagram.mirahai.data.MemoryPolicy
 import org.nayagram.mirahai.service.JarvisAccessibilityService
 import org.nayagram.mirahai.ui.theme.JarvisTypography
@@ -38,6 +39,7 @@ import org.nayagram.mirahai.ui.theme.LocalJarvisPalette
 fun SettingsScreen(
     maskedApiKey: String,
     selectedVoice: String,
+    selectedPersona: AssistantPersona,
     selectedLanguage: String,
     memoryEnabled: Boolean,
     wakeWordEnabled: Boolean,
@@ -45,6 +47,7 @@ fun SettingsScreen(
     onBack: () -> Unit,
     onOpenApiKey: () -> Unit,
     onOpenVoicePicker: () -> Unit,
+    onCyclePersona: () -> Unit,
     onCycleLanguage: () -> Unit,
     onOpenMemoryPrivacy: () -> Unit,
     onToggleWakeWord: (Boolean) -> Unit,
@@ -90,6 +93,12 @@ fun SettingsScreen(
             label = "voice",
             value = selectedVoice.lowercase(),
             onClick = onOpenVoicePicker
+        )
+        HairlineDivider()
+        SettingsActionRow(
+            label = "assistant",
+            value = selectedPersona.displayName.lowercase(),
+            onClick = onCyclePersona
         )
         HairlineDivider()
         SettingsActionRow(
