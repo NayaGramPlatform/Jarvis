@@ -32,4 +32,8 @@ class JarvisConstantsTest {
         assertEquals(8, JarvisConstants.ALL_VOICES.size)
         assertEquals(8, JarvisConstants.ALL_VOICES.distinct().size)
     }
+    @Test
+    fun wakePhrasesUseMirahBrandAndDoNotAcceptLegacyJarvisPhrase() {
+        assertEquals(listOf("hey mirah", "ok mirah", "mirah"), JarvisConstants.WAKE_PHRASES)
+    }
 }

@@ -166,7 +166,7 @@ object ToolDeclarations {
             add(
                 decl(
                     "set_voice",
-                    "Switch Jarvis's voice to one of the 8 built-in voices.",
+                    "Switch Mirah AI's voice to one of the 8 built-in voices.",
                     props = mapOf(
                         "name" to prop(
                             "string",

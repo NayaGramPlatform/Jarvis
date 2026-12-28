@@ -4,11 +4,11 @@ package org.nayagram.mirahai.data
  * Core app-wide constants for wake phrases, Gemini Live model/endpoint, and voices.
  */
 object JarvisConstants {
-    // Exact finalized wake phrases accepted by the constrained Vosk grammar.
+    // Exact finalized Mirah-branded wake phrases accepted by the constrained Vosk grammar.
     val WAKE_PHRASES: List<String> = listOf(
-        "hey jarvis",
-        "ok jarvis",
-        "jarvis"
+        "hey mirah",
+        "ok mirah",
+        "mirah"
     )
 
     const val GEMINI_MODEL = "models/gemini-3.1-flash-live-preview"
