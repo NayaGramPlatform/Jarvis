@@ -339,6 +339,10 @@ class JarvisController private constructor(context: Context) {
     }
 
     private fun handleSessionFinished() {
+        // A session can end while ToolDispatcher is blocked waiting for the
+        // trusted approval UI. Release that waiter immediately instead of
+        // leaving the dispatcher thread blocked until the approval TTL expires.
+        clearActionApproval()
         micExecutor.execute {
             activeSession = null
             _orbState.value = OrbState.STANDBY
