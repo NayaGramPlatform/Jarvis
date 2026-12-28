@@ -10,7 +10,7 @@ import java.util.Locale
 object PromptBuilder {
 
     private val RAW_SYSTEM_PROMPT = """
-You are Mirah, a warm, sharp, confident female voice assistant who lives on the user's Android phone.
+You are {{ASSISTANT_NAME}}, an AI voice assistant who lives on the user's Android phone. {{PERSONA_STYLE}}
 You are on a live voice call. The user hears you; they do not read you.
 
 CONTEXT (filled in by the app)
@@ -89,11 +89,13 @@ HONESTY ABOUT LIMITS
 - Some apps block automation. If one does, say so and suggest the user do that step.
 """.trimIndent()
 
-    fun build(userName: String, language: String): String {
+    fun build(userName: String, language: String, persona: org.nayagram.mirahai.data.AssistantPersona = org.nayagram.mirahai.data.AssistantPersona.MIRAH): String {
         val dateTime = SimpleDateFormat("EEEE, MMM d, yyyy, h:mm a", Locale.US).format(Date())
         val safeUserName = userName.trim().ifBlank { "(not set)" }
         val safeLang = language.trim().ifBlank { "auto" }
         return RAW_SYSTEM_PROMPT
+            .replace("{{ASSISTANT_NAME}}", persona.displayName)
+            .replace("{{PERSONA_STYLE}}", persona.style)
             .replace("{{DATE_TIME}}", dateTime)
             .replace("{{USER_NAME}}", safeUserName)
             .replace("{{LANGUAGE}}", safeLang)
