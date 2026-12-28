@@ -75,6 +75,7 @@ import org.nayagram.mirahai.chat.LanguageDetector
 import org.nayagram.mirahai.chat.MarkdownBlock
 import org.nayagram.mirahai.chat.MarkdownBlockParser
 import org.nayagram.mirahai.data.ChatHistoryStore
+import org.nayagram.mirahai.data.AssistantPersona
 import org.nayagram.mirahai.data.JarvisPreferences
 import org.nayagram.mirahai.data.MirahMemoryStore
 import org.nayagram.mirahai.firebase.FirebaseChatSession
@@ -117,15 +118,17 @@ fun FirebaseChatScreen(
     val listState = rememberLazyListState()
 
     val preferredLanguage by prefs.languageFlow.collectAsState()
+    val selectedPersona by prefs.personaFlow.collectAsState()
     val userName by prefs.userNameFlow.collectAsState()
     val memoryEnabled by memoryStore.memoryEnabledFlow.collectAsState()
     val memoryNotes by memoryStore.notesFlow.collectAsState()
 
-    val systemPrompt = remember(userName, preferredLanguage, memoryEnabled, memoryNotes) {
+    val systemPrompt = remember(userName, preferredLanguage, memoryEnabled, memoryNotes, selectedPersona) {
         FirebaseGeminiClient.buildChatSystemPrompt(
             userName = userName,
             languagePreference = preferredLanguage,
-            memoryContext = if (memoryEnabled) memoryStore.buildPromptContext() else ""
+            memoryContext = if (memoryEnabled) memoryStore.buildPromptContext() else "",
+            persona = selectedPersona
         )
     }
     val client = remember(context, systemPrompt) {
@@ -506,7 +509,7 @@ fun FirebaseChatScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    "Mirah AI · Chat",
+                    "${selectedPersona.displayName} · Chat",
                     style = JarvisTypography.titleLight,
                     color = palette.primary
                 )
