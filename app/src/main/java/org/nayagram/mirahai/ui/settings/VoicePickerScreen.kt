@@ -67,9 +67,9 @@ fun VoicePickerScreen(
         Column(modifier = Modifier.fillMaxWidth().background(palette.surface, RoundedCornerShape(20.dp)).border(1.dp, palette.divider, RoundedCornerShape(20.dp)).padding(16.dp)) {
             Text("VOICE STUDIO", style = JarvisTypography.statusMono.copy(fontSize = 9.sp), color = palette.cyan)
             Spacer(modifier = Modifier.height(7.dp))
-            Text("Choose how Mirah sounds.", style = JarvisTypography.titleLight, color = palette.primary)
+            Text("Choose how ${prefs.getPersona().displayName} sounds.", style = JarvisTypography.titleLight, color = palette.primary)
             Spacer(modifier = Modifier.height(5.dp))
-            Text("Select a voice or play a short preview. Your choice is saved for Live Voice.", style = JarvisTypography.bodyLight.copy(fontSize = 13.sp), color = palette.secondary)
+            Text("Current character: ${prefs.getPersona().roleLabel.lowercase()}. Select a voice or play a short preview. Your choice is saved for Live Voice.", style = JarvisTypography.bodyLight.copy(fontSize = 13.sp), color = palette.secondary)
         }
         Spacer(modifier = Modifier.height(12.dp))
         Text("AVAILABLE VOICES", style = JarvisTypography.statusMono.copy(fontSize = 9.sp), color = palette.cyan)
