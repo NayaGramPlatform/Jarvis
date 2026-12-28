@@ -11,6 +11,17 @@ import kotlinx.coroutines.flow.asStateFlow
 /**
  * Manages user settings and stores the Gemini API key exclusively in EncryptedSharedPreferences.
  */
+enum class AssistantPersona(val displayName: String, val voiceName: String, val style: String) {
+    JARIF("JARIF AI", "Charon", "Be analytical, deliberate and precise. Explain reasoning briefly when useful; stay composed and practical."),
+    AZIR("AZIR AI", "Fenrir", "Be energetic, proactive and concise. Use confident, encouraging language without exaggeration."),
+    MIRAH("MIRAH AI", "Kore", "Be warm, natural and thoughtful. Keep responses clear, balanced and reassuring.");
+
+    companion object {
+        fun fromId(id: String?): AssistantPersona =
+            values().firstOrNull { it.name.equals(id, ignoreCase = true) } ?: MIRAH
+    }
+}
+
 class JarvisPreferences(context: Context) {
 
     private val appContext = context.applicationContext
@@ -36,6 +47,9 @@ class JarvisPreferences(context: Context) {
 
     private val _hasApiKeyFlow = MutableStateFlow(!getApiKey().isNullOrBlank())
     val hasApiKeyFlow: StateFlow<Boolean> = _hasApiKeyFlow.asStateFlow()
+
+    private val _personaFlow = MutableStateFlow(getPersona())
+    val personaFlow: StateFlow<AssistantPersona> = _personaFlow.asStateFlow()
 
     private val _voiceFlow = MutableStateFlow(getVoice())
     val voiceFlow: StateFlow<String> = _voiceFlow.asStateFlow()
@@ -67,6 +81,15 @@ class JarvisPreferences(context: Context) {
     fun clearApiKey() {
         securePrefs.edit().remove(KEY_API_KEY).apply()
         refreshKeyFlows()
+    }
+
+    fun getPersona(): AssistantPersona =
+        AssistantPersona.fromId(prefs.getString(KEY_PERSONA, AssistantPersona.MIRAH.name))
+
+    fun setPersona(persona: AssistantPersona) {
+        prefs.edit().putString(KEY_PERSONA, persona.name).apply()
+        _personaFlow.value = persona
+        setVoice(persona.voiceName)
     }
 
     fun getVoice(): String {
@@ -141,6 +164,7 @@ class JarvisPreferences(context: Context) {
         private const val SETTINGS_PREFS_NAME = "jarvis_settings"
         private const val KEY_API_KEY = "gemini_api_key"
         private const val KEY_VOICE = "selected_voice"
+        private const val KEY_PERSONA = "selected_assistant_persona"
         private const val KEY_WAKE_WORD = "wake_word_enabled"
         private const val KEY_DARK_THEME = "dark_theme"
         private const val KEY_USER_NAME = "user_name"
