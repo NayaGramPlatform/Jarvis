@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Mirah AI — NayaGram Platform</title>
+  <meta name="description" content="Mirah AI is a bilingual (Bengali and English) Android AI assistant powered by Firebase AI Logic and Gemini." />
+  <style>
+  :root {
+    --bg: #0d0917;
+    --surface: #171128;
+    --text: #f7f5fc;
+    --muted: #b4a9cf;
+    --border: #2d214a;
+    --purple: #9b6dff;
+    --cyan: #22d3ee;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans Bengali", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.65;
+  }
+  .wrap {
+    max-width: 860px;
+    margin: 0 auto;
+    padding: 36px 20px 64px;
+  }
+  header {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    padding-bottom: 20px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 28px;
+  }
+  .brand { font-size: 1.35rem; font-weight: 700; letter-spacing: 0.02em; color: var(--text); text-decoration: none; }
+  .brand span { color: var(--cyan); }
+  nav a {
+    color: var(--muted);
+    text-decoration: none;
+    margin-left: 16px;
+    font-size: 0.95rem;
+  }
+  nav a:hover { color: var(--cyan); }
+  h1 { font-size: 2rem; margin: 0 0 8px; }
+  h2 { font-size: 1.25rem; margin: 28px 0 10px; color: var(--purple); }
+  h3 { font-size: 1.05rem; margin: 18px 0 6px; color: var(--cyan); }
+  p, li { color: #e9e4f5; }
+  .muted { color: var(--muted); font-size: 0.92rem; }
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 20px 22px;
+    margin: 18px 0;
+  }
+  .btn {
+    display: inline-block;
+    padding: 10px 18px;
+    border-radius: 10px;
+    text-decoration: none;
+    font-weight: 600;
+    margin: 6px 8px 6px 0;
+  }
+  .btn-primary { background: var(--purple); color: #120924; }
+  .btn-outline { border: 1px solid var(--border); color: var(--cyan); }
+  table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: 0.95rem; }
+  th, td { border: 1px solid var(--border); padding: 10px 12px; text-align: left; vertical-align: top; }
+  th { background: #1e1635; color: var(--cyan); }
+  a { color: var(--cyan); }
+  footer {
+    margin-top: 40px;
+    padding-top: 18px;
+    border-top: 1px solid var(--border);
+    color: var(--muted);
+    font-size: 0.88rem;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg: #ffffff;
+      --surface: #f6f3ff;
+      --text: #1a1033;
+      --muted: #5a4f75;
+      --border: #e3dcf2;
+      --purple: #6d28d9;
+      --cyan: #0891b2;
+    }
+    p, li { color: #261b42; }
+    th { background: #ece6ff; }
+    .btn-primary { color: #ffffff; }
+  }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <a class="brand" href="./">Mirah <span>AI</span></a>
+      <nav>
+        <a href="./privacy-policy.html">Privacy Policy</a>
+        <a href="./data-deletion.html">Data Deletion</a>
+        <a href="https://github.com/NayaGramPlatform/Jarvis/releases">Releases</a>
+      </nav>
+    </header>
+
+    <h1>Mirah AI</h1>
+    <p class="muted">Package: <code>org.nayagram.mirahai</code> &middot; Developer: NayaGram Platform</p>
+    <p>
+      Mirah AI is a privacy-conscious, bilingual (<strong>বাংলা &amp; English</strong>) Android AI assistant featuring streaming chat via Firebase AI Logic (Gemini), multimodal image/PDF analysis, opt-in local memory, bilingual voice controls, and strict one-shot user confirmation for device actions.
+    </p>
+
+    <div class="card">
+      <a class="btn btn-primary" href="./privacy-policy.html">Read Privacy Policy</a>
+      <a class="btn btn-outline" href="./data-deletion.html">Data Deletion Guide</a>
+      <a class="btn btn-outline" href="https://github.com/NayaGramPlatform/Jarvis/releases/latest">Download Latest Release</a>
+    </div>
+
+    <div class="card">
+      <h2>সংক্ষিপ্ত পরিচিতি (বাংলা)</h2>
+      <p>
+        <strong>Mirah AI</strong> একটি দ্বিভাষিক (বাংলা ও ইংরেজি) অ্যান্ড্রয়েড এআই অ্যাসিস্ট্যান্ট। এটি নিরাপদ Firebase AI Logic ও Gemini ব্যবহার করে চ্যাট, ছবি ও PDF বিশ্লেষণ, অপ্ট-ইন লোকাল মেমোরি, এবং ব্যবহারকারীর স্পষ্ট অনুমোদন ছাড়া কোনো ডিভাইস অ্যাকশন না করার নীতিমালা অনুসরণ করে।
+      </p>
+    </div>
+
+    <footer>
+      &copy; 2026 NayaGram Platform &middot; Contact: <a href="mailto:nghuzayfa@gmail.com">nghuzayfa@gmail.com</a>
+    </footer>
+  </div>
+</body>
+</html>

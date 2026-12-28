@@ -36,9 +36,11 @@ The supplied source stores the Gemini API key using AndroidX EncryptedSharedPref
 
 The Gemini Live client sends microphone audio to the configured Google Generative Language endpoint. Document this plainly in the app and privacy policy, including provider processing and retention terms. Do not describe this as fully offline or local AI. The Vosk wake-word model is on-device, but that does not make Gemini Live processing offline.
 
-## Open security issue
+## Trusted confirmation status
 
-The current legacy dispatcher exposes a model-controlled `user_confirmed` argument for consequential screen taps and contact calls. Prompt instructions asking the model to request consent are not a security boundary. Until the app shows a trusted confirmation UI, binds approval to the exact action and target, consumes it once, and tests the flow, these actions must not be treated as safely authorized.
+Consequential tools (`tap`, `type_text`, `scroll`, `press_key`, `open_app`, `open_url`, `media_control`, `set_volume`, `set_flashlight`, `set_alarm`, `set_timer`, `call_contact`, `set_voice`) are now gated by `ToolDispatchGuard` and `JarvisController`'s `OneShotApprovalGate` + `AgentActionConfirmationDialog`. Model-supplied `user_confirmed` arguments are ignored; every approval is bound to the exact tool and SHA-256 argument fingerprint, expires after 30 seconds, and is consumed once. Physical-device testing of the full Accessibility and calling flows remains required before wide public rollout.
+
+See the public Privacy Policy at `https://nayagramplatform.github.io/Jarvis/privacy-policy.html` and Data Deletion page at `https://nayagramplatform.github.io/Jarvis/data-deletion.html`.
 
 ## Release gate
 
