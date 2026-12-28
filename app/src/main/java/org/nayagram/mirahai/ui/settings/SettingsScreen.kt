@@ -58,7 +58,8 @@ fun SettingsScreen(
     onToggleWakeWord: (Boolean) -> Unit,
     onToggleTheme: (Boolean) -> Unit,
     onOpenPhoneControlExplainer: () -> Unit,
-    onOpenCapabilityDashboard: () -> Unit
+    onOpenCapabilityDashboard: () -> Unit,
+    onOpenRecentActivity: () -> Unit
 ) {
     val palette = LocalJarvisPalette.current
     val context = LocalContext.current
@@ -201,6 +202,12 @@ fun SettingsScreen(
             label = "capability dashboard",
             value = "view status",
             onClick = onOpenCapabilityDashboard
+        )
+        HairlineDivider()
+        SettingsActionRow(
+            label = "recent activity",
+            value = "last 50 actions",
+            onClick = onOpenRecentActivity
         )
         HairlineDivider()
     }

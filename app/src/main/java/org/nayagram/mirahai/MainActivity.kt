@@ -51,6 +51,7 @@ import org.nayagram.mirahai.service.JarvisController
 import org.nayagram.mirahai.ui.home.HomeScreen
 import org.nayagram.mirahai.ui.settings.AccessibilityExplainerView
 import org.nayagram.mirahai.ui.settings.CapabilityDashboardScreen
+import org.nayagram.mirahai.ui.settings.RecentActivityScreen
 import org.nayagram.mirahai.ui.settings.ApiKeyEntryView
 import org.nayagram.mirahai.ui.settings.AssistantPickerScreen
 import org.nayagram.mirahai.data.AssistantPersona
@@ -75,7 +76,8 @@ class MainActivity : ComponentActivity() {
         ASSISTANT_PICKER,
         MEMORY_PRIVACY,
         ACCESSIBILITY_EXPLAINER,
-        CAPABILITY_DASHBOARD
+        CAPABILITY_DASHBOARD,
+        RECENT_ACTIVITY
     }
 
     private lateinit var controller: JarvisController
@@ -117,7 +119,7 @@ class MainActivity : ComponentActivity() {
 
             BackHandler(enabled = route != Route.HOME) {
                 route = when (route) {
-                    Route.API_KEY, Route.VOICE_PICKER, Route.ASSISTANT_PICKER, Route.MEMORY_PRIVACY, Route.ACCESSIBILITY_EXPLAINER, Route.CAPABILITY_DASHBOARD -> Route.SETTINGS
+                    Route.API_KEY, Route.VOICE_PICKER, Route.ASSISTANT_PICKER, Route.MEMORY_PRIVACY, Route.ACCESSIBILITY_EXPLAINER, Route.CAPABILITY_DASHBOARD, Route.RECENT_ACTIVITY -> Route.SETTINGS
                     Route.CHAT, Route.SETTINGS -> Route.HOME
                     Route.HOME -> Route.HOME
                 }
@@ -183,7 +185,8 @@ class MainActivity : ComponentActivity() {
                                 onOpenPhoneControlExplainer = {
                                     route = Route.ACCESSIBILITY_EXPLAINER
                                 },
-                                onOpenCapabilityDashboard = { route = Route.CAPABILITY_DASHBOARD }
+                                onOpenCapabilityDashboard = { route = Route.CAPABILITY_DASHBOARD },
+                                onOpenRecentActivity = { route = Route.RECENT_ACTIVITY }
                             )
                             Route.MEMORY_PRIVACY -> MemoryPrivacyScreen(
                                 prefs = controller.prefs,
@@ -224,6 +227,11 @@ class MainActivity : ComponentActivity() {
                             Route.CAPABILITY_DASHBOARD -> CapabilityDashboardScreen(
                                 hasApiKey = hasApiKey,
                                 firebaseLiveEnabled = useFirebaseLiveVoice,
+                                onBack = { route = Route.SETTINGS }
+                            )
+
+                            Route.RECENT_ACTIVITY -> RecentActivityScreen(
+                                loadEntries = controller::getRecentToolActivity,
                                 onBack = { route = Route.SETTINGS }
                             )
                         }

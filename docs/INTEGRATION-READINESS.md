@@ -42,3 +42,7 @@ The developer may work with the source repository through separate development t
 5. Test authorization, cancellation, expiry, denied permissions, network failures, and duplicate-action prevention.
 
 No Telegram, YouTube, or GitHub API integration is claimed by the current Android app.
+
+## Local activity history
+
+The app exposes a read-only recent activity view backed by the dispatcher's bounded 50-entry in-memory audit log. It records tool name, timestamp, and the tool-level ok flag only; it does not store typed text or key values. Entries are temporary and disappear when the app process restarts. An acknowledged tool response is not proof that the requested task succeeded.

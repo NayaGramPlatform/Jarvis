@@ -78,6 +78,8 @@ class JarvisController private constructor(context: Context) {
     private var activeSession: LiveVoiceSession? = null
     private var errorClearJob: Job? = null
 
+    fun getRecentToolActivity(): List<ToolDispatcher.AuditEntry> = toolDispatcher.getAuditSnapshot().asReversed()
+
     fun syncWakeWordServiceState() {
         val shouldRun = prefs.isWakeWordEnabled() && hasRecordAudioPermission()
         if (shouldRun) {
