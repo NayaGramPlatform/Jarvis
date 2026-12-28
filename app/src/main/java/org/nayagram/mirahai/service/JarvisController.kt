@@ -159,13 +159,14 @@ class JarvisController private constructor(context: Context) {
         // Stage under the same lock as controller state so concurrent requests
         // cannot publish an older dialog after a newer gate entry has replaced it.
         val pending = actionApprovalGate.stage(call, displayDescription)
-        if (waiter != null) {
-            activeApprovalDecision?.second?.let { previous ->
-                previous.first.set(false)
-                previous.second.countDown()
-            }
-            activeApprovalDecision = pending.approvalId to waiter
+        // Staging replaces the gate entry even when no blocking caller supplied
+        // a waiter. Always release any older waiter so it cannot remain blocked
+        // after its approval has become impossible to consume.
+        activeApprovalDecision?.second?.let { previous ->
+            previous.first.set(false)
+            previous.second.countDown()
         }
+        activeApprovalDecision = waiter?.let { pending.approvalId to it }
         approvalExpiryJob?.cancel()
         _pendingActionApproval.value = pending
 
@@ -213,14 +214,14 @@ class JarvisController private constructor(context: Context) {
         return try {
             val completed = latch.await(OneShotApprovalGate.DEFAULT_TTL_MILLIS, TimeUnit.MILLISECONDS)
             if (!completed || !decision.get()) {
-                actionApprovalGate.cancel(pending.approvalId)
+                cancelActionApproval(pending.approvalId)
                 false
             } else {
                 actionApprovalGate.consume(pending.approvalId, call) != null
             }
         } catch (_: InterruptedException) {
             Thread.currentThread().interrupt()
-            actionApprovalGate.cancel(pending.approvalId)
+            cancelActionApproval(pending.approvalId)
             false
         } finally {
             synchronized(approvalStateLock) {
@@ -271,7 +272,9 @@ class JarvisController private constructor(context: Context) {
         approvalId: String,
         call: AgentToolCall
     ): OneShotApprovalGate.ApprovedAction? =
-        actionApprovalGate.consume(approvalId, call)
+        synchronized(approvalStateLock) {
+            actionApprovalGate.consume(approvalId, call)
+        }
 
     private fun clearActionApproval() {
         synchronized(approvalStateLock) {
