@@ -77,7 +77,7 @@ class VoicePreviewPlayer(
         client.connect(
             apiKey = apiKey,
             voiceName = resolvedVoice,
-            systemInstruction = "You are Mirah AI. Speak concisely and naturally.",
+            systemInstruction = "You are ${prefs.getPersona().displayName}. ${prefs.getPersona().style} For this voice preview, say the requested sample line only.",
             languageCode = LiveTransportConfig.speechLanguageCode(prefs.getLanguage()),
             includeTools = false,
             listener = object : GeminiLiveClient.Listener {
