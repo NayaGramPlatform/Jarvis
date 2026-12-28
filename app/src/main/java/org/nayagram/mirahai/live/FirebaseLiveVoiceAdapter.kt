@@ -60,10 +60,26 @@ class FirebaseLiveVoiceAdapter(
 ) {
     private val sendMutex = Mutex()
     private val guard = LiveSessionGenerationGuard()
+    private val sessionStateLock = Any()
+
+    private data class SessionSnapshot(val session: LiveSession, val generation: Long)
 
     @Volatile private var activeSession: LiveSession? = null
+    @Volatile private var activeGeneration: Long = -1L
     @Volatile private var receiveJob: Job? = null
     @Volatile private var listenerRef: GeminiLiveClient.Listener? = null
+
+    private fun sessionSnapshot(): SessionSnapshot? = synchronized(sessionStateLock) {
+        val session = activeSession ?: return@synchronized null
+        val generation = activeGeneration
+        if (guard.isCurrent(generation)) SessionSnapshot(session, generation) else null
+    }
+
+    private fun isCurrent(snapshot: SessionSnapshot): Boolean = synchronized(sessionStateLock) {
+        activeSession === snapshot.session &&
+            activeGeneration == snapshot.generation &&
+            guard.isCurrent(snapshot.generation)
+    }
 
     /**
      * Connects a new Firebase Live session and returns its unique generation token,
@@ -88,9 +104,13 @@ class FirebaseLiveVoiceAdapter(
         }
 
         close()
-        val generation = guard.beginSession()
+        val generation = synchronized(sessionStateLock) {
+            guard.beginSession().also {
+                activeGeneration = it
+                listenerRef = listener
+            }
+        }
         val setupNotified = AtomicBoolean(false)
-        listenerRef = listener
 
         scope.launch {
             try {
@@ -102,12 +122,18 @@ class FirebaseLiveVoiceAdapter(
                 )
 
                 val session = liveModel.connect()
-                if (!guard.isCurrent(generation)) {
+                val accepted = synchronized(sessionStateLock) {
+                    if (activeGeneration == generation && guard.isCurrent(generation)) {
+                        activeSession = session
+                        true
+                    } else {
+                        false
+                    }
+                }
+                if (!accepted) {
                     runCatching { session.close() }
                     return@launch
                 }
-
-                activeSession = session
                 if (setupNotified.compareAndSet(false, true)) {
                     listener.onSetupComplete()
                 }
@@ -229,15 +255,13 @@ class FirebaseLiveVoiceAdapter(
 
     fun sendAudioChunk(pcmBytes: ByteArray) {
         if (pcmBytes.isEmpty()) return
-        val session = activeSession ?: return
-        val generation = guard.currentGeneration()
-        if (!guard.isCurrent(generation)) return
+        val snapshot = sessionSnapshot() ?: return
 
         scope.launch {
             sendMutex.withLock {
-                if (!guard.isCurrent(generation)) return@withLock
+                if (!isCurrent(snapshot)) return@withLock
                 runCatching {
-                    session.sendAudioRealtime(
+                    snapshot.session.sendAudioRealtime(
                         InlineData(
                             data = pcmBytes,
                             mimeType = LiveTransportConfig.INPUT_AUDIO_MIME_TYPE
@@ -258,15 +282,13 @@ class FirebaseLiveVoiceAdapter(
     fun sendClientUserText(text: String) {
         val trimmed = text.trim()
         if (trimmed.isEmpty()) return
-        val session = activeSession ?: return
-        val generation = guard.currentGeneration()
-        if (!guard.isCurrent(generation)) return
+        val snapshot = sessionSnapshot() ?: return
 
         scope.launch {
             sendMutex.withLock {
-                if (!guard.isCurrent(generation)) return@withLock
+                if (!isCurrent(snapshot)) return@withLock
                 runCatching {
-                    session.send(
+                    snapshot.session.send(
                         content(role = "user") { text(trimmed) },
                         turnComplete = true
                     )
@@ -287,8 +309,8 @@ class FirebaseLiveVoiceAdapter(
         responses: List<Pair<GeminiLiveClient.FunctionCallItem, JsonObject>>
     ) {
         if (responses.isEmpty()) return
-        val session = activeSession ?: return
-        if (!guard.isCurrent(expectedGeneration)) return
+        val snapshot = sessionSnapshot() ?: return
+        if (snapshot.generation != expectedGeneration) return
 
         val parts = responses.map { (call, gsonResult) ->
             FunctionResponsePart(
@@ -300,9 +322,9 @@ class FirebaseLiveVoiceAdapter(
 
         scope.launch {
             sendMutex.withLock {
-                if (!guard.isCurrent(expectedGeneration)) return@withLock
+                if (!isCurrent(snapshot)) return@withLock
                 runCatching {
-                    session.sendFunctionResponse(parts)
+                    snapshot.session.sendFunctionResponse(parts)
                 }.onFailure { t ->
                     if (guard.isCurrent(expectedGeneration)) {
                         listenerRef?.onFailure(
@@ -318,15 +340,16 @@ class FirebaseLiveVoiceAdapter(
     fun currentGeneration(): Long = guard.currentGeneration()
 
     fun close() {
-        guard.closeSession()
-        listenerRef = null
+        val oldSession = synchronized(sessionStateLock) {
+            guard.closeSession()
+            listenerRef = null
+            activeGeneration = -1L
+            activeSession.also { activeSession = null }
+        }
 
         val job = receiveJob
         receiveJob = null
         job?.cancel()
-
-        val oldSession = activeSession
-        activeSession = null
         if (oldSession != null) {
             scope.launch {
                 runCatching { oldSession.stopReceiving() }
