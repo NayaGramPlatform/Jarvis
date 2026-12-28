@@ -1,0 +1,30 @@
+package org.nayagram.mirahai.live
+
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.nayagram.mirahai.data.AssistantPersona
+
+class PromptBuilderTest {
+
+    @Test
+    fun promptUsesSelectedPersonaIdentityAndVoiceStyle() {
+        val prompt = PromptBuilder.build(
+            userName = "Test",
+            language = "English",
+            persona = AssistantPersona.AZIR
+        )
+
+        assertTrue(prompt.contains("You are AZIR AI"))
+        assertTrue(prompt.contains(AssistantPersona.AZIR.style))
+    }
+
+    @Test
+    fun promptExplainsExactOneTimeTrustedConfirmationForConsequentialActions() {
+        val prompt = PromptBuilder.build(userName = "", language = "auto")
+
+        assertTrue(prompt.contains("visible, one-time confirmation dialog"))
+        assertTrue(prompt.contains("If approval is declined or expires"))
+        assertTrue(prompt.contains("Never treat spoken acknowledgement"))
+        assertTrue(prompt.contains("Never repeat a tool call while its approval is pending"))
+    }
+}
