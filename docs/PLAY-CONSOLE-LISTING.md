@@ -1,7 +1,7 @@
 # Mirah AI — Google Play Console Upload Guide
 
 **Package:** `org.nayagram.mirahai`  
-**Current source version:** `1.0.3` (`versionCode = 5`)  
+**Current source version:** `1.0.4` (`versionCode = 6`)  
 **Target SDK:** `35`  
 **Minimum SDK:** `26`
 
@@ -42,12 +42,12 @@ If Play Console asks about AccessibilityService, disclose that Phone Control is 
 
 - Debug workflow for source HEAD `811251d`: [run 52211498959](https://github.com/NayaGramPlatform/Jarvis/actions/runs/52211498959) — successful, including unit tests and debug APK artifact.
 - Signed release workflow for source HEAD `811251d`: [run 52211498913](https://github.com/NayaGramPlatform/Jarvis/actions/runs/52211498913) — signed APK/AAB build and signature checks successful.
-- Release artifact: `mirah-ai-release-v1.0.3` (workflow artifact; not a published GitHub Release).
+- Release artifact: `mirah-ai-release-v1.0.4` (workflow artifact; not a published GitHub Release).
 
 Before uploading, download the artifact from the release workflow and inspect the AAB and APK locally. Then install from an internal testing track and complete physical-device tests. Add the Play App Signing certificate fingerprints to Firebase App Check only after Play Console provides them.
 
 ## Visual assets still required
 
-- 512×512 PNG app icon.
+- [x] 512×512 PNG app icon (`docs/assets/mirah-ai-icon-512.png`).
 - 1024×500 PNG feature graphic.
 - At least two genuine phone screenshots, ideally Home, Chat and Settings/Privacy.
