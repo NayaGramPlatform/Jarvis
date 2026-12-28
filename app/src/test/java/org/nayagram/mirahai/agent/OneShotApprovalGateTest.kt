@@ -265,5 +265,68 @@ class OneShotApprovalGateTest {
 
         assertNull(gate.consume(pending.approvalId, call))
     }
+    @Test
+    fun concurrentApprovalAndCancellationCannotLeaveConsumableEntry() {
+        repeat(40) { iteration ->
+            val gate = OneShotApprovalGate(newId = { "approval-approve-cancel-$iteration" })
+            val call = AgentToolCall("set_timer", mapOf("seconds" to "20"))
+            val pending = gate.stage(call, "Set a timer")
+            val start = java.util.concurrent.CountDownLatch(1)
+            val pool = java.util.concurrent.Executors.newFixedThreadPool(2)
+            try {
+                val approve = pool.submit<Boolean> {
+                    check(start.await(5, java.util.concurrent.TimeUnit.SECONDS))
+                    gate.approveFromTrustedUi(pending.approvalId)
+                }
+                val cancel = pool.submit {
+                    check(start.await(5, java.util.concurrent.TimeUnit.SECONDS))
+                    gate.cancel(pending.approvalId)
+                }
+                start.countDown()
+                approve.get(5, java.util.concurrent.TimeUnit.SECONDS)
+                cancel.get(5, java.util.concurrent.TimeUnit.SECONDS)
 
-}
+                // Regardless of lock acquisition order, cancellation has removed
+                // the entry before any later execution attempt can consume it.
+                assertNull("Iteration $iteration must remain cancelled",
+                    gate.consume(pending.approvalId, call))
+            } finally {
+                start.countDown()
+                pool.shutdownNow()
+            }
+        }
+    }
+
+    @Test
+    fun concurrentCancellationAndConsumptionNeverPermitReplay() {
+        repeat(40) { iteration ->
+            val gate = OneShotApprovalGate(newId = { "approval-cancel-consume-$iteration" })
+            val call = AgentToolCall("open_url", mapOf("url" to "https://example.com"))
+            val pending = gate.stage(call, "Open example.com")
+            assertTrue(gate.approveFromTrustedUi(pending.approvalId))
+
+            val start = java.util.concurrent.CountDownLatch(1)
+            val pool = java.util.concurrent.Executors.newFixedThreadPool(2)
+            try {
+                val consume = pool.submit<Boolean> {
+                    check(start.await(5, java.util.concurrent.TimeUnit.SECONDS))
+                    gate.consume(pending.approvalId, call) != null
+                }
+                val cancel = pool.submit {
+                    check(start.await(5, java.util.concurrent.TimeUnit.SECONDS))
+                    gate.cancel(pending.approvalId)
+                }
+                start.countDown()
+                consume.get(5, java.util.concurrent.TimeUnit.SECONDS)
+                cancel.get(5, java.util.concurrent.TimeUnit.SECONDS)
+
+                assertNull("Iteration $iteration must not allow replay",
+                    gate.consume(pending.approvalId, call))
+            } finally {
+                start.countDown()
+                pool.shutdownNow()
+            }
+        }
+    }
+
+}}
