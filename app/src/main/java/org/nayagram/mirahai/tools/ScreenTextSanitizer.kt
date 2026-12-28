@@ -26,9 +26,9 @@ internal object ScreenTextSanitizer {
         }
 
         return candidate
-            .replace('\\n', ' ')
-            .replace('\\r', ' ')
-            .replace(Regex("""\\s+"""), " ")
+            .replace('\n', ' ')
+            .replace('\r', ' ')
+            .replace(Regex("""\s+"""), " ")
             .trim()
             .take(60)
     }
