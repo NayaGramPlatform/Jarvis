@@ -109,8 +109,13 @@ class LiveVoiceSession(
 
         val micStarted = micRecorder.start(
             onChunk = { pcm ->
-                if (active.get() && setupCompleted) {
-                    client?.sendAudioChunk(pcm)
+                // Keep the active/setup check and transport selection atomic with
+                // reconnect/stop so a captured microphone chunk cannot enter a
+                // replacement session after the client has been swapped.
+                synchronized(clientLock) {
+                    if (active.get() && setupCompleted) {
+                        client?.sendAudioChunk(pcm)
+                    }
                 }
             },
             onLevel = { level ->
