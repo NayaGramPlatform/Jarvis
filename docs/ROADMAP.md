@@ -11,7 +11,8 @@ This document separates source implementation, CI evidence, and real-device veri
 - [x] Android Gradle project, app module, wrapper, manifest, resources, and Vosk model assets.
 - [x] Firebase AI Logic Android foundation and build-specific App Check providers.
 - [x] Firebase-backed chat client and bilingual chat UI integration, conversation archive, attachment validation, and bounded context restoration.
-- [x] Gemini Live WebSocket voice session, offline wake phrase, custom PCM capture/playback, persona voice selection, and reconnect handling.
+- [x] Gemini Live WebSocket voice session, offline wake phrase, custom PCM capture/playback, persona voice selection, reconnect handling, Settings voice preview, and allow-listed `set_voice` tool.
+- [x] Voice-switch reconnection now waits up to six seconds for the confirmation audio queue to drain, then interrupts remaining queued audio before reconnecting.
 - [x] Fail-closed device-action dispatcher and trusted confirmation primitives; model-supplied consent is not authorization.
 - [x] Local opt-in memory and user-controlled deletion controls.
 - [x] Debug and signed release GitHub Actions workflows.
