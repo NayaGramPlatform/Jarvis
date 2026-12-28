@@ -499,30 +499,41 @@ fun FirebaseChatScreen(
             .fillMaxSize()
             .background(palette.background)
             .safeDrawingPadding()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(
+            modifier = Modifier.fillMaxWidth()
+                .clip(RoundedCornerShape(20.dp))
+                .background(palette.surface)
+                .border(1.dp, palette.divider, RoundedCornerShape(20.dp))
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    "${selectedPersona.displayName} · Chat",
-                    style = JarvisTypography.titleLight,
-                    color = palette.primary
-                )
-                Text(
-                    "বাংলা / EN",
-                    style = JarvisTypography.statusMono,
-                    color = palette.cyan
-                )
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Box(
+                        modifier = Modifier.size(38.dp).clip(RoundedCornerShape(13.dp))
+                            .background(Brush.linearGradient(listOf(palette.accent, palette.cyan))),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("M", color = palette.onAccent, fontWeight = FontWeight.Bold)
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("${selectedPersona.displayName}", style = JarvisTypography.titleLight, color = palette.primary)
+                        Text("MIRAH AI  ·  CHAT", style = JarvisTypography.statusMono.copy(fontSize = 9.sp), color = palette.cyan)
+                    }
+                }
+                Text("বাংলা  ·  EN", style = JarvisTypography.statusMono.copy(fontSize = 9.sp), color = palette.secondary)
             }
-            FlowRow(
+            Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 OutlinedButton(
                     onClick = {
@@ -530,7 +541,8 @@ fun FirebaseChatScreen(
                         speechRecognizer?.cancel()
                         onBack()
                     },
-                    enabled = !busy
+                    enabled = !busy,
+                    modifier = Modifier.weight(0.8f)
                 ) { Text("Back") }
                 OutlinedButton(
                     onClick = {
@@ -539,7 +551,8 @@ fun FirebaseChatScreen(
                             showHistory = true
                         }
                     },
-                    enabled = !busy && historyReady
+                    enabled = !busy && historyReady,
+                    modifier = Modifier.weight(1f)
                 ) { Text("History") }
                 Button(
                     onClick = {
@@ -552,7 +565,7 @@ fun FirebaseChatScreen(
                         pendingAttachment = null
                         error = null
                         lastFailedPrompt = null
-        lastFailedAttachment = null
+                        lastFailedAttachment = null
                         historyReady = false
                         session = client?.newConversation()
                         scope.launch {
@@ -561,8 +574,9 @@ fun FirebaseChatScreen(
                             historyReady = true
                         }
                     },
-                    enabled = !busy && historyReady
-                ) { Text("New Chat") }
+                    enabled = !busy && historyReady,
+                    modifier = Modifier.weight(1.2f)
+                ) { Text("＋ New") }
             }
         }
 
@@ -583,19 +597,24 @@ fun FirebaseChatScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(palette.surface)
-                            .border(1.dp, palette.divider, RoundedCornerShape(14.dp))
-                            .padding(18.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                            .clip(RoundedCornerShape(24.dp))
+                            .background(
+                                Brush.linearGradient(
+                                    listOf(palette.surface, palette.accent.copy(alpha = if (palette.isDark) 0.13f else 0.07f), palette.surface)
+                                )
+                            )
+                            .border(1.dp, palette.divider, RoundedCornerShape(24.dp))
+                            .padding(22.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
+                        Text("✦  READY WHEN YOU ARE", style = JarvisTypography.statusMono.copy(fontSize = 9.sp), color = palette.cyan)
                         Text(
                             "Mirah AI প্রস্তুত আছে",
-                            style = JarvisTypography.titleLight,
+                            style = JarvisTypography.titleLight.copy(fontSize = 23.sp),
                             color = palette.primary
                         )
                         Text(
-                            "বাংলা বা ইংরেজিতে লিখুন, ভয়েস ব্যবহার করুন, অথবা ছবি, স্ক্রিনশট বা PDF যুক্ত করুন।",
+                            "বাংলা বা ইংরেজিতে কথা শুরু করুন। চাইলে ভয়েস ব্যবহার করুন, অথবা ছবি, স্ক্রিনশট ও PDF যুক্ত করে প্রশ্ন করুন।",
                             style = MaterialTheme.typography.bodyMedium,
                             color = palette.secondary
                         )
@@ -735,7 +754,11 @@ fun FirebaseChatScreen(
         }
 
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth()
+                .clip(RoundedCornerShape(22.dp))
+                .background(palette.surface)
+                .border(1.dp, palette.divider, RoundedCornerShape(22.dp))
+                .padding(7.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.Bottom
         ) {
