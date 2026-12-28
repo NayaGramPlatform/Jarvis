@@ -133,12 +133,13 @@ class LiveVoiceSession(
 
         val prompt = PromptBuilder.build(
             userName = prefs.getUserName(),
-            language = prefs.getLanguage()
+            language = prefs.getLanguage(),
+            persona = prefs.getPersona()
         )
 
         newClient.connect(
             apiKey = apiKey,
-            voiceName = prefs.getVoice(),
+            voiceName = prefs.getPersona().voiceName,
             systemInstruction = prompt,
             includeTools = true,
             listener = object : GeminiLiveClient.Listener {
