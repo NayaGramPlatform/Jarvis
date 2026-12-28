@@ -45,11 +45,12 @@ class JarvisController private constructor(context: Context) {
         MutableStateFlow<OneShotApprovalGate.PendingApproval?>(null)
     val pendingActionApproval: StateFlow<OneShotApprovalGate.PendingApproval?> =
         _pendingActionApproval.asStateFlow()
+    // Serializes controller-owned approval state across dispatcher and UI threads.
+    private val approvalStateLock = Any()
     private var approvalExpiryJob: Job? = null
     private val micExecutor = Executors.newSingleThreadExecutor()
 
     private val wakeWordEngine = WakeWordEngine(appContext)
-    @Volatile
     private var activeApprovalDecision: Pair<String, Pair<AtomicBoolean, CountDownLatch>>? = null
 
     private val toolDispatcher = ToolDispatcher(
@@ -154,30 +155,40 @@ class JarvisController private constructor(context: Context) {
         call: AgentToolCall,
         displayDescription: String,
         waiter: Pair<AtomicBoolean, CountDownLatch>? = null
-    ): OneShotApprovalGate.PendingApproval {
+    ): OneShotApprovalGate.PendingApproval = synchronized(approvalStateLock) {
+        // Stage under the same lock as controller state so concurrent requests
+        // cannot publish an older dialog after a newer gate entry has replaced it.
         val pending = actionApprovalGate.stage(call, displayDescription)
         if (waiter != null) {
-            activeApprovalDecision?.second?.second?.countDown()
+            activeApprovalDecision?.second?.let { previous ->
+                previous.first.set(false)
+                previous.second.countDown()
+            }
             activeApprovalDecision = pending.approvalId to waiter
         }
         approvalExpiryJob?.cancel()
         _pendingActionApproval.value = pending
-        // Keep the visible dialog in sync with the gate's 30-second default TTL.
-        // Expiry clears UI state; the gate independently rejects expired approval.
+
+        // Expiry is serialized with approve/cancel/stage. The coroutine never
+        // holds this lock while delaying.
         approvalExpiryJob = scope.launch {
             val remaining = (pending.expiresAtMillis - (System.nanoTime() / 1_000_000L))
                 .coerceAtLeast(0L)
             delay(remaining)
-            if (_pendingActionApproval.value?.approvalId == pending.approvalId) {
-                actionApprovalGate.cancel(pending.approvalId)
-                _pendingActionApproval.value = null
+            synchronized(approvalStateLock) {
+                if (_pendingActionApproval.value?.approvalId == pending.approvalId) {
+                    actionApprovalGate.cancel(pending.approvalId)
+                    _pendingActionApproval.value = null
+                    approvalExpiryJob = null
+                }
                 activeApprovalDecision?.takeIf { it.first == pending.approvalId }?.let { (_, pair) ->
                     pair.first.set(false)
                     pair.second.countDown()
+                    activeApprovalDecision = null
                 }
             }
         }
-        return pending
+        pending
     }
 
     /**
@@ -212,36 +223,46 @@ class JarvisController private constructor(context: Context) {
             actionApprovalGate.cancel(pending.approvalId)
             false
         } finally {
-            if (activeApprovalDecision?.first == pending.approvalId) {
-                activeApprovalDecision = null
+            synchronized(approvalStateLock) {
+                if (activeApprovalDecision?.first == pending.approvalId) {
+                    activeApprovalDecision = null
+                }
             }
         }
     }
 
     /** Called only from the trusted in-app Approve button. */
     fun approveAction(approvalId: String) {
-        if (actionApprovalGate.approveFromTrustedUi(approvalId)) {
-            approvalExpiryJob?.cancel()
-            approvalExpiryJob = null
-            _pendingActionApproval.value = null
-            activeApprovalDecision?.takeIf { it.first == approvalId }?.let { (_, pair) ->
-                pair.first.set(true)
-                pair.second.countDown()
+        synchronized(approvalStateLock) {
+            if (actionApprovalGate.approveFromTrustedUi(approvalId)) {
+                approvalExpiryJob?.cancel()
+                approvalExpiryJob = null
+                if (_pendingActionApproval.value?.approvalId == approvalId) {
+                    _pendingActionApproval.value = null
+                }
+                activeApprovalDecision?.takeIf { it.first == approvalId }?.let { (_, pair) ->
+                    pair.first.set(true)
+                    pair.second.countDown()
+                    activeApprovalDecision = null
+                }
             }
         }
     }
 
     /** Called from the trusted in-app Cancel/dismiss controls. */
     fun cancelActionApproval(approvalId: String) {
-        actionApprovalGate.cancel(approvalId)
-        if (_pendingActionApproval.value?.approvalId == approvalId) {
-            approvalExpiryJob?.cancel()
-            approvalExpiryJob = null
-            _pendingActionApproval.value = null
-        }
-        activeApprovalDecision?.takeIf { it.first == approvalId }?.let { (_, pair) ->
-            pair.first.set(false)
-            pair.second.countDown()
+        synchronized(approvalStateLock) {
+            actionApprovalGate.cancel(approvalId)
+            if (_pendingActionApproval.value?.approvalId == approvalId) {
+                approvalExpiryJob?.cancel()
+                approvalExpiryJob = null
+                _pendingActionApproval.value = null
+            }
+            activeApprovalDecision?.takeIf { it.first == approvalId }?.let { (_, pair) ->
+                pair.first.set(false)
+                pair.second.countDown()
+                activeApprovalDecision = null
+            }
         }
     }
 
@@ -253,16 +274,18 @@ class JarvisController private constructor(context: Context) {
         actionApprovalGate.consume(approvalId, call)
 
     private fun clearActionApproval() {
-        approvalExpiryJob?.cancel()
-        approvalExpiryJob = null
-        _pendingActionApproval.value?.let { actionApprovalGate.cancel(it.approvalId) }
-        _pendingActionApproval.value = null
-        activeApprovalDecision?.let { (_, pair) ->
-            pair.first.set(false)
-            pair.second.countDown()
+        synchronized(approvalStateLock) {
+            approvalExpiryJob?.cancel()
+            approvalExpiryJob = null
+            _pendingActionApproval.value?.let { actionApprovalGate.cancel(it.approvalId) }
+            _pendingActionApproval.value = null
+            activeApprovalDecision?.let { (_, pair) ->
+                pair.first.set(false)
+                pair.second.countDown()
+            }
+            activeApprovalDecision = null
+            actionApprovalGate.clear()
         }
-        activeApprovalDecision = null
-        actionApprovalGate.clear()
     }
 
     fun cancelActiveTask() {
