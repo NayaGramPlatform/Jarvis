@@ -7,6 +7,8 @@ import org.nayagram.mirahai.agent.TaskExecutionStatus
 import org.nayagram.mirahai.agent.ToolRiskClassifier
 import org.nayagram.mirahai.agent.VerifiedActionResult
 import org.nayagram.mirahai.data.JarvisConstants
+import org.nayagram.mirahai.data.ActivityCategory
+import org.nayagram.mirahai.data.ActivityStatus
 import org.nayagram.mirahai.data.JarvisPreferences
 import java.util.ArrayDeque
 import java.util.concurrent.Callable
@@ -28,7 +30,8 @@ class ToolDispatcher(
     context: Context,
     private val prefs: JarvisPreferences,
     private val onVoiceSwitched: (String) -> Unit,
-    private val trustedApprovalVerifier: ((toolName: String, args: Map<String, String>) -> Boolean)? = null
+    private val trustedApprovalVerifier: ((toolName: String, args: Map<String, String>) -> Boolean)? = null,
+    private val onActivityEvent: ((ActivityCategory, ActivityStatus, String, String) -> Unit)? = null
 ) {
 
     data class AuditEntry(
@@ -157,6 +160,14 @@ class ToolDispatcher(
             stepsUsed++
         }
 
+        if (name != "wait") {
+            onActivityEvent?.invoke(
+                ActivityCategory.ACTION,
+                ActivityStatus.STARTED,
+                formatToolTitle(name),
+                "Running step $stepsUsed"
+            )
+        }
         val executionStarted = AtomicBoolean(false)
         val future = executor.submit(Callable {
             executionStarted.set(true)
@@ -346,6 +357,22 @@ class ToolDispatcher(
             val displayStatus = status.name.lowercase().replace('_', ' ')
             auditLog.addLast(AuditEntry(System.currentTimeMillis(), tool, ok, displayStatus))
         }
+        val errCode = result.get("error")?.asString.orEmpty()
+        val actStatus = when {
+            errCode == "cancelled" -> ActivityStatus.CANCELLED
+            status == TaskExecutionStatus.SUCCESS -> ActivityStatus.COMPLETED
+            status == TaskExecutionStatus.PARTIAL_SUCCESS -> ActivityStatus.INFO
+            status == TaskExecutionStatus.NEEDS_USER_INPUT -> ActivityStatus.WAITING_CONFIRMATION
+            else -> ActivityStatus.FAILED
+        }
+        if (tool != "wait" || actStatus == ActivityStatus.FAILED) {
+            val detail = if (actStatus == ActivityStatus.FAILED && errCode.isNotBlank()) {
+                errCode.replace('_', ' ')
+            } else {
+                status.name.lowercase().replace('_', ' ')
+            }
+            onActivityEvent?.invoke(ActivityCategory.ACTION, actStatus, formatToolTitle(tool), detail)
+        }
         return result
     }
 
@@ -397,6 +424,25 @@ class ToolDispatcher(
     private fun JsonObject.bool(key: String, default: Boolean = false): Boolean {
         val el = get(key) ?: return default
         return if (el.isJsonNull) default else runCatching { el.asBoolean }.getOrDefault(default)
+    }
+
+    private fun formatToolTitle(tool: String): String = when (tool) {
+        "inspect_screen" -> "Inspecting screen"
+        "tap" -> "Tap screen control"
+        "type_text" -> "Enter text"
+        "scroll" -> "Scroll screen"
+        "press_key" -> "System navigation"
+        "open_app" -> "Open app"
+        "open_url" -> "Open link"
+        "play_media" -> "Play media"
+        "media_control" -> "Media playback control"
+        "open_settings" -> "Open settings"
+        "prepare_message" -> "Prepare message"
+        "call_contact" -> "Prepare call"
+        "switch_voice" -> "Switch voice"
+        "get_device_status" -> "Check device status"
+        "task_done" -> "Task verification"
+        else -> tool.replace('_', ' ').replaceFirstChar { it.uppercase() }
     }
 
     companion object {

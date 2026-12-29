@@ -7,6 +7,8 @@ import org.nayagram.mirahai.audio.AudioSessionRouter
 import org.nayagram.mirahai.audio.ChimePlayer
 import org.nayagram.mirahai.audio.MicRecorder
 import org.nayagram.mirahai.audio.PcmPlayer
+import org.nayagram.mirahai.data.ActivityCategory
+import org.nayagram.mirahai.data.ActivityStatus
 import org.nayagram.mirahai.data.JarvisPreferences
 import org.nayagram.mirahai.tools.ToolDispatcher
 import org.nayagram.mirahai.ui.orb.OrbState
@@ -32,7 +34,9 @@ class LiveVoiceSession(
     private val onPhoneTaskRunning: (Boolean) -> Unit,
     private val onError: (String) -> Unit,
     private val onSessionFinished: () -> Unit,
-    private val onLiveStateChanged: (LiveVoiceState) -> Unit = {}
+    private val onLiveStateChanged: (LiveVoiceState) -> Unit = {},
+    private val onRecovering: (Boolean, String?) -> Unit = { _, _ -> },
+    private val onActivityEvent: (ActivityCategory, ActivityStatus, String, String) -> Unit = { _, _, _, _ -> }
 ) {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -77,6 +81,8 @@ class LiveVoiceSession(
     private var setupCompleted = false
     @Volatile
     private var fellBackToWebSocket = false
+    @Volatile
+    private var recovering = false
 
     // Serializes client replacement/teardown with callbacks that enqueue audio.
     // This prevents an old socket callback from feeding the replacement session.
@@ -107,6 +113,9 @@ class LiveVoiceSession(
         audioRouter.acquire()
         ChimePlayer.playConnectChime()
         pcmPlayer.start()
+        onRecovering(false, null)
+        recovering = false
+        onActivityEvent(ActivityCategory.VOICE, ActivityStatus.STARTED, "Voice session started", "Connecting to live voice service")
         updateLiveState(LiveVoiceState.CONNECTING)
         markActivity()
 
@@ -208,8 +217,16 @@ class LiveVoiceSession(
             listener = object : GeminiLiveClient.Listener {
                 override fun onSetupComplete() {
                     if (client !== newClient) return
+                    val wasRecovering = recovering
                     setupCompleted = true
                     reconnectCount = 0
+                    recovering = false
+                    if (wasRecovering) {
+                        onRecovering(false, null)
+                        onActivityEvent(ActivityCategory.RECOVERY, ActivityStatus.COMPLETED, "Connection restored", RecoveryPolicy.MSG_RESTORED)
+                    } else {
+                        onActivityEvent(ActivityCategory.VOICE, ActivityStatus.INFO, "Voice ready", "Listening for speech")
+                    }
                     markActivity()
                     if (!pcmPlayer.isPlaying() && !toolRunning.get()) {
                         updateLiveState(LiveVoiceState.LISTENING)
@@ -371,6 +388,9 @@ class LiveVoiceSession(
         val savedKey = prefs.getApiKey()
         if (savedKey.isNullOrBlank() || !active.get() || client !== sourceClient) return
         fellBackToWebSocket = true
+        recovering = true
+        onRecovering(true, RecoveryPolicy.MSG_CHECKING)
+        onActivityEvent(ActivityCategory.RECOVERY, ActivityStatus.RECOVERING, "Switching voice transport", RecoveryPolicy.MSG_CHECKING)
         val previous = synchronized(clientLock) {
             if (client !== sourceClient) return
             client = null
@@ -384,13 +404,25 @@ class LiveVoiceSession(
 
     private fun scheduleTransientReconnect(sourceClient: LiveTransportClient, reason: String) {
         if (!active.get() || client !== sourceClient) return
-        if (reconnectCount >= MAX_RECONNECTS) {
-            failAndStop(reason)
+        val decision = RecoveryPolicy.planSessionRecovery(
+            rawError = reason,
+            attemptsAlreadyMade = reconnectCount,
+            isTransientHint = true,
+            isDestructiveAction = false
+        )
+        if (!decision.shouldRetry) {
+            recovering = false
+            onRecovering(false, null)
+            onActivityEvent(ActivityCategory.RECOVERY, ActivityStatus.FAILED, "Reconnect stopped", decision.userMessage)
+            failAndStop(decision.userMessage)
             return
         }
-        reconnectCount++
+        reconnectCount = decision.attemptNumber
+        recovering = true
+        onRecovering(true, decision.userMessage)
+        onActivityEvent(ActivityCategory.RECOVERY, ActivityStatus.RECOVERING, "Reconnecting voice", decision.userMessage)
         scope.launch {
-            delay(350L)
+            delay(decision.delayMs)
             if (active.get() && client === sourceClient) {
                 reconnectQuietly()
             }
@@ -464,8 +496,13 @@ class LiveVoiceSession(
         micRecorder.stop()
         pcmPlayer.stop()
         audioRouter.release()
+        recovering = false
+        onRecovering(false, null)
         onPhoneTaskRunning(false)
         onAudioLevel(0f)
+        if (!sessionHadError) {
+            onActivityEvent(ActivityCategory.VOICE, ActivityStatus.COMPLETED, "Voice session ended", "Session closed cleanly")
+        }
         updateLiveState(LiveVoiceSessionPolicy.onStopped(sessionHadError))
         if (notify) {
             onSessionFinished()
@@ -474,7 +511,10 @@ class LiveVoiceSession(
 
     private fun failAndStop(rawError: String) {
         sessionHadError = true
+        recovering = false
+        onRecovering(false, null)
         val safe = LiveVoiceSessionPolicy.sanitizeErrorSummary(rawError)
+        onActivityEvent(ActivityCategory.VOICE, ActivityStatus.FAILED, "Voice session interrupted", safe)
         onError(safe)
         stopInternal(notify = true)
     }
@@ -493,6 +533,6 @@ class LiveVoiceSession(
     companion object {
         private const val SILENCE_TIMEOUT_MS = 10_000L
         private const val SPEECH_ACTIVITY_THRESHOLD = 0.06f
-        private const val MAX_RECONNECTS = 2
+        private const val MAX_RECONNECTS = RecoveryPolicy.MAX_TRANSIENT_RETRIES
     }
 }

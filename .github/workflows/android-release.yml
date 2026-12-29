@@ -278,7 +278,12 @@ jobs:
           OUT_AAB="release-assets/MirahAI-${RELEASE_TAG}-release.aab"
           cp "$RAW_APK" "$OUT_APK"
           cp "$RAW_AAB" "$OUT_AAB"
-          (cd release-assets && sha256sum "MirahAI-${RELEASE_TAG}-release.apk" "MirahAI-${RELEASE_TAG}-release.aab" > release-checksums.sha256)
+          MAPPING_FILE="app/build/outputs/mapping/release/mapping.txt"
+          if [[ -s "$MAPPING_FILE" ]]; then
+            cp "$MAPPING_FILE" "release-assets/MirahAI-${RELEASE_TAG}-mapping.txt"
+            echo "Archived R8 deobfuscation mapping: release-assets/MirahAI-${RELEASE_TAG}-mapping.txt"
+          fi
+          (cd release-assets && sha256sum MirahAI-${RELEASE_TAG}-* > release-checksums.sha256)
           cat release-assets/release-checksums.sha256
 
       - name: Upload signed APK and AAB artifact
@@ -289,6 +294,7 @@ jobs:
           path: |
             release-assets/*.apk
             release-assets/*.aab
+            release-assets/*-mapping.txt
             release-assets/release-checksums.sha256
           if-no-files-found: error
           retention-days: 30

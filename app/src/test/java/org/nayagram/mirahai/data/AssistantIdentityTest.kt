@@ -24,7 +24,7 @@ class AssistantIdentityTest {
         listOf(
             "CANONICAL ASSISTANT IDENTITY",
             "Active Assistant Name: MIRAH AI",
-            "Mirah AI (org.nayagram.mirahai) v1.2.0",
+            "Mirah AI (org.nayagram.mirahai) v1.3.0",
             "NayaGram Platform",
             "Personal AI Assistant",
             "AI provider = Gemini",
@@ -44,5 +44,23 @@ class AssistantIdentityTest {
         val chat = FirebaseGeminiClient.buildChatSystemPrompt(persona = AssistantPersona.AZIR)
         assertTrue(voice.contains("Active Assistant Name: AZIR AI"))
         assertTrue(chat.contains("Active Assistant Name: AZIR AI"))
+    }
+
+    @Test
+    fun enforcesUserVsAssistantSeparationAndPreservesBengaliName() {
+        val bnName = MemoryPolicy.sanitizeUserName("রহিম উদ্দিন")
+        assertTrue(bnName == "রহিম উদ্দিন")
+
+        val voiceSet = PromptBuilder.build(userName = bnName, language = "bn", persona = AssistantPersona.MIRAH)
+        val chatSet = FirebaseGeminiClient.buildChatSystemPrompt(userName = bnName, languagePreference = "bn", persona = AssistantPersona.MIRAH)
+        assertTrue(voiceSet.contains("User = the human owner of the profile"))
+        assertTrue(voiceSet.contains("রহিম উদ্দিন"))
+        assertTrue(chatSet.contains("distinct from assistant identity"))
+        assertTrue(chatSet.contains("রহিম উদ্দিন"))
+
+        val voiceBlank = PromptBuilder.build(userName = "", language = "auto", persona = AssistantPersona.MIRAH)
+        val chatBlank = FirebaseGeminiClient.buildChatSystemPrompt(userName = "", languagePreference = "auto", persona = AssistantPersona.MIRAH)
+        assertTrue(voiceBlank.contains("do not invent or guess the user's name"))
+        assertTrue(chatBlank.contains("do not invent or guess the user's name"))
     }
 }

@@ -116,7 +116,7 @@ HONESTY ABOUT LIMITS
         userSkillsContext: String = ""
     ): String {
         val dateTime = SimpleDateFormat("EEEE, MMM d, yyyy, h:mm a", Locale.US).format(Date())
-        val safeUserName = userName.trim().ifBlank { "(not set)" }
+        val safeUserName = userName.trim().ifBlank { "(not set — do not invent or guess the user's name)" }
         val safeLang = language.trim().ifBlank { "auto" }
         val identityBlock = org.nayagram.mirahai.data.AssistantIdentity.buildPromptBlock(
             persona = persona,

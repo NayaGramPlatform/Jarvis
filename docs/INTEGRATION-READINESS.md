@@ -1,4 +1,4 @@
-# Mirah AI — Integration Readiness (v1.2.0)
+# Mirah AI — Integration Readiness (v1.3.0)
 
 This document distinguishes locally verified capabilities from components requiring physical-device validation or manual external configuration.
 
@@ -14,7 +14,7 @@ This document distinguishes locally verified capabilities from components requir
 | PIN / Biometric / Auto-Relock | Automated-test verified (PIN) | `BiometricPrompt` & timeout lifecycle require physical-device testing |
 | Home Widget & Quick Settings Tile | Source-reviewed & CI verified | Registered in `AndroidManifest.xml`; API 34+ `PendingIntent` safe; launcher placement requires physical-device testing |
 | Notification Controls | Source-reviewed & CI verified | `Open`, `Pause`, `Resume`, `Stop` actions wired to `JarvisForegroundService` |
-| Robotic Sound Engine | Automated-test verified | 17 cues across 4 categories; live-voice audio-focus guard prevents disrupting Gemini Live / Bluetooth |
+| Robotic Sound Engine | Automated-test verified | 18 cues across 4 categories; live-voice audio-focus guard prevents disrupting Gemini Live / Bluetooth |
 | Accessibility Action Execution | Automated-test verified (guards) | Live third-party app automation (YouTube, WhatsApp, Settings) depends on device UI and requires physical-device testing |
 
 ## External Service Accounts (Not Connected)

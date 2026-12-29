@@ -1,13 +1,13 @@
 # Mirah AI (Project Jarvis) — Roadmap
 
-Current version: `1.2.0` (`versionCode = 13`)
+Current version: `1.3.0` (`versionCode = 14`)
 
 ## Completed in Phase 1 (`v1.1.0`, `versionCode = 12`)
 - Canonical identity shared across Voice and Chat prompts.
 - Structured action execution guardrails (`OneShotApprovalGate`, `ToolDispatchGuard`, `ActionDeduplicationLedger`, `ResultVerifier`).
 - 4 illustrated Mirah AI themes, holographic HUD, 3D orbital button, and robotic sound foundation.
 
-## Completed in Phase 2 + Phase 3 (`v1.2.0`, `versionCode = 13`)
+## Completed in Phase 2 + Phase 3 (`v1.3.0`, `versionCode = 14`)
 - **All Characters & Full Storytelling**: `MIRAH AI` placed first with `mirah_logo`, distinct `AZ`/`MY` emblems for `AZIR AI`/`MAYA AI`, full-length storytelling prompt rules across Voice & Chat, and `PcmPlayer` buffer expanded from 2 seconds to 30 seconds.
 - **Profile, Identity & AI Skills Box**: User name, alias, greeting, and sensitive-data-guarded AI Skill & Habits box injected into both Chat and Live Voice.
 - **3D Neural Brain & Live System Panel**: Dual-hemisphere 3D brain paired with live voice state, memory count, skills status, and real `ToolDispatcher` action feed.

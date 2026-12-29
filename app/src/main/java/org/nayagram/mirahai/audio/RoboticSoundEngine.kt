@@ -54,7 +54,7 @@ class RoboticSoundEngine(
                 return
             }
         }
-        val volume = prefs.getSfxVolume().let { if (preview && it < 0.08f) 0.35f else it }
+        val volume = prefs.getCategoryVolume(cue.category).let { if (preview && it < 0.08f) 0.35f else it }
         if (volume <= 0.01f) return
 
         val now = System.currentTimeMillis()

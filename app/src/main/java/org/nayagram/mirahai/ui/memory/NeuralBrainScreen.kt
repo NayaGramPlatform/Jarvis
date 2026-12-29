@@ -27,12 +27,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -56,16 +58,20 @@ import androidx.compose.ui.unit.sp
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.sin
 import kotlinx.coroutines.delay
+import org.nayagram.mirahai.data.ActivityStatus
 import org.nayagram.mirahai.data.AssistantPersona
-import org.nayagram.mirahai.data.MemoryCategory
 import org.nayagram.mirahai.data.MemoryPolicy
 import org.nayagram.mirahai.data.MirahMemoryStore
 import org.nayagram.mirahai.data.NeuralBrainModel
+import org.nayagram.mirahai.data.NeuralCoreState
 import org.nayagram.mirahai.data.NeuralMemoryNode
+import org.nayagram.mirahai.data.SystemActivityEvent
 import org.nayagram.mirahai.live.LiveVoiceState
 import org.nayagram.mirahai.tools.ToolDispatcher
 import org.nayagram.mirahai.ui.components.PersonaAvatarBadge
@@ -80,7 +86,12 @@ fun NeuralBrainScreen(
     phoneTaskRunning: Boolean = false,
     userSkillsConfigured: Boolean = false,
     recentToolActivityProvider: () -> List<ToolDispatcher.AuditEntry> = { emptyList() },
-    reducedMotion: Boolean = false
+    reducedMotion: Boolean = false,
+    neuralCoreState: NeuralCoreState = NeuralCoreState.resolve(liveVoiceState, phoneTaskRunning, isRecovering = false),
+    audioLevel: Float = 0f,
+    recoveryStatus: String? = null,
+    activityEvents: List<SystemActivityEvent> = emptyList(),
+    onClearActivityHistory: () -> Unit = {}
 ) {
     val memoryEnabled by memoryStore.memoryEnabledFlow.collectAsState()
     val notes by memoryStore.notesFlow.collectAsState()
@@ -95,9 +106,9 @@ fun NeuralBrainScreen(
     var canvasSize by remember { mutableStateOf(IntSize.Zero) }
     var draftMemory by remember { mutableStateOf("") }
     var feedbackMessage by remember { mutableStateOf<String?>(null) }
+    var selectedTab by remember { mutableIntStateOf(0) } // 0 = Activity, 1 = Memory
     var toolActivity by remember { mutableStateOf(recentToolActivityProvider()) }
 
-    // Poll real in-memory audit snapshot gently while screen is visible (no fabricated events!)
     LaunchedEffect(liveVoiceState, phoneTaskRunning) {
         while (true) {
             toolActivity = recentToolActivityProvider()
@@ -109,42 +120,33 @@ fun NeuralBrainScreen(
         active = !reducedMotion,
         targetFps = if (isDragging) 60 else 36
     )
-    val speedFactor = when {
-        phoneTaskRunning -> 0.52f
-        liveVoiceState == LiveVoiceState.THINKING -> 0.65f
-        liveVoiceState == LiveVoiceState.SPEAKING -> 0.42f
-        liveVoiceState == LiveVoiceState.LISTENING -> 0.34f
-        else -> 0.18f
-    }
-    val pulseAccent = when {
-        phoneTaskRunning -> Color(0xFFFBBF24)
-        liveVoiceState == LiveVoiceState.LISTENING -> Color(0xFF10B981)
-        liveVoiceState == LiveVoiceState.THINKING -> Color(0xFFA855F7)
-        liveVoiceState == LiveVoiceState.SPEAKING -> Color(0xFF22D3EE)
-        liveVoiceState == LiveVoiceState.ERROR -> Color(0xFFF87171)
-        else -> Color(0xFF38BDF8)
-    }
+
+    val primaryColor = Color(neuralCoreState.primaryColorHex)
+    val secondaryColor = Color(neuralCoreState.secondaryColorHex)
+    val speedFactor = neuralCoreState.rotationSpeed
+    val safeAudio = audioLevel.coerceIn(0f, 1f)
+    val isActiveWork = neuralCoreState == NeuralCoreState.EXECUTING || neuralCoreState == NeuralCoreState.RECOVERING
 
     val effectiveYaw = yawOffset + if (!isDragging && !reducedMotion) animTime * speedFactor else 0f
-    val effectivePitch = (pitchOffset + if (reducedMotion) 0f else sin(animTime * 0.45f) * 0.05f).coerceIn(-0.95f, 0.95f)
+    val effectivePitch = (pitchOffset + if (reducedMotion) 0f else sin(animTime * 0.42f) * 0.045f).coerceIn(-0.95f, 0.95f)
 
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(
                 Brush.radialGradient(
-                    colors = listOf(Color(0xFF092248), Color(0xFF041024), Color(0xFF02060E))
+                    colors = listOf(Color(0xFF0A244D), Color(0xFF041126), Color(0xFF02060E))
                 )
             )
             .safeDrawingPadding()
             .imePadding()
     ) {
         Column(modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 10.dp)) {
-            // Header
+            // Top bar
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Box(
@@ -152,7 +154,7 @@ fun NeuralBrainScreen(
                             .size(44.dp)
                             .clip(CircleShape)
                             .background(Color(0xFF0D2548))
-                            .border(1.dp, Color(0xFF22D3EE).copy(alpha = 0.5f), CircleShape)
+                            .border(1.dp, primaryColor.copy(alpha = 0.55f), CircleShape)
                             .clickable { onBack() },
                         contentAlignment = Alignment.Center
                     ) {
@@ -160,12 +162,13 @@ fun NeuralBrainScreen(
                     }
                     PersonaAvatarBadge(persona = selectedPersona, size = 38.dp)
                     Column {
-                        Text("NEURAL BRAIN 3D", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
+                        Text("NEURAL CORE 3D", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
                         Text(
-                            text = if (phoneTaskRunning) "EXECUTING REAL TASK" else liveVoiceState.name,
-                            color = pulseAccent,
+                            text = neuralCoreState.label.uppercase(),
+                            color = primaryColor,
                             fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.7.sp
                         )
                     }
                 }
@@ -188,9 +191,39 @@ fun NeuralBrainScreen(
                 }
             }
 
+            // Recovery status banner (only shown when genuinely recovering)
+            if (!recoveryStatus.isNullOrBlank()) {
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color(0xFF1E293B).copy(alpha = 0.9f))
+                        .border(1.dp, Color(0xFFFBBF24).copy(alpha = 0.6f), RoundedCornerShape(12.dp))
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(Color(0xFFFBBF24)))
+                    Text(recoveryStatus, color = Color(0xFFFEF3C7), fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                }
+            }
+
+            // Progress bar strictly only when genuinely executing or recovering
+            if (isActiveWork) {
+                Spacer(Modifier.height(6.dp))
+                LinearProgressIndicator(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(3.dp)
+                        .clip(RoundedCornerShape(2.dp)),
+                    color = primaryColor,
+                    trackColor = Color(0xFF0F294A)
+                )
+            }
+
             Spacer(Modifier.height(10.dp))
 
-            // Responsive Split: Side-by-side on wide screens, stacked 3D Brain + Live System Panel on narrow phones
             BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth()) {
                 val wideLayout = maxWidth >= 600.dp
 
@@ -200,10 +233,10 @@ fun NeuralBrainScreen(
                             .clip(RoundedCornerShape(22.dp))
                             .background(
                                 Brush.radialGradient(
-                                    listOf(pulseAccent.copy(alpha = 0.14f), Color(0xFF041022), Color(0xFF020712))
+                                    listOf(primaryColor.copy(alpha = 0.18f), Color(0xFF051329), Color(0xFF020712))
                                 )
                             )
-                            .border(1.2.dp, pulseAccent.copy(alpha = 0.35f), RoundedCornerShape(22.dp))
+                            .border(1.2.dp, primaryColor.copy(alpha = 0.38f), RoundedCornerShape(22.dp))
                             .onSizeChanged { canvasSize = it }
                             .pointerInput(Unit) {
                                 detectDragGestures(
@@ -234,6 +267,7 @@ fun NeuralBrainScreen(
                                         }
                                     }
                                     selectedNode = hit
+                                    if (hit != null) selectedTab = 1
                                 }
                             }
                     ) {
@@ -241,35 +275,78 @@ fun NeuralBrainScreen(
                             val cx = size.width / 2f
                             val cy = size.height / 2f
                             val scale = minOf(size.width, size.height) * 0.36f
+                            val breath = if (reducedMotion) 1f else 1f + sin(animTime * 1.4f) * 0.03f + safeAudio * 0.09f
 
-                            // Outer cortical rings
-                            drawCircle(pulseAccent.copy(alpha = 0.10f), radius = scale * 1.18f, center = Offset(cx, cy), style = Stroke(1.5f))
-                            drawCircle(Color(0xFF10B981).copy(alpha = 0.08f), radius = scale * 1.32f, center = Offset(cx, cy), style = Stroke(1.2f))
+                            // Soft luminous specular core aura (Royal Blue / Cyan / Emerald / White center)
+                            drawCircle(
+                                brush = Brush.radialGradient(
+                                    colors = listOf(
+                                        Color.White.copy(alpha = 0.24f + safeAudio * 0.22f),
+                                        primaryColor.copy(alpha = 0.22f),
+                                        secondaryColor.copy(alpha = 0.08f),
+                                        Color.Transparent
+                                    ),
+                                    center = Offset(cx, cy),
+                                    radius = scale * (0.85f * breath)
+                                ),
+                                radius = scale * (0.85f * breath),
+                                center = Offset(cx, cy)
+                            )
+
+                            // Outer cortical rings & audio-reactive energy waves
+                            drawCircle(primaryColor.copy(alpha = 0.14f), radius = scale * 1.14f * breath, center = Offset(cx, cy), style = Stroke(1.6f))
+                            drawCircle(secondaryColor.copy(alpha = 0.10f), radius = scale * 1.30f, center = Offset(cx, cy), style = Stroke(1.2f))
+                            if (!reducedMotion && (neuralCoreState == NeuralCoreState.LISTENING || neuralCoreState == NeuralCoreState.SPEAKING || isActiveWork)) {
+                                val waveR = scale * (1.02f + ((animTime * 0.65f) % 0.45f) + safeAudio * 0.12f)
+                                val waveAlpha = (0.34f * (1f - ((animTime * 0.65f) % 0.45f) / 0.45f)).coerceIn(0f, 0.34f)
+                                drawCircle(secondaryColor.copy(alpha = waveAlpha), radius = waveR, center = Offset(cx, cy), style = Stroke(2.2f))
+                            }
+
+                            // Audio-reactive orbital ticks when speaking or listening
+                            if (!reducedMotion && safeAudio > 0.02f) {
+                                val ringR = scale * 1.18f
+                                val tickCount = 24
+                                for (k in 0 until tickCount) {
+                                    val ang = (k.toFloat() / tickCount) * 2f * PI.toFloat() + animTime * 0.25f
+                                    val amp = (0.06f + safeAudio * 0.20f) * abs(sin(ang * 3f + animTime * 5f))
+                                    val x0 = cx + cos(ang) * ringR
+                                    val y0 = cy + sin(ang) * ringR
+                                    val x1 = cx + cos(ang) * (ringR + scale * amp)
+                                    val y1 = cy + sin(ang) * (ringR + scale * amp)
+                                    drawLine(
+                                        color = secondaryColor.copy(alpha = 0.55f),
+                                        start = Offset(x0, y0),
+                                        end = Offset(x1, y1),
+                                        strokeWidth = 2.4f,
+                                        cap = StrokeCap.Round
+                                    )
+                                }
+                            }
 
                             val projectedPoints = brainPoints.map { pt ->
                                 NeuralBrainModel.project(pt.x, pt.y, pt.z, effectiveYaw, effectivePitch, cx, cy, scale)
                             }
 
-                            // Synaptic pathways with traveling energy pulses
+                            // Organic neural pathways with subtle electrical pulses
                             brainEdges.forEach { edge ->
                                 val a = projectedPoints[edge.fromIndex]
                                 val b = projectedPoints[edge.toIndex]
-                                val depthAlpha = ((a.depth + b.depth) * 0.5f + 1.2f).coerceIn(0.18f, 1f)
-                                val baseAlpha = (0.14f + 0.18f * depthAlpha)
+                                val depthAlpha = ((a.depth + b.depth) * 0.5f + 1.2f).coerceIn(0.16f, 1f)
                                 drawLine(
-                                    color = pulseAccent.copy(alpha = baseAlpha),
+                                    color = primaryColor.copy(alpha = 0.13f + 0.18f * depthAlpha),
                                     start = Offset(a.screenX, a.screenY),
                                     end = Offset(b.screenX, b.screenY),
-                                    strokeWidth = 1.2f + depthAlpha * 0.9f,
+                                    strokeWidth = 1.15f + depthAlpha * 0.85f,
                                     cap = StrokeCap.Round
                                 )
-                                if (!reducedMotion && (phoneTaskRunning || liveVoiceState != LiveVoiceState.DISCONNECTED || abs(sin(animTime * 1.4f + edge.phase)) > 0.92f)) {
-                                    val t = ((animTime * (if (phoneTaskRunning) 1.5f else 0.7f) + edge.phase) % 1f)
+                                if (!reducedMotion && (isActiveWork || neuralCoreState != NeuralCoreState.IDLE || abs(sin(animTime * 1.4f + edge.phase)) > 0.92f)) {
+                                    val speed = if (isActiveWork) 1.55f else 0.72f
+                                    val t = ((animTime * speed + edge.phase) % 1f)
                                     val px = a.screenX + (b.screenX - a.screenX) * t
                                     val py = a.screenY + (b.screenY - a.screenY) * t
                                     drawCircle(
-                                        color = Color(0xFF6EE7B7).copy(alpha = 0.65f * depthAlpha),
-                                        radius = 2.4f * depthAlpha,
+                                        color = Color(0xFFECFDF5).copy(alpha = 0.68f * depthAlpha),
+                                        radius = 2.3f * depthAlpha,
                                         center = Offset(px, py)
                                     )
                                 }
@@ -279,13 +356,13 @@ fun NeuralBrainScreen(
                             projectedPoints.forEach { p ->
                                 val a = ((p.depth + 1.2f) / 2.2f).coerceIn(0.22f, 1f)
                                 drawCircle(
-                                    color = pulseAccent.copy(alpha = a * 0.85f),
-                                    radius = 1.8f + a * 2.2f,
+                                    color = primaryColor.copy(alpha = a * 0.82f),
+                                    radius = 1.7f + a * 2.1f,
                                     center = Offset(p.screenX, p.screenY)
                                 )
                             }
 
-                            // Real saved memory nodes inside brain volume
+                            // Real saved memory nodes
                             memoryNodes.forEach { node ->
                                 val p = NeuralBrainModel.project(node.x, node.y, node.z, effectiveYaw, effectivePitch, cx, cy, scale)
                                 val color = Color(node.category.colorHex)
@@ -295,12 +372,28 @@ fun NeuralBrainScreen(
                             }
                         }
 
-                        Text(
-                            text = "Drag to rotate · ${notes.size} real memory nodes",
-                            color = Color(0xFF94A3B8),
-                            fontSize = 11.sp,
-                            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 10.dp)
-                        )
+                        // Honest visual disclosure caption
+                        Column(
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .padding(bottom = 10.dp, start = 12.dp, end = 12.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(
+                                text = "Drag to rotate · ${notes.size} memory nodes · ${activityEvents.size} live events",
+                                color = Color(0xFFCBD5E1),
+                                fontSize = 11.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "Live visual activity indicator · not literal model thoughts",
+                                color = Color(0xFF64748B),
+                                fontSize = 10.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
 
@@ -310,81 +403,170 @@ fun NeuralBrainScreen(
                         modifier = panelMod
                             .clip(RoundedCornerShape(22.dp))
                             .background(Color(0xFF06162D).copy(alpha = 0.94f))
-                            .border(1.dp, Color(0xFF22D3EE).copy(alpha = 0.32f), RoundedCornerShape(22.dp))
-                            .verticalScroll(rememberScrollState())
+                            .border(1.dp, primaryColor.copy(alpha = 0.30f), RoundedCornerShape(22.dp))
                             .padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Text("LIVE SYSTEM CONNECTIONS", color = Color(0xFF7DD3FC), fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                        // Status overview chips
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            LiveChip("Voice", liveVoiceState.name.lowercase(), pulseAccent, Modifier.weight(1f))
-                            LiveChip("Memory", if (memoryEnabled) "${notes.size} active" else "Paused", if (memoryEnabled) Color(0xFF34D399) else Color(0xFF94A3B8), Modifier.weight(1f))
-                        }
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            LiveChip("Skills Box", if (userSkillsConfigured) "Connected" else "Empty", if (userSkillsConfigured) Color(0xFF22D3EE) else Color(0xFFFBBF24), Modifier.weight(1f))
-                            LiveChip("Character", selectedPersona.displayName, Color(0xFF60A5FA), Modifier.weight(1f))
+                            LiveChip("Core State", neuralCoreState.label, primaryColor, Modifier.weight(1f))
+                            LiveChip("Voice", liveVoiceState.name.lowercase(), secondaryColor, Modifier.weight(1f))
                         }
 
-                        if (selectedNode != null) {
-                            val node = selectedNode!!
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(Color(0xFF0C2447))
-                                    .border(1.dp, Color(node.category.colorHex).copy(alpha = 0.7f), RoundedCornerShape(14.dp))
-                                    .padding(12.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Text(node.category.label.uppercase(), color = Color(node.category.colorHex), fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                                Text(node.text, color = Color.White, fontSize = 13.sp)
-                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        // Panel tab toggle: Activity | Memory
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            PanelTabChip("Activity (${activityEvents.size})", selectedTab == 0, primaryColor, Modifier.weight(1f)) { selectedTab = 0 }
+                            PanelTabChip("Memory (${notes.size})", selectedTab == 1, Color(0xFF34D399), Modifier.weight(1f)) { selectedTab = 1 }
+                        }
+
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
+                                .verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            if (selectedTab == 0) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text("REAL-TIME SYSTEM ACTIVITY", color = Color(0xFF7DD3FC), fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.9.sp)
+                                    if (activityEvents.isNotEmpty()) {
+                                        Text(
+                                            "Clear History",
+                                            color = Color(0xFFFCA5A5),
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            modifier = Modifier
+                                                .clickable { onClearActivityHistory() }
+                                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                                        )
+                                    }
+                                }
+                                if (activityEvents.isEmpty()) {
                                     Text(
-                                        "Close",
+                                        "No live operations recorded yet. Real voice sessions, tool actions, confirmations, and recovery events will appear here automatically.",
                                         color = Color(0xFF94A3B8),
                                         fontSize = 12.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        modifier = Modifier.clickable { selectedNode = null }.padding(vertical = 4.dp)
+                                        lineHeight = 17.sp
                                     )
-                                    Text(
-                                        "Delete",
-                                        color = Color(0xFFFCA5A5),
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        modifier = Modifier.clickable {
-                                            memoryStore.deleteNote(node.noteId)
-                                            selectedNode = null
-                                        }.padding(vertical = 4.dp)
-                                    )
-                                }
-                            }
-                        }
-
-                        Text("REAL SYSTEM ACTION FEED", color = Color(0xFF6EE7B7), fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.9.sp)
-                        if (toolActivity.isEmpty()) {
-                            Text(
-                                "এখনো কোনো লাইভ সিস্টেম টুল রান হয়নি। ভয়েস বা অ্যাকশন কমান্ড দিলে এখানে আসল কার্যকর লগ দেখা যাবে।",
-                                color = Color(0xFF94A3B8),
-                                fontSize = 12.sp,
-                                lineHeight = 17.sp
-                            )
-                        } else {
-                            toolActivity.take(12).forEach { entry ->
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(Color(0xFF0A203F))
-                                        .border(1.dp, if (entry.ok) Color(0xFF10B981).copy(alpha = 0.35f) else Color(0xFFF87171).copy(alpha = 0.35f), RoundedCornerShape(12.dp))
-                                        .padding(horizontal = 10.dp, vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(entry.tool, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        Text(entry.status, color = if (entry.ok) Color(0xFF6EE7B7) else Color(0xFFFCA5A5), fontSize = 11.sp)
+                                } else {
+                                    activityEvents.take(25).forEach { ev ->
+                                        val badgeColor = when (ev.status) {
+                                            ActivityStatus.COMPLETED -> Color(0xFF34D399)
+                                            ActivityStatus.FAILED -> Color(0xFFF87171)
+                                            ActivityStatus.RECOVERING -> Color(0xFFFBBF24)
+                                            ActivityStatus.WAITING_CONFIRMATION -> Color(0xFFF59E0B)
+                                            ActivityStatus.CANCELLED -> Color(0xFF94A3B8)
+                                            ActivityStatus.STARTED -> Color(0xFF38BDF8)
+                                            ActivityStatus.INFO -> Color(0xFF60A5FA)
+                                        }
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clip(RoundedCornerShape(12.dp))
+                                                .background(Color(0xFF0A203F))
+                                                .border(1.dp, badgeColor.copy(alpha = 0.36f), RoundedCornerShape(12.dp))
+                                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                Text(
+                                                    "${ev.category.label} · ${ev.title}",
+                                                    color = Color.White,
+                                                    fontSize = 12.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                Text(
+                                                    text = if (ev.detail.isNotBlank()) "${ev.status.label} — ${ev.detail}" else ev.status.label,
+                                                    color = badgeColor,
+                                                    fontSize = 11.sp,
+                                                    maxLines = 2,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                            Spacer(Modifier.width(6.dp))
+                                            Text(timeFmt.format(Date(ev.timestampMs)), color = Color(0xFF94A3B8), fontSize = 10.sp)
+                                        }
                                     }
-                                    Text(timeFmt.format(Date(entry.timestampMs)), color = Color(0xFF94A3B8), fontSize = 11.sp)
+                                }
+                            } else {
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    LiveChip("Skills Box", if (userSkillsConfigured) "Connected" else "Empty", if (userSkillsConfigured) Color(0xFF22D3EE) else Color(0xFFFBBF24), Modifier.weight(1f))
+                                    LiveChip("Character", selectedPersona.displayName, Color(0xFF60A5FA), Modifier.weight(1f))
+                                }
+
+                                if (selectedNode != null) {
+                                    val node = selectedNode!!
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(14.dp))
+                                            .background(Color(0xFF0C2447))
+                                            .border(1.dp, Color(node.category.colorHex).copy(alpha = 0.7f), RoundedCornerShape(14.dp))
+                                            .padding(12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Text(node.category.label.uppercase(), color = Color(node.category.colorHex), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                        Text(node.text, color = Color.White, fontSize = 13.sp)
+                                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                            Text(
+                                                "Close",
+                                                color = Color(0xFF94A3B8),
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                modifier = Modifier.clickable { selectedNode = null }.padding(vertical = 4.dp)
+                                            )
+                                            Text(
+                                                "Delete",
+                                                color = Color(0xFFFCA5A5),
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                modifier = Modifier.clickable {
+                                                    memoryStore.deleteNote(node.noteId)
+                                                    selectedNode = null
+                                                }.padding(vertical = 4.dp)
+                                            )
+                                        }
+                                    }
+                                }
+
+                                Text("SAVED MEMORY & TOOL AUDIT", color = Color(0xFF6EE7B7), fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.9.sp)
+                                if (toolActivity.isEmpty() && notes.isEmpty()) {
+                                    Text(
+                                        "No saved memories or tool audit entries yet. Add a note below or run a voice command.",
+                                        color = Color(0xFF94A3B8),
+                                        fontSize = 12.sp,
+                                        lineHeight = 17.sp
+                                    )
+                                } else {
+                                    toolActivity.take(10).forEach { entry ->
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clip(RoundedCornerShape(12.dp))
+                                                .background(Color(0xFF0A203F))
+                                                .border(1.dp, if (entry.ok) Color(0xFF10B981).copy(alpha = 0.35f) else Color(0xFFF87171).copy(alpha = 0.35f), RoundedCornerShape(12.dp))
+                                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(entry.tool, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                Text(entry.status, color = if (entry.ok) Color(0xFF6EE7B7) else Color(0xFFFCA5A5), fontSize = 11.sp)
+                                            }
+                                            Text(timeFmt.format(Date(entry.timestampMs)), color = Color(0xFF94A3B8), fontSize = 10.sp)
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -398,8 +580,8 @@ fun NeuralBrainScreen(
                     }
                 } else {
                     Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        brainStage(Modifier.fillMaxWidth().weight(0.52f))
-                        liveSystemPanel(Modifier.fillMaxWidth().weight(0.48f))
+                        brainStage(Modifier.fillMaxWidth().weight(0.48f))
+                        liveSystemPanel(Modifier.fillMaxWidth().weight(0.52f))
                     }
                 }
             }
@@ -415,7 +597,6 @@ fun NeuralBrainScreen(
 
             Spacer(Modifier.height(8.dp))
 
-            // Add Real Memory Composer
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -448,7 +629,7 @@ fun NeuralBrainScreen(
                             when (memoryStore.addNote(draftMemory)) {
                                 is MemoryPolicy.SaveResult.Allowed -> {
                                     draftMemory = ""
-                                    feedbackMessage = "Saved to Neural Brain ✓"
+                                    feedbackMessage = "Saved to Neural Core ✓"
                                 }
                                 MemoryPolicy.SaveResult.MemoryDisabled ->
                                     feedbackMessage = "Tap ENABLE above first to turn on memory."
@@ -477,10 +658,33 @@ private fun LiveChip(label: String, value: String, accent: Color, modifier: Modi
             .clip(RoundedCornerShape(12.dp))
             .background(Color(0xFF0A203F))
             .border(1.dp, accent.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
-            .padding(horizontal = 10.dp, vertical = 8.dp),
+            .padding(horizontal = 10.dp, vertical = 7.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
         Text(label, color = Color(0xFF94A3B8), fontSize = 10.sp)
         Text(value, color = accent, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+private fun PanelTabChip(label: String, selected: Boolean, accent: Color, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Box(
+        modifier = modifier
+            .heightIn(min = 38.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (selected) accent.copy(alpha = 0.22f) else Color(0xFF0A203F))
+            .border(1.dp, if (selected) accent.copy(alpha = 0.72f) else Color(0xFF1E3A5F), RoundedCornerShape(12.dp))
+            .clickable { onClick() }
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = label,
+            color = if (selected) Color.White else Color(0xFF94A3B8),
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }

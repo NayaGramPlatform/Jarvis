@@ -6,7 +6,11 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Looper
 import androidx.core.content.ContextCompat
+import org.nayagram.mirahai.data.ActivityCategory
+import org.nayagram.mirahai.data.ActivityStatus
 import org.nayagram.mirahai.data.JarvisPreferences
+import org.nayagram.mirahai.data.NeuralCoreState
+import org.nayagram.mirahai.data.SystemActivityStore
 import org.nayagram.mirahai.agent.AgentToolCall
 import org.nayagram.mirahai.agent.OneShotApprovalGate
 import org.nayagram.mirahai.live.LiveVoiceSession
@@ -37,6 +41,7 @@ class JarvisController private constructor(context: Context) {
     private val appContext = context.applicationContext
     val prefs = JarvisPreferences(appContext)
     val soundEngine = org.nayagram.mirahai.audio.RoboticSoundEngine(appContext, prefs)
+    val activityStore = SystemActivityStore()
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
@@ -63,6 +68,9 @@ class JarvisController private constructor(context: Context) {
         },
         trustedApprovalVerifier = { toolName, args ->
             requestAndConsumeTrustedApproval(toolName, args)
+        },
+        onActivityEvent = { cat, st, title, detail ->
+            activityStore.record(cat, st, title, detail)
         }
     )
 
@@ -81,6 +89,20 @@ class JarvisController private constructor(context: Context) {
     private val _phoneTaskRunning = MutableStateFlow(false)
     val phoneTaskRunning: StateFlow<Boolean> = _phoneTaskRunning.asStateFlow()
 
+    private val _recoveryStatus = MutableStateFlow<String?>(null)
+    val recoveryStatus: StateFlow<String?> = _recoveryStatus.asStateFlow()
+
+    private val _neuralCoreState = MutableStateFlow(NeuralCoreState.IDLE)
+    val neuralCoreState: StateFlow<NeuralCoreState> = _neuralCoreState.asStateFlow()
+
+    private fun refreshNeuralCoreState() {
+        _neuralCoreState.value = NeuralCoreState.resolve(
+            liveVoiceState = _liveVoiceState.value,
+            phoneTaskRunning = _phoneTaskRunning.value,
+            isRecovering = !_recoveryStatus.value.isNullOrBlank()
+        )
+    }
+
     @Volatile
     private var activeSession: LiveVoiceSession? = null
     @Volatile
@@ -88,6 +110,7 @@ class JarvisController private constructor(context: Context) {
     private var errorClearJob: Job? = null
 
     fun getRecentToolActivity(): List<ToolDispatcher.AuditEntry> = toolDispatcher.getAuditSnapshot().asReversed()
+    fun clearActivityHistory() { activityStore.clear() }
 
     fun syncWakeWordServiceState() {
         val shouldRun = prefs.isWakeWordEnabled() && hasRecordAudioPermission()
@@ -134,6 +157,7 @@ class JarvisController private constructor(context: Context) {
     /** Applies a character change and asks an active Live session to adopt its prompt and voice. */
     fun selectAssistantPersona(persona: org.nayagram.mirahai.data.AssistantPersona) {
         prefs.setPersona(persona)
+        activityStore.record(ActivityCategory.PROFILE, ActivityStatus.INFO, "Assistant persona changed", persona.displayName)
         activeSession?.requestVoiceReconnect()
     }
 
@@ -145,10 +169,12 @@ class JarvisController private constructor(context: Context) {
                 return@execute
             }
             if (!hasRecordAudioPermission()) {
+                activityStore.record(ActivityCategory.PERMISSION, ActivityStatus.FAILED, "Microphone permission required", "This operation needs your permission.")
                 showTransientError("mic permission needed")
                 return@execute
             }
             if (!prefs.isLiveVoiceConfigured()) {
+                activityStore.record(ActivityCategory.SYSTEM, ActivityStatus.FAILED, "Voice provider not configured", "Add an API key or enable Firebase AI Logic.")
                 showTransientError("add your api key in settings")
                 return@execute
             }
@@ -175,6 +201,7 @@ class JarvisController private constructor(context: Context) {
         approvalWaiters.replace(pending.approvalId, waiter)
         approvalExpiryJob?.cancel()
         _pendingActionApproval.value = pending
+        activityStore.record(ActivityCategory.PERMISSION, ActivityStatus.WAITING_CONFIRMATION, "Confirmation requested", displayDescription)
 
         // Expiry is serialized with approve/cancel/stage. The coroutine never
         // holds this lock while delaying.
@@ -248,6 +275,7 @@ class JarvisController private constructor(context: Context) {
                     _pendingActionApproval.value = null
                 }
                 approvalWaiters.complete(approvalId, approved = true)
+                activityStore.record(ActivityCategory.PERMISSION, ActivityStatus.COMPLETED, "Action approved", "User confirmed one-shot request")
             }
         }
     }
@@ -262,6 +290,7 @@ class JarvisController private constructor(context: Context) {
                 _pendingActionApproval.value = null
             }
             approvalWaiters.complete(approvalId, approved = false)
+            activityStore.record(ActivityCategory.PERMISSION, ActivityStatus.CANCELLED, "Action cancelled", "Request was not approved")
         }
     }
 
@@ -289,6 +318,8 @@ class JarvisController private constructor(context: Context) {
         clearActionApproval()
         toolDispatcher.cancel()
         _phoneTaskRunning.value = false
+        refreshNeuralCoreState()
+        activityStore.record(ActivityCategory.ACTION, ActivityStatus.CANCELLED, "Task stopped", "Cancelled by user")
         JarvisForegroundService.updateNotificationState(appContext, taskRunning = false)
     }
 
@@ -308,6 +339,8 @@ class JarvisController private constructor(context: Context) {
             _liveVoiceState.value = LiveVoiceState.DISCONNECTED
             _audioLevel.value = 0f
             _phoneTaskRunning.value = false
+            _recoveryStatus.value = null
+            refreshNeuralCoreState()
         }
     }
 
@@ -326,6 +359,7 @@ class JarvisController private constructor(context: Context) {
                 }
                 return@execute
             }
+            activityStore.record(ActivityCategory.VOICE, ActivityStatus.STARTED, "Wake phrase detected", "Starting live voice session")
             startLiveSessionInternal()
         }
     }
@@ -340,6 +374,7 @@ class JarvisController private constructor(context: Context) {
             onAudioLevel = { level -> _audioLevel.value = level },
             onPhoneTaskRunning = { running ->
                 _phoneTaskRunning.value = running
+                refreshNeuralCoreState()
                 if (prefs.isWakeWordEnabled()) {
                     JarvisForegroundService.updateNotificationState(appContext, taskRunning = running)
                 }
@@ -349,6 +384,7 @@ class JarvisController private constructor(context: Context) {
             onLiveStateChanged = { state ->
                 val previous = _liveVoiceState.value
                 _liveVoiceState.value = state
+                refreshNeuralCoreState()
                 org.nayagram.mirahai.widget.JarvisWidgetProvider.updateAll(
                     appContext,
                     when (state) {
@@ -371,6 +407,17 @@ class JarvisController private constructor(context: Context) {
                         soundEngine.play(org.nayagram.mirahai.audio.RoboticSoundCue.SHUTDOWN, ignoreLiveVoiceGuard = true)
                     }
                 }
+            },
+            onRecovering = { isRec, msg ->
+                val wasRec = !_recoveryStatus.value.isNullOrBlank()
+                _recoveryStatus.value = if (isRec) msg else null
+                refreshNeuralCoreState()
+                if (wasRec && !isRec && _liveVoiceState.value != LiveVoiceState.ERROR && activeSession != null) {
+                    soundEngine.play(org.nayagram.mirahai.audio.RoboticSoundCue.RECOVERY_DONE, ignoreLiveVoiceGuard = true)
+                }
+            },
+            onActivityEvent = { cat, st, title, detail ->
+                activityStore.record(cat, st, title, detail)
             }
         )
         activeSession = session
@@ -390,6 +437,8 @@ class JarvisController private constructor(context: Context) {
             }
             _audioLevel.value = 0f
             _phoneTaskRunning.value = false
+            _recoveryStatus.value = null
+            refreshNeuralCoreState()
             if (prefs.isWakeWordEnabled() && hasRecordAudioPermission() && !wakeModelUnavailable) {
                 JarvisForegroundService.updateNotificationState(appContext, taskRunning = false)
                 wakeWordEngine.start(
@@ -411,6 +460,7 @@ class JarvisController private constructor(context: Context) {
                 _transientError.value = null
                 if (activeSession == null && _liveVoiceState.value == LiveVoiceState.ERROR) {
                     _liveVoiceState.value = LiveVoiceState.DISCONNECTED
+                    refreshNeuralCoreState()
                 }
             }
         }

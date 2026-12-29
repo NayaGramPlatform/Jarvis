@@ -37,6 +37,7 @@ enum class RoboticSoundCue(
     SUCCESS("success", "Action Done", 350L, SoundCategory.NOTIFICATION),
     WARNING("warning", "Warning", 500L, SoundCategory.NOTIFICATION),
     ERROR_ALERT("error_alert", "Error", 500L, SoundCategory.NOTIFICATION),
+    RECOVERY_DONE("recovery_done", "Recovery Done", 450L, SoundCategory.NOTIFICATION),
 
     // Voice Assistant
     PROCESSING("processing", "Processing", 600L, SoundCategory.VOICE),
@@ -127,6 +128,13 @@ object RoboticSoundSynthesizer {
                 tone(freqHz = 280.0, durationMs = 95, gain = gain * 0.66),
                 silence(36),
                 tone(freqHz = 210.0, durationMs = 135, gain = gain * 0.68)
+            )
+            RoboticSoundCue.RECOVERY_DONE -> concat(
+                tone(freqHz = 440.0, durationMs = 58, gain = gain * 0.48),
+                silence(18),
+                tone(freqHz = 554.37, durationMs = 58, gain = gain * 0.54),
+                silence(18),
+                tone(freqHz = 659.25, durationMs = 120, gain = gain * 0.60)
             )
             RoboticSoundCue.SHUTDOWN -> concat(
                 sweep(startHz = 620.0, endHz = 180.0, durationMs = 210, gain = gain * 0.60),

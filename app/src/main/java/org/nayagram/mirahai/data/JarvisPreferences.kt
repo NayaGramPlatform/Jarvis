@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
+import org.nayagram.mirahai.audio.SoundCategory
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -129,6 +130,18 @@ class JarvisPreferences(context: Context) {
     private val _sfxVolumeFlow = MutableStateFlow(getSfxVolume())
     val sfxVolumeFlow: StateFlow<Float> = _sfxVolumeFlow.asStateFlow()
 
+    private val _startupVolumeFlow = MutableStateFlow(getCategoryVolume(SoundCategory.STARTUP))
+    val startupVolumeFlow: StateFlow<Float> = _startupVolumeFlow.asStateFlow()
+
+    private val _buttonVolumeFlow = MutableStateFlow(getCategoryVolume(SoundCategory.BUTTON))
+    val buttonVolumeFlow: StateFlow<Float> = _buttonVolumeFlow.asStateFlow()
+
+    private val _notificationVolumeFlow = MutableStateFlow(getCategoryVolume(SoundCategory.NOTIFICATION))
+    val notificationVolumeFlow: StateFlow<Float> = _notificationVolumeFlow.asStateFlow()
+
+    private val _voiceVolumeFlow = MutableStateFlow(getCategoryVolume(SoundCategory.VOICE))
+    val voiceVolumeFlow: StateFlow<Float> = _voiceVolumeFlow.asStateFlow()
+
     private val _bootSequenceEnabledFlow = MutableStateFlow(isBootSequenceEnabled())
     val bootSequenceEnabledFlow: StateFlow<Boolean> = _bootSequenceEnabledFlow.asStateFlow()
 
@@ -227,6 +240,19 @@ class JarvisPreferences(context: Context) {
         }
         prefs.edit().putString(KEY_USER_SKILLS_CONTEXT, cleaned).apply()
         _userSkillsContextFlow.value = cleaned
+    }
+
+    fun clearProfileData() {
+        prefs.edit()
+            .remove(KEY_USER_NAME)
+            .remove(KEY_ASSISTANT_ALIAS)
+            .remove(KEY_PROFILE_GREETING)
+            .remove(KEY_USER_SKILLS_CONTEXT)
+            .apply()
+        _userNameFlow.value = ""
+        _assistantDisplayAliasFlow.value = ""
+        _profileGreetingFlow.value = ""
+        _userSkillsContextFlow.value = ""
     }
 
     fun getLanguage(): String = MemoryPolicy.normalizeLanguage(prefs.getString(KEY_LANGUAGE, "auto"))
@@ -340,6 +366,33 @@ class JarvisPreferences(context: Context) {
         val clamped = volume.coerceIn(0f, 1f)
         prefs.edit().putFloat(KEY_SFX_VOLUME, clamped).apply()
         _sfxVolumeFlow.value = clamped
+        _startupVolumeFlow.value = getCategoryVolume(SoundCategory.STARTUP)
+        _buttonVolumeFlow.value = getCategoryVolume(SoundCategory.BUTTON)
+        _notificationVolumeFlow.value = getCategoryVolume(SoundCategory.NOTIFICATION)
+        _voiceVolumeFlow.value = getCategoryVolume(SoundCategory.VOICE)
+    }
+
+    private fun categoryVolumeKey(category: SoundCategory): String = when (category) {
+        SoundCategory.STARTUP -> KEY_SFX_VOL_STARTUP
+        SoundCategory.BUTTON -> KEY_SFX_VOL_BUTTON
+        SoundCategory.NOTIFICATION -> KEY_SFX_VOL_NOTIFICATION
+        SoundCategory.VOICE -> KEY_SFX_VOL_VOICE
+    }
+
+    fun getCategoryVolume(category: SoundCategory): Float {
+        val saved = prefs.getFloat(categoryVolumeKey(category), -1f)
+        return if (saved < 0f) getSfxVolume() else saved.coerceIn(0f, 1f)
+    }
+
+    fun setCategoryVolume(category: SoundCategory, volume: Float) {
+        val clamped = volume.coerceIn(0f, 1f)
+        prefs.edit().putFloat(categoryVolumeKey(category), clamped).apply()
+        when (category) {
+            SoundCategory.STARTUP -> _startupVolumeFlow.value = clamped
+            SoundCategory.BUTTON -> _buttonVolumeFlow.value = clamped
+            SoundCategory.NOTIFICATION -> _notificationVolumeFlow.value = clamped
+            SoundCategory.VOICE -> _voiceVolumeFlow.value = clamped
+        }
     }
 
     fun isBootSequenceEnabled(): Boolean = prefs.getBoolean(KEY_BOOT_SEQUENCE_ENABLED, true)
@@ -418,6 +471,10 @@ class JarvisPreferences(context: Context) {
         private const val KEY_NOTIFICATION_SOUNDS = "notification_sounds_enabled"
         private const val KEY_VOICE_SOUNDS = "voice_sounds_enabled"
         private const val KEY_SFX_VOLUME = "sfx_volume"
+        private const val KEY_SFX_VOL_STARTUP = "sfx_volume_startup"
+        private const val KEY_SFX_VOL_BUTTON = "sfx_volume_button"
+        private const val KEY_SFX_VOL_NOTIFICATION = "sfx_volume_notification"
+        private const val KEY_SFX_VOL_VOICE = "sfx_volume_voice"
         private const val KEY_BOOT_SEQUENCE_ENABLED = "boot_sequence_enabled"
         private const val KEY_BOOT_SOUND_ENABLED = "boot_sound_enabled"
         private const val KEY_REDUCED_MOTION = "reduced_motion"

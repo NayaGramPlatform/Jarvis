@@ -119,7 +119,9 @@ class FirebaseGeminiClient private constructor(
                 }
                 appendLine("Honesty rule: Never claim to have executed a device action, played a video/song, or sent a message unless a verified tool execution actually succeeded with explicit user confirmation when required.")
                 if (userName.isNotBlank()) {
-                    appendLine("User's name: $userName")
+                    appendLine("User's name (owner of this profile, distinct from assistant identity): $userName")
+                } else {
+                    appendLine("User's name: (not set — do not invent or guess the user's name, and never confuse it with the assistant's name)")
                 }
                 if (memoryContext.isNotBlank()) {
                     appendLine("User-approved memory notes:")

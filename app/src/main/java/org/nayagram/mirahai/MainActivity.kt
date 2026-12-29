@@ -129,6 +129,9 @@ class MainActivity : FragmentActivity() {
             val orbState by controller.orbState.collectAsState()
             val liveVoiceState by controller.liveVoiceState.collectAsState()
             val phoneTaskRunning by controller.phoneTaskRunning.collectAsState()
+            val recoveryStatus by controller.recoveryStatus.collectAsState()
+            val neuralCoreState by controller.neuralCoreState.collectAsState()
+            val activityEvents by controller.activityStore.eventsFlow.collectAsState()
             val audioLevel by controller.audioLevel.collectAsState()
             val hasApiKey by controller.prefs.hasApiKeyFlow.collectAsState()
             val useFirebaseLiveVoice by controller.prefs.useFirebaseLiveVoiceFlow.collectAsState()
@@ -153,6 +156,10 @@ class MainActivity : FragmentActivity() {
             val buttonSoundsEnabled by controller.prefs.buttonSoundsEnabledFlow.collectAsState()
             val notificationSoundsEnabled by controller.prefs.notificationSoundsEnabledFlow.collectAsState()
             val voiceSoundsEnabled by controller.prefs.voiceSoundsEnabledFlow.collectAsState()
+            val startupVolume by controller.prefs.startupVolumeFlow.collectAsState()
+            val buttonVolume by controller.prefs.buttonVolumeFlow.collectAsState()
+            val notificationVolume by controller.prefs.notificationVolumeFlow.collectAsState()
+            val voiceVolume by controller.prefs.voiceVolumeFlow.collectAsState()
             val dashboardLayout by controller.prefs.dashboardLayoutFlow.collectAsState()
             var vaultUnlocked by remember { mutableStateOf(false) }
             var mirahSectionUnlocked by remember { mutableStateOf(false) }
@@ -240,6 +247,21 @@ class MainActivity : FragmentActivity() {
                                     controller.prefs.setAssistantDisplayAlias(alias)
                                     controller.prefs.setProfileGreeting(greeting)
                                     controller.prefs.setUserSkillsContext(skills)
+                                    controller.activityStore.record(
+                                        org.nayagram.mirahai.data.ActivityCategory.PROFILE,
+                                        org.nayagram.mirahai.data.ActivityStatus.COMPLETED,
+                                        "Profile updated",
+                                        "Personal preferences saved locally"
+                                    )
+                                },
+                                onDeleteProfileData = {
+                                    controller.prefs.clearProfileData()
+                                    controller.activityStore.record(
+                                        org.nayagram.mirahai.data.ActivityCategory.PROFILE,
+                                        org.nayagram.mirahai.data.ActivityStatus.INFO,
+                                        "Profile data deleted",
+                                        "Optional personal profile fields cleared"
+                                    )
                                 },
                                 onOpenApiVault = { openRouteWithLock(Route.API_VAULT) },
                                 onOpenSecurityCenter = { route = Route.SECURITY_CENTER },
@@ -364,6 +386,11 @@ class MainActivity : FragmentActivity() {
                                 onOpenProfile = { route = Route.PROFILE },
                                 onOpenSecurityCenter = { route = Route.SECURITY_CENTER },
                                 onOpenDashboardCustomize = { route = Route.DASHBOARD_CUSTOMIZE },
+                                startupVolume = startupVolume,
+                                buttonVolume = buttonVolume,
+                                notificationVolume = notificationVolume,
+                                voiceVolume = voiceVolume,
+                                onChangeCategoryVolume = { cat, vol -> controller.prefs.setCategoryVolume(cat, vol) },
                                 onPreviewSound = { cue -> controller.soundEngine.play(cue, ignoreLiveVoiceGuard = true, preview = true) }
                             )
                             Route.MEMORY_PRIVACY -> MemoryPrivacyScreen(
@@ -399,7 +426,12 @@ class MainActivity : FragmentActivity() {
                                 phoneTaskRunning = phoneTaskRunning,
                                 userSkillsConfigured = userSkillsContext.isNotBlank(),
                                 recentToolActivityProvider = { controller.getRecentToolActivity() },
-                                reducedMotion = reducedMotion
+                                reducedMotion = reducedMotion,
+                                neuralCoreState = neuralCoreState,
+                                audioLevel = audioLevel,
+                                recoveryStatus = recoveryStatus,
+                                activityEvents = activityEvents,
+                                onClearActivityHistory = { controller.clearActivityHistory() }
                             )
 
                             Route.THEME_PICKER -> ThemePickerScreen(

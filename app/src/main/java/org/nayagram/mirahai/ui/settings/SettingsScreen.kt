@@ -20,6 +20,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import org.nayagram.mirahai.audio.RoboticSoundCue
+import org.nayagram.mirahai.audio.SoundCategory
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -91,6 +92,11 @@ fun SettingsScreen(
     onOpenProfile: () -> Unit = {},
     onOpenSecurityCenter: () -> Unit = {},
     onOpenDashboardCustomize: () -> Unit = {},
+    startupVolume: Float = sfxVolume,
+    buttonVolume: Float = sfxVolume,
+    notificationVolume: Float = sfxVolume,
+    voiceVolume: Float = sfxVolume,
+    onChangeCategoryVolume: (SoundCategory, Float) -> Unit = { _, _ -> },
     onPreviewSound: (RoboticSoundCue) -> Unit = {}
 ) {
     val palette = LocalJarvisPalette.current
@@ -412,6 +418,26 @@ fun SettingsScreen(
                     inactiveTrackColor = palette.divider
                 )
             )
+            listOf(
+                Triple(SoundCategory.STARTUP, "startup volume", startupVolume),
+                Triple(SoundCategory.BUTTON, "button volume", buttonVolume),
+                Triple(SoundCategory.NOTIFICATION, "notification volume", notificationVolume),
+                Triple(SoundCategory.VOICE, "voice cue volume", voiceVolume)
+            ).forEach { (cat, label, vol) ->
+                Row(modifier = Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(label, style = JarvisTypography.statusMono.copy(fontSize = 10.sp), color = palette.secondary)
+                    Text("${(vol * 100).toInt()}%", style = JarvisTypography.statusMono.copy(fontSize = 10.sp), color = palette.cyan)
+                }
+                Slider(
+                    value = vol,
+                    onValueChange = { onChangeCategoryVolume(cat, it) },
+                    colors = SliderDefaults.colors(
+                        thumbColor = palette.accent,
+                        activeTrackColor = palette.cyan,
+                        inactiveTrackColor = palette.divider
+                    )
+                )
+            }
         }
         Row(
             modifier = Modifier.fillMaxWidth().padding(bottom = 14.dp),
@@ -422,6 +448,7 @@ fun SettingsScreen(
                 RoboticSoundCue.AI_CORE_ACTIVATION to "Core",
                 RoboticSoundCue.SCANNER to "Scan",
                 RoboticSoundCue.SUCCESS to "Ready",
+                RoboticSoundCue.RECOVERY_DONE to "Recover",
                 RoboticSoundCue.SHUTDOWN to "Off"
             ).forEach { (cue, label) ->
                 Text(

@@ -62,6 +62,7 @@ fun ProfileOverviewScreen(
     vaultLockEnabled: Boolean,
     handsFreeSendEnabled: Boolean,
     onSaveProfile: (userName: String, alias: String, greeting: String, skillsContext: String) -> Unit,
+    onDeleteProfileData: () -> Unit = {},
     onOpenApiVault: () -> Unit,
     onOpenSecurityCenter: () -> Unit,
     onOpenDashboardCustomize: () -> Unit,
@@ -321,6 +322,32 @@ fun ProfileOverviewScreen(
                 contentAlignment = Alignment.Center
             ) {
                 Text("Save Profile & AI Skills", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            }
+            Text(
+                "গোপনীয়তা নোট: প্রোফাইলের সব তথ্য ঐচ্ছিক এবং শুধু আপনার ডিভাইসে লোকালভাবে সংরক্ষিত থাকে। Assistant (${selectedPersona.displayName}) কখনোই আপনার নাম অনুমান করবে না।",
+                color = Color(0xFF94A3B8),
+                fontSize = 11.sp,
+                lineHeight = 15.sp
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 46.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Color(0xFF3B1222).copy(alpha = 0.65f))
+                    .border(1.dp, Color(0xFFF87171).copy(alpha = 0.55f), RoundedCornerShape(14.dp))
+                    .clickable {
+                        draftUserName = ""
+                        draftAlias = ""
+                        draftGreeting = ""
+                        draftSkills = ""
+                        onDeleteProfileData()
+                        saveError = null
+                        saveMessage = "সংরক্ষিত প্রোফাইল তথ্য মুছে ফেলা হয়েছে ✓"
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Text("Delete Profile Data", color = Color(0xFFFECACA), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             }
             if (saveMessage != null) {
                 Text(saveMessage.orEmpty(), color = Color(0xFF34D399), fontSize = 13.sp, fontWeight = FontWeight.Medium)

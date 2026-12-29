@@ -1,6 +1,6 @@
 # Mirah AI — Implementation Status
 
-Current source version: `1.2.0` (`versionCode = 13`)
+Current source version: `1.3.0` (`versionCode = 14`)
 Package ID: `org.nayagram.mirahai`
 Target branch: `JMasterT`
 
@@ -27,6 +27,13 @@ Target branch: `JMasterT`
 | Hands-Free Voice Send | Splits `CRITICAL_TAP_LABELS` (payments/transfers/deletes/orders/calls — always protected) from `SEND_SUBMIT_TAP_LABELS` | Automated-test verified & CI verified |
 | Action Pipeline | 19 tools, `OneShotApprovalGate`, `ToolDispatchGuard`, `ActionDeduplicationLedger`, `ResultVerifier` | Automated-test verified & CI verified (real third-party app flows require physical-device testing) |
 | Home Control | `JarvisWidgetProvider` (Voice / Quick Chat), `JarvisQuickSettingsTile` (API 34+ safe), `JarvisForegroundService` (`Open`/`Pause`/`Resume`/`Stop`), `DashboardCustomizeScreen` | Automated-test verified (layout serializer) & CI verified (launcher/tile/service require physical-device testing) |
-| Audio System | 4 `SoundCategory` buckets, 17 synthesized PCM-16 cues, mute & per-category toggles, non-competing audio focus during Gemini Live | Automated-test verified & CI verified (Bluetooth routing requires physical-device testing) |
+| Audio System | 4 `SoundCategory` buckets, 18 synthesized PCM-16 cues, mute & per-category toggles, non-competing audio focus during Gemini Live | Automated-test verified & CI verified (Bluetooth routing requires physical-device testing) |
 | External OAuth | Telegram / YouTube / GitHub account APIs inside Android agent | Not implemented (reports NOT_CONNECTED honestly) |
 | Store Release | Google Play / GitHub Release publishing | Not performed in Phase 3 (manual release decision) |
+
+## Phase 4 Update (`v1.3.0`, `versionCode = 14`)
+- **Cinematic 7-State Neural Core (`NeuralCoreState.kt`, `NeuralBrainScreen.kt`)**: Added `IDLE`, `LISTENING`, `THINKING`, `SPEAKING`, `EXECUTING`, `RECOVERING`, and `ERROR` states with audio-reactive orbital rings, soft white specular core glow, Royal Blue / Cyan / Emerald palette, lifecycle-paused clock, `reducedMotion` respect, and honest disclosure caption (`"Live visual activity indicator · not literal model thoughts"`).
+- **Real-Time System Activity Panel (`SystemActivityStore.kt`)**: Connected real events from `ToolDispatcher`, `LiveVoiceSession`, `JarvisController`, and `MainActivity` (profile save/delete), with `ActivityEventSanitizer` redacting secrets/keys/card numbers, `Activity` | `Memory` tabs, active-only progress indicator, and **Clear History**.
+- **Personal Identity Separation & Privacy Control**: Enforced strict `Assistant != User` separation (never inventing user name when blank) across `AssistantIdentity.kt`, `PromptBuilder.kt`, and `FirebaseGeminiClient.kt`; added local-storage privacy note and **Delete Profile Data** button in `ProfileOverviewScreen.kt`.
+- **Self-Recovery & Sound Engine (`RecoveryPolicy.kt`, `RoboticSoundSynthesizer.kt`)**: Added bounded transient reconnect backoff (max 3 attempts: 600ms, 1400ms, 2800ms), never retrying auth/permission/quota/destructive actions automatically; added `RECOVERY_DONE` cue (18 synthesized cues total) and per-category volume sliders in `SettingsScreen.kt`.
+- **Google Play Console Warnings Remediation**: Enabled `isMinifyEnabled = true`, `isShrinkResources = true`, added `app/proguard-rules.pro`, added `ndk { debugSymbolLevel = "SYMBOL_TABLE" }`, and archived `mapping.txt` in `.github/workflows/android-release.yml`. Note: pre-stripped upstream native `.so` libraries (`vosk`/`jna`) may still show an informational Play Console note.
