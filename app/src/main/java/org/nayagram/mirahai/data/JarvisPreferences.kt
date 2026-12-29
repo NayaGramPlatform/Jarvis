@@ -34,16 +34,32 @@ class JarvisPreferences(context: Context) {
     private val appContext = context.applicationContext
 
     private val securePrefs: SharedPreferences by lazy {
-        val masterKey = MasterKey.Builder(appContext)
-            .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
-            .build()
-        EncryptedSharedPreferences.create(
-            appContext,
-            SECURE_PREFS_NAME,
-            masterKey,
-            EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-            EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
-        )
+        createEncryptedPrefsWithRecovery()
+    }
+
+    private fun createEncryptedPrefsWithRecovery(): SharedPreferences {
+        fun build(): SharedPreferences {
+            val masterKey = MasterKey.Builder(appContext)
+                .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
+                .build()
+            return EncryptedSharedPreferences.create(
+                appContext,
+                SECURE_PREFS_NAME,
+                masterKey,
+                EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+                EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
+            )
+        }
+        return try {
+            build()
+        } catch (firstFailure: Exception) {
+            // Recover from corrupted Keystore / AEADBadTagException after OS update or restore
+            // by deleting only the unreadable encrypted prefs file and creating a fresh
+            // Keystore-backed store. Never falls back to plaintext SharedPreferences.
+            android.util.Log.w("MirahPrefs", "Encrypted prefs unreadable (${firstFailure::class.java.simpleName}); resetting secure store.")
+            runCatching { appContext.deleteSharedPreferences(SECURE_PREFS_NAME) }
+            build()
+        }
     }
 
     private val prefs: SharedPreferences =

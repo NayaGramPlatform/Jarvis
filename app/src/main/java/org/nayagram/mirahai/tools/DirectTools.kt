@@ -41,12 +41,10 @@ class DirectTools(
     private val foregroundPackageProvider: (() -> String?)? = null,
 ) {
 
-    private val calledContacts = HashSet<String>()
+    private val deduplicator = DirectActionDeduplicator()
 
     fun resetTaskState() {
-        synchronized(calledContacts) {
-            calledContacts.clear()
-        }
+        deduplicator.reset()
     }
 
     fun openApp(appName: String): JsonObject {
@@ -276,8 +274,8 @@ class DirectTools(
                 "Preparing a message draft requires explicit confirmation in the in-app dialog."
             )
         }
-        val needsContacts = !query.any(Char::isDigit)
-        if (needsContacts) {
+        val isPhoneNumber = DirectActionDeduplicator.isLikelyPhoneNumber(query)
+        if (!isPhoneNumber) {
             val granted = runBlocking {
                 PermissionProxyActivity.ensurePermissions(context, arrayOf(Manifest.permission.READ_CONTACTS))
             }
@@ -285,7 +283,7 @@ class DirectTools(
                 return fail("prepare_message", "permission_denied", PermissionDiagnostics.formatHint(Manifest.permission.READ_CONTACTS, "prepare_message"))
             }
         }
-        val resolvedNumber = if (!needsContacts && query.filter { it.isDigit() || it == '+' }.length >= 5) {
+        val resolvedNumber = if (isPhoneNumber) {
             query.filter { it.isDigit() || it == '+' }
         } else {
             val matches = resolveContactMatches(query)
@@ -299,9 +297,24 @@ class DirectTools(
             }
         }
 
+        if (deduplicator.hasPreparedMessage(targetChannel, resolvedNumber, cleanBody)) {
+            return fail(
+                "prepare_message",
+                "duplicate_blocked",
+                "This exact $targetChannel draft for '$query' was already prepared in the current task."
+            )
+        }
+
         val encodedText = URLEncoder.encode(cleanBody, "UTF-8")
         val intent = if (targetChannel == "whatsapp") {
             val digitsOnly = resolvedNumber.filter(Char::isDigit)
+            if (!DirectActionDeduplicator.isValidWhatsAppPhone(digitsOnly)) {
+                return fail(
+                    "prepare_message",
+                    "invalid_recipient",
+                    "A valid phone number with country/area digits is required to open a WhatsApp draft."
+                )
+            }
             Intent(
                 Intent.ACTION_VIEW,
                 Uri.parse("https://api.whatsapp.com/send?phone=$digitsOnly&text=$encodedText")
@@ -326,6 +339,7 @@ class DirectTools(
 
         return runCatching {
             context.startActivity(intent)
+            deduplicator.markPreparedMessage(targetChannel, resolvedNumber, cleanBody)
             VerifiedActionResult(
                 status = TaskExecutionStatus.VERIFICATION_REQUIRED,
                 tool = "prepare_message",
@@ -576,10 +590,18 @@ class DirectTools(
                 "Preparing a comment requires explicit one-time confirmation in the in-app dialog."
             )
         }
+        if (deduplicator.hasPreparedComment(cleanPlatform, cleanText)) {
+            return fail(
+                "prepare_comment",
+                "duplicate_blocked",
+                "This exact comment draft for $cleanPlatform was already copied in the current task."
+            )
+        }
         return runCatching {
             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                 ?: return fail("prepare_comment", "clipboard_unavailable", "Android clipboard service is unavailable.")
             clipboard.setPrimaryClip(ClipData.newPlainText("Mirah AI Comment Draft", cleanText))
+            deduplicator.markPreparedComment(cleanPlatform, cleanText)
             VerifiedActionResult(
                 status = TaskExecutionStatus.PARTIAL_SUCCESS,
                 tool = "prepare_comment",
@@ -611,34 +633,45 @@ class DirectTools(
             )
         }
 
-        val granted = runBlocking {
-            PermissionProxyActivity.ensurePermissions(
-                context,
-                arrayOf(Manifest.permission.READ_CONTACTS, Manifest.permission.CALL_PHONE)
-            )
-        }
-        if (!granted) {
-            return fail("call_contact", "permission_denied", PermissionDiagnostics.formatHint(Manifest.permission.CALL_PHONE, "call_contact"))
-        }
-
-        val matches = resolveContactMatches(query)
-        val resolvedNumber = when {
-            matches.size > 1 -> {
-                val names = matches.values.distinct().take(5).joinToString(", ")
+        val isPhoneNumber = DirectActionDeduplicator.isLikelyPhoneNumber(query)
+        if (!isPhoneNumber) {
+            val contactsGranted = runBlocking {
+                PermissionProxyActivity.ensurePermissions(context, arrayOf(Manifest.permission.READ_CONTACTS))
+            }
+            if (!contactsGranted) {
                 return fail(
                     "call_contact",
-                    "ambiguous_contact",
-                    "Multiple contacts match '$query' ($names). Ask the user which one to call."
+                    "permission_denied",
+                    PermissionDiagnostics.formatHint(Manifest.permission.READ_CONTACTS, "call_contact")
                 )
             }
-            matches.size == 1 -> matches.keys.first()
-            query.any(Char::isDigit) -> query
-            else -> return fail("call_contact", "contact_not_found", "No contact found matching '$query'.")
+        }
+        // Request CALL_PHONE opportunistically; if denied, fall back cleanly to ACTION_DIAL.
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED) {
+            runBlocking {
+                PermissionProxyActivity.ensurePermissions(context, arrayOf(Manifest.permission.CALL_PHONE))
+            }
         }
 
-        val key = resolvedNumber.filter { it.isDigit() || it == '+' }
-        val alreadyCalled = synchronized(calledContacts) { key in calledContacts }
-        if (alreadyCalled) {
+        val resolvedNumber = if (isPhoneNumber) {
+            query.filter { it.isDigit() || it == '+' }
+        } else {
+            val matches = resolveContactMatches(query)
+            when {
+                matches.size > 1 -> {
+                    val names = matches.values.distinct().take(5).joinToString(", ")
+                    return fail(
+                        "call_contact",
+                        "ambiguous_contact",
+                        "Multiple contacts match '$query' ($names). Ask the user which one to call."
+                    )
+                }
+                matches.size == 1 -> matches.keys.first()
+                else -> return fail("call_contact", "contact_not_found", "No contact found matching '$query'.")
+            }
+        }
+
+        if (deduplicator.hasCalled(resolvedNumber)) {
             return fail(
                 "call_contact",
                 "duplicate_blocked",
@@ -659,9 +692,7 @@ class DirectTools(
         }
         return runCatching {
             context.startActivity(intent)
-            synchronized(calledContacts) {
-                calledContacts.add(key)
-            }
+            deduplicator.markCalled(resolvedNumber)
             val modeLabel = if (hasCallPermission) "Call intent" else "Dialer intent"
             VerifiedActionResult(
                 status = TaskExecutionStatus.VERIFICATION_REQUIRED,

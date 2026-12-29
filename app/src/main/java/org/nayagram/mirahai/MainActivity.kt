@@ -108,6 +108,8 @@ class MainActivity : FragmentActivity() {
     private var lastBackgroundAtMs: Long = 0L
     private var pendingLaunchAction by mutableStateOf<String?>(null)
     private var appUnlocked by mutableStateOf(true)
+    private var vaultUnlocked by mutableStateOf(false)
+    private var mirahSectionUnlocked by mutableStateOf(false)
 
     private val permissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -165,8 +167,6 @@ class MainActivity : FragmentActivity() {
             val notificationVolume by controller.prefs.notificationVolumeFlow.collectAsState()
             val voiceVolume by controller.prefs.voiceVolumeFlow.collectAsState()
             val dashboardLayout by controller.prefs.dashboardLayoutFlow.collectAsState()
-            var vaultUnlocked by remember { mutableStateOf(false) }
-            var mirahSectionUnlocked by remember { mutableStateOf(false) }
             var pendingProtectedRoute by remember { mutableStateOf<Route?>(null) }
             val bioUsable = remember(this@MainActivity) {
                 BiometricHelper.checkCapability(this@MainActivity).isUsable
@@ -615,10 +615,12 @@ class MainActivity : FragmentActivity() {
     override fun onResume() {
         super.onResume()
         controller.syncWakeWordServiceState()
-        if (controller.prefs.isAppLockEnabled() && lastBackgroundAtMs > 0L) {
+        if (lastBackgroundAtMs > 0L) {
             val elapsedSec = (System.currentTimeMillis() - lastBackgroundAtMs) / 1000L
             if (elapsedSec >= controller.prefs.getLockTimeoutSeconds()) {
-                appUnlocked = false
+                if (controller.prefs.isAppLockEnabled()) appUnlocked = false
+                if (controller.prefs.isVaultLockEnabled()) vaultUnlocked = false
+                if (controller.prefs.isMirahSectionLocked()) mirahSectionUnlocked = false
             }
         }
     }

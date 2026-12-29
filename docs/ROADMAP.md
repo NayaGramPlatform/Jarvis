@@ -29,3 +29,12 @@ Current version: `1.5.0` (`versionCode = 16`)
 - **Light-Mode Splash System Bars**: Fixed `forceDarkSystemBars = false` in `MainActivity.kt` so status bar icons remain dark and legible on the bright Light-Mode splash overlay.
 - **Typography Floor (`>= 11.sp`)**: Eliminated every `9.sp`/`10.sp` label across `IntegrationManagerScreen.kt`, `RecentActivityScreen.kt`, `VoicePickerScreen.kt`, `NeuralBrainScreen.kt`, and `Jarvis3DButton.kt`.
 - **Chat Code Block Copy**: Added a working **Copy** button with `"Copied ✓"` feedback on every `MarkdownBlock.CodeBlock` in `FirebaseChatScreen.kt`.
+
+## Phase 8 — Stability, Root-Cause Bug Fixes & Deep Testing (`v1.6.1`, `versionCode = 18`)
+- **Action Deduplication (`DirectActionDeduplicator.kt`)**: Added task-scoped SHA-256 deduplication for `prepare_message` and `prepare_comment` alongside `call_contact`, cleared in `resetTaskState()`.
+- **`call_contact` `ACTION_DIAL` Fallback Fix**: Requests `READ_CONTACTS` only for contact names and `CALL_PHONE` opportunistically, so denying direct calling still opens the pre-filled Android dialer cleanly.
+- **Contact-Name-With-Digit Fix**: `DirectActionDeduplicator.isLikelyPhoneNumber()` ensures names like `"Rahim 2"` or `"Office 1"` still request `READ_CONTACTS` instead of failing silently.
+- **WhatsApp Empty-Phone Guard**: Validates `digitsOnly.length >= 6` before launching WhatsApp drafts.
+- **Full Auto-Relock Reset**: `MainActivity.onResume()` now resets `appUnlocked`, `vaultUnlocked`, AND `mirahSectionUnlocked` once `lockTimeoutSeconds` elapses.
+- **Keystore Corruption Recovery**: `JarvisPreferences.createEncryptedPrefsWithRecovery()` recovers safely from `AEADBadTagException` / unreadable Keystore entries by recreating a fresh Keystore-backed encrypted store (never falling back to plaintext).
+- **Tests**: Added `Phase8StabilityTest.kt` covering digit-name classification, WhatsApp digit validation, and call/message/comment deduplication lifecycle.
