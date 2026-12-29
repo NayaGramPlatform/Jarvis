@@ -31,7 +31,9 @@ class ToolDispatcher(
     private val prefs: JarvisPreferences,
     private val onVoiceSwitched: (String) -> Unit,
     private val trustedApprovalVerifier: ((toolName: String, args: Map<String, String>) -> Boolean)? = null,
-    private val onActivityEvent: ((ActivityCategory, ActivityStatus, String, String) -> Unit)? = null
+    private val onActivityEvent: ((ActivityCategory, ActivityStatus, String, String) -> Unit)? = null,
+    private val onOpenRecentActivity: () -> Unit = {},
+    private val onActionExecuteCue: () -> Unit = {}
 ) {
 
     data class AuditEntry(
@@ -92,7 +94,7 @@ class ToolDispatcher(
     fun isPhoneTaskTool(name: String): Boolean {
         return name in setOf(
             "inspect_screen", "tap", "type_text", "scroll", "press_key", "wait",
-            "open_app", "open_url", "play_media", "open_settings", "prepare_message", "call_contact"
+            "open_app", "open_url", "search_web", "play_media", "open_settings", "lookup_contact", "prepare_message", "prepare_comment", "call_contact"
         )
     }
 
@@ -167,6 +169,9 @@ class ToolDispatcher(
                 formatToolTitle(name),
                 "Running step $stepsUsed"
             )
+        }
+        if (name != "wait" && name != "inspect_screen" && name != "task_done") {
+            onActionExecuteCue()
         }
         val executionStarted = AtomicBoolean(false)
         val future = executor.submit(Callable {
@@ -269,6 +274,26 @@ class ToolDispatcher(
                 channel = args.str("channel", "sms"),
                 userConfirmed = trustedApproved // True only after consumed OneShotApprovalGate UI decision.
             )
+            "lookup_contact" -> directTools.lookupContact(args.str("query"))
+            "search_web" -> directTools.searchWeb(
+                query = args.str("query"),
+                engine = args.str("engine", "google")
+            )
+            "prepare_comment" -> directTools.prepareComment(
+                platform = args.str("platform", "current app"),
+                text = args.str("text"),
+                userConfirmed = trustedApproved
+            )
+            "open_recent_activity" -> {
+                onOpenRecentActivity()
+                VerifiedActionResult(
+                    status = TaskExecutionStatus.SUCCESS,
+                    tool = "open_recent_activity",
+                    actionDispatched = true,
+                    verified = true,
+                    verificationNote = "Opened Mirah AI Recent Activity screen."
+                ).toToolJson()
+            }
             "call_contact" -> directTools.callContact(
                 name = args.str("name"),
                 userConfirmed = trustedApproved // True only after consumed OneShotApprovalGate UI decision.

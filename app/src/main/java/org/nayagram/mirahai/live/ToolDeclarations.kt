@@ -4,7 +4,7 @@ import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 
 /**
- * Builds Gemini Live functionDeclarations for all 19 screen and direct phone-control tools.
+ * Builds Gemini Live functionDeclarations for all 23 screen and direct phone-control tools.
  */
 object ToolDeclarations {
 
@@ -215,6 +215,46 @@ object ToolDeclarations {
                 )
             )
 
+            add(
+                decl(
+                    "lookup_contact",
+                    "Look up matching contacts by name using Android Contacts so recipients are never guessed.",
+                    props = mapOf(
+                        "query" to prop("string", "Contact name or partial phone number")
+                    ),
+                    required = listOf("query")
+                )
+            )
+            add(
+                decl(
+                    "search_web",
+                    "Search Google, YouTube, or Google Maps using official HTTPS search URLs.",
+                    props = mapOf(
+                        "query" to prop("string", "Search topic or query"),
+                        "engine" to prop("string", "Search destination", listOf("google", "youtube", "maps"))
+                    ),
+                    required = listOf("query")
+                )
+            )
+            add(
+                decl(
+                    "prepare_comment",
+                    "Prepare and copy a comment draft after explicit in-app confirmation. Never claims a comment was posted without platform confirmation.",
+                    props = mapOf(
+                        "platform" to prop("string", "Target app or platform (e.g., YouTube, Facebook, Instagram)"),
+                        "text" to prop("string", "Exact comment text to prepare")
+                    ),
+                    required = listOf("platform", "text")
+                )
+            )
+            add(
+                decl(
+                    "open_recent_activity",
+                    "Open Mirah AI's in-app Recent Activity screen to inspect recent operations.",
+                    props = emptyMap(),
+                    required = emptyList()
+                )
+            )
             add(
                 decl(
                     "task_done",

@@ -14,13 +14,13 @@ class AndroidActionRegistryTest {
         val declaredNames = (0 until declared.size())
             .map { declared[it].asJsonObject.get("name").asString }
             .toSet()
-        assertEquals(19, declaredNames.size)
+        assertEquals(23, declaredNames.size)
         assertEquals(declaredNames, AndroidActionRegistry.allNames())
     }
 
     @Test
     fun externalCommunicationActionsAlwaysRequireConfirmation() {
-        listOf("call_contact", "prepare_message").forEach { name ->
+        listOf("call_contact", "prepare_message", "prepare_comment").forEach { name ->
             val desc = AndroidActionRegistry.descriptorFor(name)
             assertNotNull(desc)
             assertEquals(AgentActionRisk.EXTERNAL_COMMUNICATION, desc!!.risk)

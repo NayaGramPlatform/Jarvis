@@ -45,6 +45,17 @@ object ToolApprovalFormatter {
                 val bodyLen = args["body"].orEmpty().length
                 "Prepare $channel message draft to \"${clean(args["recipient"])}\" ($bodyLen characters)"
             }
+            "lookup_contact" -> "Look up contact: ${clean(args["query"])}"
+            "search_web" -> {
+                val engine = clean(args["engine"]).ifBlank { "google" }
+                "Search $engine for: \"${clean(args["query"])}\""
+            }
+            "prepare_comment" -> {
+                val platform = clean(args["platform"]).ifBlank { "app" }
+                val len = args["text"].orEmpty().length
+                "Prepare comment draft for $platform ($len characters)"
+            }
+            "open_recent_activity" -> "Open Mirah AI Recent Activity"
             "call_contact" -> "Place phone call to: ${clean(args["name"])}"
             "set_voice" -> "Switch live voice to: ${clean(args["name"])}"
             else -> "Run action: ${clean(toolName)}"
@@ -54,6 +65,33 @@ object ToolApprovalFormatter {
             .trim()
             .ifBlank { "Run requested device action" }
     }
+
+    /**
+     * Exact human-readable content preview shown strictly inside the trusted
+     * confirmation dialog for messaging and comment drafts so users can verify
+     * every character before approving. Never logged or sent back to the model.
+     */
+    fun exactContentPreview(toolName: String, args: Map<String, String>): String? =
+        when (toolName.trim()) {
+            "prepare_message" -> {
+                val channel = clean(args["channel"]).ifBlank { "sms" }.uppercase()
+                val recipient = clean(args["recipient"])
+                val body = sanitizePreview(args["body"])
+                if (body.isBlank()) null else "$channel to $recipient:\n\"$body\""
+            }
+            "prepare_comment" -> {
+                val platform = clean(args["platform"]).ifBlank { "current app" }
+                val body = sanitizePreview(args["text"])
+                if (body.isBlank()) null else "Comment for $platform:\n\"$body\""
+            }
+            else -> null
+        }
+
+    private fun sanitizePreview(value: String?): String =
+        value.orEmpty()
+            .filterNot { it.isISOControl() && it != '\n' }
+            .trim()
+            .take(500)
 
     private fun clean(value: String?): String =
         value.orEmpty()

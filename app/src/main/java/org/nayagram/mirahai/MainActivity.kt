@@ -132,6 +132,12 @@ class MainActivity : FragmentActivity() {
             val orbState by controller.orbState.collectAsState()
             val liveVoiceState by controller.liveVoiceState.collectAsState()
             val phoneTaskRunning by controller.phoneTaskRunning.collectAsState()
+            val openRecentActivitySignal by controller.openRecentActivitySignal.collectAsState()
+            androidx.compose.runtime.LaunchedEffect(openRecentActivitySignal) {
+                if (openRecentActivitySignal > 0L) {
+                    route = Route.RECENT_ACTIVITY
+                }
+            }
             val recoveryStatus by controller.recoveryStatus.collectAsState()
             val neuralCoreState by controller.neuralCoreState.collectAsState()
             val activityEvents by controller.activityStore.eventsFlow.collectAsState()
@@ -324,7 +330,11 @@ class MainActivity : FragmentActivity() {
                                 onOpenNeuralBrain = { route = Route.NEURAL_BRAIN },
                                 onOpenProfile = { route = Route.PROFILE },
                                 selectedPersona = selectedPersona,
-                                reducedMotion = reducedMotion
+                                reducedMotion = reducedMotion,
+                                userName = userName,
+                                assistantAlias = assistantAlias,
+                                profileGreeting = profileGreeting,
+                                waitingForConfirmation = pendingActionApproval != null
                             )
 
                             Route.SETTINGS -> SettingsScreen(
@@ -549,6 +559,11 @@ class MainActivity : FragmentActivity() {
                     MirahSplashOverlay(
                         visible = showSplash,
                         reducedMotion = reducedMotion,
+                        connectionStatus = when {
+                            useFirebaseLiveVoice -> "Firebase Live Ready"
+                            hasApiKey -> "Gemini API Ready"
+                            else -> "Setup AI Provider in Profile"
+                        },
                         onPlayCue = { cue -> controller.soundEngine.play(cue, ignoreLiveVoiceGuard = true) },
                         onFinished = { showSplash = false }
                     )
@@ -566,6 +581,15 @@ class MainActivity : FragmentActivity() {
     override fun onStop() {
         super.onStop()
         lastBackgroundAtMs = System.currentTimeMillis()
+        // Stop non-essential UI SFX when leaving foreground without claiming wake-word service stopped.
+        controller.soundEngine.stopActiveTrack()
+    }
+
+    override fun onDestroy() {
+        if (isFinishing) {
+            controller.soundEngine.play(org.nayagram.mirahai.audio.RoboticSoundCue.SHUTDOWN, ignoreLiveVoiceGuard = true)
+        }
+        super.onDestroy()
     }
 
     override fun onResume() {

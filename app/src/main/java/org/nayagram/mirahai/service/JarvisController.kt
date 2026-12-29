@@ -50,6 +50,9 @@ class JarvisController private constructor(context: Context) {
     // The approval gate is owned by the controller so only trusted app UI
     // callbacks can approve or cancel pending model-requested actions.
     private val actionApprovalGate = OneShotApprovalGate()
+    private val _openRecentActivitySignal = kotlinx.coroutines.flow.MutableStateFlow(0L)
+    val openRecentActivitySignal: StateFlow<Long> = _openRecentActivitySignal.asStateFlow()
+
     private val _pendingActionApproval =
         MutableStateFlow<OneShotApprovalGate.PendingApproval?>(null)
     val pendingActionApproval: StateFlow<OneShotApprovalGate.PendingApproval?> =
@@ -73,6 +76,12 @@ class JarvisController private constructor(context: Context) {
         },
         onActivityEvent = { cat, st, title, detail ->
             activityStore.record(cat, st, title, detail)
+        },
+        onOpenRecentActivity = {
+            _openRecentActivitySignal.value = System.currentTimeMillis()
+        },
+        onActionExecuteCue = {
+            soundEngine.play(org.nayagram.mirahai.audio.RoboticSoundCue.ACTION_EXECUTE)
         }
     )
 
@@ -192,11 +201,12 @@ class JarvisController private constructor(context: Context) {
     fun stageActionApproval(
         call: AgentToolCall,
         displayDescription: String,
-        waiter: Pair<AtomicBoolean, CountDownLatch>? = null
+        waiter: Pair<AtomicBoolean, CountDownLatch>? = null,
+        exactContentPreview: String? = null
     ): OneShotApprovalGate.PendingApproval = synchronized(approvalStateLock) {
         // Stage under the same lock as controller state so concurrent requests
         // cannot publish an older dialog after a newer gate entry has replaced it.
-        val pending = actionApprovalGate.stage(call, displayDescription)
+        val pending = actionApprovalGate.stage(call, displayDescription, exactContentPreview)
         // Staging replaces the gate entry even when no blocking caller supplied
         // a waiter. Always release any older waiter so it cannot remain blocked
         // after its approval has become impossible to consume.
@@ -238,10 +248,11 @@ class JarvisController private constructor(context: Context) {
         }
         val call = AgentToolCall(toolName, args)
         val description = ToolApprovalFormatter.describe(toolName, args)
+        val exactPreview = ToolApprovalFormatter.exactContentPreview(toolName, args)
         val decision = AtomicBoolean(false)
         val latch = CountDownLatch(1)
         val pending = runCatching {
-            stageActionApproval(call, description, waiter = decision to latch)
+            stageActionApproval(call, description, waiter = decision to latch, exactContentPreview = exactPreview)
         }.getOrElse {
             return false
         }

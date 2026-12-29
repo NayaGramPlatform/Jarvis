@@ -19,6 +19,7 @@ class OneShotApprovalGate(
         val toolId: String,
         val displayDescription: String,
         val expiresAtMillis: Long,
+        val exactContentPreview: String? = null,
     )
 
     data class ApprovedAction internal constructor(
@@ -44,7 +45,7 @@ class OneShotApprovalGate(
     }
 
     @Synchronized
-    fun stage(call: AgentToolCall, displayDescription: String): PendingApproval {
+    fun stage(call: AgentToolCall, displayDescription: String, exactContentPreview: String? = null): PendingApproval {
         require(call.toolId.isNotBlank()) { "Tool ID must not be blank." }
         val safeDescription = displayDescription
             .filterNot { it.isISOControl() }
@@ -67,7 +68,7 @@ class OneShotApprovalGate(
         val snapshot = immutableSnapshot(call.arguments)
         val expiry = Math.addExact(nowMillis(), ttlMillis)
         entries[id] = Entry(call.toolId, snapshot, fingerprint(call.toolId, snapshot), expiry)
-        return PendingApproval(id, call.toolId, safeDescription, expiry)
+        return PendingApproval(id, call.toolId, safeDescription, expiry, exactContentPreview?.take(520))
     }
 
     /** Called only by a trusted in-app Approve button handler. */

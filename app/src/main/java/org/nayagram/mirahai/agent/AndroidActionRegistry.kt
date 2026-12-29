@@ -39,6 +39,10 @@ enum class PlannedIntentType {
     SET_FLASHLIGHT,
     SET_ALARM,
     SET_TIMER,
+    LOOKUP_CONTACT,
+    SEARCH_WEB,
+    PREPARE_COMMENT,
+    OPEN_RECENT_ACTIVITY,
     OPEN_APP,
     OPEN_URL,
     INSPECT_SCREEN,
@@ -310,6 +314,58 @@ object AndroidActionRegistry {
             verificationContract = "Persists and verifies selected voice immediately."
         ),
         AndroidActionDescriptor(
+            name = "lookup_contact",
+            category = "Communication",
+            description = "Look up matching contacts by name using Android Contacts so the assistant can disambiguate recipients before calling or messaging.",
+            parameters = listOf(
+                AndroidActionParameter("query", "string", true, "Contact name or partial phone number")
+            ),
+            requiredPermissions = listOf("READ_CONTACTS"),
+            risk = AgentActionRisk.READ_ONLY_LOCAL,
+            timeoutMs = DEFAULT_TIMEOUT_MS,
+            idempotency = ActionIdempotencyClass.READ_ONLY,
+            verificationContract = "Returns matched contact count and display names/numbers locally without guessing ambiguous matches."
+        ),
+        AndroidActionDescriptor(
+            name = "search_web",
+            category = "Search",
+            description = "Search Google, YouTube, or Google Maps for a topic using official HTTPS search URLs.",
+            parameters = listOf(
+                AndroidActionParameter("query", "string", true, "Search topic or query"),
+                AndroidActionParameter("engine", "string", false, "Search destination", listOf("google", "youtube", "maps"))
+            ),
+            requiredPermissions = emptyList(),
+            risk = AgentActionRisk.DEVICE_CHANGE,
+            timeoutMs = DEFAULT_TIMEOUT_MS,
+            idempotency = ActionIdempotencyClass.IDEMPOTENT_STATE,
+            verificationContract = "Dispatches HTTPS search intent and reports VERIFICATION_REQUIRED with observed foreground package."
+        ),
+        AndroidActionDescriptor(
+            name = "prepare_comment",
+            category = "Communication",
+            description = "Prepare and copy a comment draft after explicit in-app confirmation; never claims a comment was published without platform confirmation.",
+            parameters = listOf(
+                AndroidActionParameter("platform", "string", true, "Target app or platform (e.g., YouTube, Facebook, Instagram)"),
+                AndroidActionParameter("text", "string", true, "Exact comment text to prepare")
+            ),
+            requiredPermissions = emptyList(),
+            risk = AgentActionRisk.EXTERNAL_COMMUNICATION,
+            timeoutMs = DEFAULT_TIMEOUT_MS,
+            idempotency = ActionIdempotencyClass.NON_IDEMPOTENT,
+            verificationContract = "Requires trusted one-time user confirmation showing the exact comment; copies to clipboard and reports draft-only status because external apps lack open comment-posting APIs."
+        ),
+        AndroidActionDescriptor(
+            name = "open_recent_activity",
+            category = "Navigation",
+            description = "Open Mirah AI's in-app Recent Activity screen to inspect completed and failed operations.",
+            parameters = emptyList(),
+            requiredPermissions = emptyList(),
+            risk = AgentActionRisk.READ_ONLY_LOCAL,
+            timeoutMs = DEFAULT_TIMEOUT_MS,
+            idempotency = ActionIdempotencyClass.READ_ONLY,
+            verificationContract = "Navigates directly to the in-app Recent Activity screen."
+        ),
+        AndroidActionDescriptor(
             name = "task_done",
             category = "Control",
             description = "Close the multi-step task loop and reset step budget.",
@@ -432,6 +488,103 @@ object AndroidActionPlanner {
                 val action = if ("next" in lower || "skip" in lower) "next" else "play"
                 return PlannedAction(PlannedIntentType.MEDIA_CONTROL, "media_control", mapOf("action" to action), false, "Dispatches media transport key.")
             }
+        }
+
+        // 7. Comment preparation (English + Bengali — ALWAYS requires explicit confirmation)
+        val commentMatch = Regex("""(?:write|post|add|leave)\s+(?:a\s+)?comment(?:\s+on\s+([A-Za-z0-9\s]+?))?(?:\s+(?:saying|that|:)\s+(.+))?$""", RegexOption.IGNORE_CASE).find(text)
+        if (commentMatch != null || "কমেন্ট" in lower || "মন্তব্য" in lower) {
+            val platform = commentMatch?.groupValues?.getOrNull(1)?.trim().orEmpty().ifBlank { "current app" }
+            val body = commentMatch?.groupValues?.getOrNull(2)?.trim().orEmpty()
+            return PlannedAction(
+                intent = PlannedIntentType.PREPARE_COMMENT,
+                toolName = "prepare_comment",
+                arguments = mapOf("platform" to platform, "text" to body),
+                requiresExplicitConfirmation = true,
+                executionNote = "Prepares the exact comment draft after confirmation; never claims it was posted without platform evidence."
+            )
+        }
+
+        // 8. Recent activity navigation
+        if ("recent activity" in lower || "সাম্প্রতিক কাজ" in lower || "অ্যাক্টিভিটি দেখাও" in lower) {
+            return PlannedAction(
+                intent = PlannedIntentType.OPEN_RECENT_ACTIVITY,
+                toolName = "open_recent_activity",
+                arguments = emptyMap(),
+                requiresExplicitConfirmation = false,
+                executionNote = "Opens Mirah AI Recent Activity screen directly."
+            )
+        }
+
+        // 9. Flashlight (English + Bengali)
+        if ("flashlight" in lower || "torch" in lower || "ফ্ল্যাশলাইট" in lower || "টর্চ" in lower) {
+            val turnOn = !("off" in lower || "বন্ধ" in lower)
+            return PlannedAction(
+                intent = PlannedIntentType.SET_FLASHLIGHT,
+                toolName = "set_flashlight",
+                arguments = mapOf("on" to turnOn.toString()),
+                requiresExplicitConfirmation = false,
+                executionNote = "Toggles camera torch and awaits TorchCallback confirmation."
+            )
+        }
+
+        // 10. Alarm (English + Bengali)
+        if ("alarm" in lower || "অ্যালার্ম" in lower) {
+            return PlannedAction(
+                intent = PlannedIntentType.SET_ALARM,
+                toolName = "set_alarm",
+                arguments = emptyMap(),
+                requiresExplicitConfirmation = false,
+                executionNote = "Dispatches Android clock alarm intent with requested hour and minute."
+            )
+        }
+
+        // 11. Web / YouTube search (English + Bengali)
+        val searchMatch = Regex("""(?:search\s+(?:for|on\s+(youtube|google|maps))\s+(.+)|find\s+(.+)\s+on\s+(youtube|google|maps))""", RegexOption.IGNORE_CASE).find(text)
+        if (searchMatch != null || "সার্চ করো" in lower || "খোঁজো" in lower) {
+            val engine = when {
+                "youtube" in lower || "ইউটিউব" in lower -> "youtube"
+                "maps" in lower || "ম্যাপ" in lower -> "maps"
+                else -> "google"
+            }
+            val rawQuery = (searchMatch?.groupValues?.getOrNull(2)?.ifBlank { null }
+                ?: searchMatch?.groupValues?.getOrNull(3)?.ifBlank { null }
+                ?: text)
+            val query = rawQuery
+                .replace(Regex("""(সার্চ করো|খোঁজো|search for|on youtube|on google|on maps)""", RegexOption.IGNORE_CASE), "")
+                .trim()
+            if (query.isNotEmpty()) {
+                return PlannedAction(
+                    intent = PlannedIntentType.SEARCH_WEB,
+                    toolName = "search_web",
+                    arguments = mapOf("query" to query, "engine" to engine),
+                    requiresExplicitConfirmation = false,
+                    executionNote = "Opens verified HTTPS search on $engine."
+                )
+            }
+        }
+
+        // 12. Bengali messaging command fallback
+        if ("মেসেজ" in lower || "বার্তা" in lower) {
+            val channel = if ("whatsapp" in lower || "হোয়াটসঅ্যাপ" in lower || "হোয়াটসঅ্যাপ" in lower) "whatsapp" else "sms"
+            return PlannedAction(
+                intent = PlannedIntentType.PREPARE_MESSAGE,
+                toolName = "prepare_message",
+                arguments = mapOf("channel" to channel),
+                requiresExplicitConfirmation = true,
+                executionNote = "Prepares a draft in $channel after explicit confirmation; never sends silently."
+            )
+        }
+
+        // 13. Contact lookup
+        val contactMatch = Regex("""(?:find|lookup|look up|search)\s+contact\s+([A-Za-z0-9\s+@._-]+)""", RegexOption.IGNORE_CASE).find(text)
+        if (contactMatch != null) {
+            return PlannedAction(
+                intent = PlannedIntentType.LOOKUP_CONTACT,
+                toolName = "lookup_contact",
+                arguments = mapOf("query" to contactMatch.groupValues[1].trim()),
+                requiresExplicitConfirmation = false,
+                executionNote = "Queries Android Contacts locally to resolve ambiguous names."
+            )
         }
 
         return PlannedAction(PlannedIntentType.CONVERSATION, null, emptyMap(), false, "Handled as conversational or multi-step screen request.")

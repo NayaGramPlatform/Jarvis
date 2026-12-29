@@ -1,6 +1,8 @@
 package org.nayagram.mirahai.tools
 
 import android.Manifest
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -280,7 +282,7 @@ class DirectTools(
                 PermissionProxyActivity.ensurePermissions(context, arrayOf(Manifest.permission.READ_CONTACTS))
             }
             if (!granted) {
-                return fail("prepare_message", "permission_denied", "Contacts permission was denied; provide a phone number or grant Contacts access.")
+                return fail("prepare_message", "permission_denied", PermissionDiagnostics.formatHint(Manifest.permission.READ_CONTACTS, "prepare_message"))
             }
         }
         val resolvedNumber = if (!needsContacts && query.filter { it.isDigit() || it == '+' }.length >= 5) {
@@ -329,7 +331,7 @@ class DirectTools(
                 tool = "prepare_message",
                 actionDispatched = true,
                 verified = false,
-                verificationNote = "Prepared $targetChannel message draft for '$query'. Review and tap Send manually — messages are never sent silently.",
+                verificationNote = "The message remains a draft ready to send in $targetChannel for '$query'. Review and tap Send — Mirah AI does not silently send messages.",
                 retryAllowed = false,
                 extras = mapOf("channel" to targetChannel, "draft_prepared" to "true")
             ).toToolJson()
@@ -470,6 +472,132 @@ class DirectTools(
         }
     }
 
+    fun lookupContact(query: String): JsonObject {
+        val cleanQuery = query.trim()
+        if (cleanQuery.isEmpty()) {
+            return fail("lookup_contact", "invalid_arg", "Provide a contact name or phone fragment to search.")
+        }
+        val granted = runBlocking {
+            PermissionProxyActivity.ensurePermissions(context, arrayOf(Manifest.permission.READ_CONTACTS))
+        }
+        if (!granted) {
+            return fail(
+                "lookup_contact",
+                "permission_denied",
+                PermissionDiagnostics.formatHint(Manifest.permission.READ_CONTACTS, "lookup_contact")
+            )
+        }
+        val matches = resolveContactMatches(cleanQuery)
+        if (matches.isEmpty()) {
+            return VerifiedActionResult(
+                status = TaskExecutionStatus.FAILED,
+                tool = "lookup_contact",
+                actionDispatched = true,
+                verified = true,
+                verificationNote = "No contact found matching '$cleanQuery'.",
+                retryAllowed = false,
+                extras = mapOf("match_count" to "0")
+            ).toToolJson()
+        }
+        val summary = matches.entries.joinToString("; ") { (num, label) -> "$label ($num)" }
+        return VerifiedActionResult(
+            status = TaskExecutionStatus.SUCCESS,
+            tool = "lookup_contact",
+            actionDispatched = true,
+            verified = true,
+            verificationNote = if (matches.size == 1) {
+                "Found 1 contact: $summary."
+            } else {
+                "Found ${matches.size} matching contacts: $summary. Ask the user which one before calling or messaging."
+            },
+            retryAllowed = false,
+            extras = mapOf(
+                "match_count" to matches.size.toString(),
+                "matches" to summary,
+                "ambiguous" to (matches.size > 1).toString()
+            )
+        ).toToolJson()
+    }
+
+    fun searchWeb(query: String, engine: String = "google"): JsonObject {
+        val cleanQuery = query.trim()
+        if (cleanQuery.isEmpty()) {
+            return fail("search_web", "invalid_arg", "Provide a topic or query to search.")
+        }
+        val encoded = URLEncoder.encode(cleanQuery, "UTF-8")
+        val targetEngine = engine.trim().lowercase().ifBlank { "google" }
+        val url = when (targetEngine) {
+            "youtube" -> "https://www.youtube.com/results?search_query=$encoded"
+            "maps" -> "https://www.google.com/maps/search/?api=1&query=$encoded"
+            "google" -> "https://www.google.com/search?q=$encoded"
+            else -> return fail("search_web", "invalid_engine", "Search engine must be 'google', 'youtube', or 'maps'.")
+        }
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+            if (targetEngine == "youtube") setPackage("com.google.android.youtube")
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        val fallback = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        val finalIntent = if (intent.resolveActivity(context.packageManager) != null) intent else fallback
+        val priorPkg = foregroundPackageProvider?.invoke()
+        return runCatching {
+            context.startActivity(finalIntent)
+            val observedPkg = awaitPackageChange(priorPkg)
+            VerifiedActionResult(
+                status = TaskExecutionStatus.VERIFICATION_REQUIRED,
+                tool = "search_web",
+                actionDispatched = true,
+                verified = false,
+                stateChanged = if (priorPkg != null && observedPkg != null) priorPkg != observedPkg else null,
+                verificationNote = "Opened $targetEngine search for '$cleanQuery'. Confirm results on screen.",
+                retryAllowed = false,
+                extras = buildMap {
+                    put("engine", targetEngine)
+                    put("url", url)
+                    if (!observedPkg.isNullOrBlank()) put("observed_package", observedPkg)
+                }
+            ).toToolJson()
+        }.getOrElse {
+            fail("search_web", "search_failed", it.message ?: "Could not open search destination.")
+        }
+    }
+
+    fun prepareComment(platform: String, text: String, userConfirmed: Boolean): JsonObject {
+        val cleanPlatform = platform.trim().ifBlank { "the current app" }
+        val cleanText = text.trim()
+        if (cleanText.isEmpty()) {
+            return fail("prepare_comment", "invalid_arg", "Provide the exact comment text to prepare.")
+        }
+        if (!userConfirmed) {
+            return fail(
+                "prepare_comment",
+                "confirmation_unavailable",
+                "Preparing a comment requires explicit one-time confirmation in the in-app dialog."
+            )
+        }
+        return runCatching {
+            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                ?: return fail("prepare_comment", "clipboard_unavailable", "Android clipboard service is unavailable.")
+            clipboard.setPrimaryClip(ClipData.newPlainText("Mirah AI Comment Draft", cleanText))
+            VerifiedActionResult(
+                status = TaskExecutionStatus.PARTIAL_SUCCESS,
+                tool = "prepare_comment",
+                actionDispatched = true,
+                verified = true,
+                verificationNote = "Comment prepared and copied to clipboard for $cleanPlatform. $cleanPlatform does not expose a public posting API here, so review and paste/post it manually — it has NOT been published yet.",
+                retryAllowed = false,
+                extras = mapOf(
+                    "platform" to cleanPlatform,
+                    "draft_copied" to "true",
+                    "published" to "false"
+                )
+            ).toToolJson()
+        }.getOrElse {
+            fail("prepare_comment", "comment_prepare_failed", it.message ?: "Could not prepare comment draft.")
+        }
+    }
+
     fun callContact(name: String, userConfirmed: Boolean): JsonObject {
         val query = name.trim()
         if (query.isEmpty()) return fail("call_contact", "invalid_arg", "Contact name or number is required.")
@@ -490,7 +618,7 @@ class DirectTools(
             )
         }
         if (!granted) {
-            return fail("call_contact", "permission_denied", "Contacts or call permission was denied.")
+            return fail("call_contact", "permission_denied", PermissionDiagnostics.formatHint(Manifest.permission.CALL_PHONE, "call_contact"))
         }
 
         val matches = resolveContactMatches(query)

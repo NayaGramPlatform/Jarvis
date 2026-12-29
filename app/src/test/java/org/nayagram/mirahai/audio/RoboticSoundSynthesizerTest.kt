@@ -8,8 +8,9 @@ class RoboticSoundSynthesizerTest {
 
     @Test
     fun synthesizesAllEighteenCuesAsValidPcm16() {
-        assertEquals(18, RoboticSoundCue.entries.size)
+        assertEquals(19, RoboticSoundCue.entries.size)
         assertTrue(RoboticSoundCue.entries.contains(RoboticSoundCue.RECOVERY_DONE))
+        assertTrue(RoboticSoundCue.entries.contains(RoboticSoundCue.ACTION_EXECUTE))
         for (cue in RoboticSoundCue.entries) {
             val pcm = RoboticSoundSynthesizer.synthesize(cue, volume = 0.5f)
             assertTrue("Expected non-empty PCM for $cue", pcm.size > 1000)

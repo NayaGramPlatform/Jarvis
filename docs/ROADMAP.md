@@ -1,6 +1,6 @@
 # Mirah AI (Project Jarvis) — Roadmap
 
-Current version: `1.4.0` (`versionCode = 15`)
+Current version: `1.5.0` (`versionCode = 16`)
 
 ## Completed in Phase 1 (`v1.1.0`, `versionCode = 12`)
 - Canonical identity shared across Voice and Chat prompts.

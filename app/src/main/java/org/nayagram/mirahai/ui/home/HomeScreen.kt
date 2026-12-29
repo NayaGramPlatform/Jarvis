@@ -56,9 +56,9 @@ import org.nayagram.mirahai.ui.components.MirahGlassCard
 import org.nayagram.mirahai.ui.components.MirahIconCircleButton
 import org.nayagram.mirahai.ui.components.MirahPrimaryButton
 import org.nayagram.mirahai.ui.components.MirahSecondaryButton
+import org.nayagram.mirahai.ui.components.MirahVoiceHeroButton
 import org.nayagram.mirahai.ui.components.PersonaAvatarBadge
 import org.nayagram.mirahai.ui.motion.rememberLifecycleAnimationTime
-import org.nayagram.mirahai.ui.orb.JarvisOrb
 import org.nayagram.mirahai.ui.orb.OrbState
 import org.nayagram.mirahai.ui.theme.JarvisRadii
 import org.nayagram.mirahai.ui.theme.LocalJarvisPalette
@@ -92,7 +92,11 @@ fun HomeScreen(
     onOpenNeuralBrain: () -> Unit = onOpenSettings,
     onOpenProfile: () -> Unit = onOpenSettings,
     selectedPersona: AssistantPersona = AssistantPersona.MIRAH,
-    reducedMotion: Boolean = false
+    reducedMotion: Boolean = false,
+    userName: String = "",
+    assistantAlias: String = "",
+    profileGreeting: String = "",
+    waitingForConfirmation: Boolean = false
 ) {
     val palette = LocalJarvisPalette.current
     val hasPortraitStage = sceneTheme.drawableResOrNull() != null
@@ -125,8 +129,8 @@ fun HomeScreen(
     } else 0f
 
     val animTime by rememberLifecycleAnimationTime(
-        active = !reducedMotion && (isVoiceActive || !hasPortraitStage),
-        targetFps = 30
+        active = !reducedMotion,
+        targetFps = if (isVoiceActive) 45 else 24
     )
 
     val statusColor by animateColorAsState(
@@ -145,7 +149,8 @@ fun HomeScreen(
     val statusLabel = when {
         !transientError.isNullOrBlank() -> transientError.replaceFirstChar { it.uppercase() }
         !hasApiKey -> "Setup AI provider in Profile"
-        phoneTaskRunning -> "Working on your request…"
+        waitingForConfirmation -> "Waiting for your confirmation."
+        phoneTaskRunning -> "Executing your request…"
         liveVoiceState == LiveVoiceState.CONNECTING -> "Connecting voice…"
         effectiveState == OrbState.LISTENING -> "Listening — speak Bangla or English"
         effectiveState == OrbState.THINKING -> "Thinking…"
@@ -280,15 +285,20 @@ fun HomeScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    if (!hasPortraitStage) {
-                        Text(
-                            text = "How can I help you today?",
-                            color = palette.primary,
-                            fontSize = 24.sp,
-                            fontWeight = FontWeight.Bold,
-                            textAlign = TextAlign.Center
-                        )
+                    val greetingText = when {
+                        profileGreeting.isNotBlank() -> profileGreeting.trim()
+                        userName.isNotBlank() -> "Assalamu Alaikum, ${userName.trim()}."
+                        else -> "Assalamu Alaikum! How can I help you today?"
                     }
+                    Text(
+                        text = greetingText,
+                        color = if (hasPortraitStage && !palette.isDark) Color.White else palette.primary,
+                        fontSize = if (hasPortraitStage) 18.sp else 23.sp,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
 
                     // Crisp glass status pill
                     Row(
@@ -318,42 +328,21 @@ fun HomeScreen(
                         )
                     }
 
-                    // Signature Voice Core Orb inside subtle luminous halo
-                    Box(
-                        modifier = Modifier
-                            .size(orbSize + 24.dp)
-                            .clip(CircleShape)
-                            .clickable { onOrbTap() },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Canvas(modifier = Modifier.fillMaxSize()) {
-                            val r = size.minDimension / 2f
-                            val pulse = if (reducedMotion) 1f else 0.94f + kotlin.math.sin(animTime * 1.6f) * 0.05f
-                            drawCircle(
-                                brush = Brush.radialGradient(
-                                    colors = listOf(
-                                        statusColor.copy(alpha = if (palette.isDark) 0.28f else 0.22f),
-                                        palette.cyan.copy(alpha = 0.08f),
-                                        Color.Transparent
-                                    ),
-                                    center = Offset(r, r),
-                                    radius = r * pulse
-                                ),
-                                radius = r * pulse,
-                                center = Offset(r, r)
-                            )
-                        }
-                        JarvisOrb(
-                            orbState = effectiveState,
-                            audioLevel = effectiveAudio,
-                            modifier = Modifier.size(orbSize)
-                        )
-                    }
+                    // Prominent Dimensional Glass Voice Hero Button with Real Audio-Reactive Waveform
+                    MirahVoiceHeroButton(
+                        orbState = effectiveState,
+                        liveVoiceState = liveVoiceState,
+                        audioLevel = effectiveAudio,
+                        animTime = animTime,
+                        reducedMotion = reducedMotion,
+                        buttonSize = (orbSize * 0.78f).coerceIn(92.dp, 112.dp),
+                        onClick = onOrbTap
+                    )
 
                     AnimatedVisibility(visible = !isVoiceActive, enter = fadeIn(), exit = fadeOut()) {
                         Text(
-                            text = "Tap the orb to start live voice",
-                            color = palette.secondary,
+                            text = "Tap the mic to talk with ${assistantAlias.ifBlank { selectedPersonaName }}",
+                            color = if (hasPortraitStage && !palette.isDark) Color(0xFFE0F2FE) else palette.secondary,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Medium
                         )

@@ -38,6 +38,7 @@ enum class RoboticSoundCue(
     WARNING("warning", "Warning", 500L, SoundCategory.NOTIFICATION),
     ERROR_ALERT("error_alert", "Error", 500L, SoundCategory.NOTIFICATION),
     RECOVERY_DONE("recovery_done", "Recovery Done", 450L, SoundCategory.NOTIFICATION),
+    ACTION_EXECUTE("action_execute", "Action Execute", 320L, SoundCategory.NOTIFICATION),
 
     // Voice Assistant
     PROCESSING("processing", "Processing", 600L, SoundCategory.VOICE),
@@ -128,6 +129,11 @@ object RoboticSoundSynthesizer {
                 tone(freqHz = 280.0, durationMs = 95, gain = gain * 0.66),
                 silence(36),
                 tone(freqHz = 210.0, durationMs = 135, gain = gain * 0.68)
+            )
+            RoboticSoundCue.ACTION_EXECUTE -> concat(
+                tone(freqHz = 620.0, durationMs = 46, gain = gain * 0.48),
+                silence(16),
+                tone(freqHz = 930.0, durationMs = 58, gain = gain * 0.54)
             )
             RoboticSoundCue.RECOVERY_DONE -> concat(
                 tone(freqHz = 440.0, durationMs = 58, gain = gain * 0.48),

@@ -1,4 +1,4 @@
-# Mirah AI — Integration Readiness (v1.4.0)
+# Mirah AI — Integration Readiness (v1.5.0)
 
 This document distinguishes locally verified capabilities from components requiring physical-device validation or manual external configuration.
 

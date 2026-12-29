@@ -217,6 +217,38 @@ object FirebaseLiveToolSchemas {
             required = listOf("name")
         ),
         ToolSchemaSpec(
+            name = "lookup_contact",
+            description = "Look up matching contacts by name using Android Contacts so recipients are never guessed.",
+            parameters = mapOf(
+                "query" to ParamSchemaSpec("string", "Contact name or partial phone number")
+            ),
+            required = listOf("query")
+        ),
+        ToolSchemaSpec(
+            name = "search_web",
+            description = "Search Google, YouTube, or Google Maps using official HTTPS search URLs.",
+            parameters = mapOf(
+                "query" to ParamSchemaSpec("string", "Search topic or query"),
+                "engine" to ParamSchemaSpec("string", "Search destination", listOf("google", "youtube", "maps"))
+            ),
+            required = listOf("query")
+        ),
+        ToolSchemaSpec(
+            name = "prepare_comment",
+            description = "Prepare and copy a comment draft after explicit in-app confirmation. Never claims a comment was posted without platform confirmation.",
+            parameters = mapOf(
+                "platform" to ParamSchemaSpec("string", "Target app or platform (e.g., YouTube, Facebook, Instagram)"),
+                "text" to ParamSchemaSpec("string", "Exact comment text to prepare")
+            ),
+            required = listOf("platform", "text")
+        ),
+        ToolSchemaSpec(
+            name = "open_recent_activity",
+            description = "Open Mirah AI's in-app Recent Activity screen to inspect recent operations.",
+            parameters = emptyMap(),
+            required = emptyList()
+        ),
+        ToolSchemaSpec(
             name = "task_done",
             description = "Close the multi-step task loop and reset its step budget; this tool does not verify that the requested outcome occurred.",
             parameters = mapOf(

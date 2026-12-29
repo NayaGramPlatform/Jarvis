@@ -1,6 +1,6 @@
 # Mirah AI — Implementation Status
 
-Current source version: `1.4.0` (`versionCode = 15`)
+Current source version: `1.5.0` (`versionCode = 16`)
 Package ID: `org.nayagram.mirahai`
 Target branch: `JMasterT`
 
@@ -45,3 +45,11 @@ Target branch: `JMasterT`
 - **Chat UI Redesign & Error Banner Fix (`FirebaseChatScreen.kt`)**: Rounded asymmetric conversation bubbles, interactive `বাংলা | EN | Auto` switcher, suggestion chips, smart auto-scroll, floating keyboard-safe glass composer, and height-capped dismissible error banner preventing long errors from crushing the message list.
 - **Natural Organic Neural Brain (`NeuralBrainScreen.kt`)**: Dual cerebral hemispheres sculpted with smooth cubic-Bézier contours, folded gyri/sulci ridges, corpus callosum bridges, curved synaptic pathways with live electrical pulses reacting to `NeuralCoreState` and `audioLevel`, plus tappable real memory nodes.
 - **Redesigned Home, Profile, Settings, Assistants & Themes**: Unified frosted glass hierarchy, readable SansSerif typography, `Light | Dark | System` selector, and clean dynamic system bars.
+
+## Phase 6 Update (`v1.5.0`, `versionCode = 16`)
+
+- **Expanded Action Registry (23 real actions)**: Added `lookup_contact`, `search_web` (`google`/`youtube`/`maps`), `prepare_comment`, and `open_recent_activity`, plus expanded Bengali/English/Banglish intent planning in `AndroidActionPlanner`.
+- **Messaging & Comment Safety**: `OneShotApprovalGate` and `AgentActionConfirmationDialog` now display an exact recipient + message / platform + comment preview strictly inside the trusted confirmation dialog before approving drafts. Messages remain Play-policy-safe composer drafts (`ACTION_SENDTO` / WhatsApp link), and comments copy safely to clipboard with truthful unpublished status.
+- **Capability-Specific Permission Diagnostics**: New `PermissionDiagnostics.kt` and redesigned interactive `CapabilityDashboardScreen.kt` with runtime permission request buttons, manual Accessibility/App Settings navigation, and honest integration readiness.
+- **Large Premium Voice Hero Button & Real Audio-Reactive Waveform**: New `MirahVoiceHeroButton.kt` placed in front of the AI character/stage with 24-bar radial waveform and sonar rings driven by real `MicRecorder` / `PcmPlayer` RMS amplitude, plus personalized saved-profile greeting (`Assalamu Alaikum, [Profile Name].`).
+- **Cinematic Startup/Shutdown & 19th Sound Cue**: Theme-aware `MirahSplashOverlay.kt` with live AI readiness badge, lifecycle cleanup in `MainActivity.onStop`/`onDestroy`, and new `ACTION_EXECUTE` synthesized PCM cue (19 cues total).

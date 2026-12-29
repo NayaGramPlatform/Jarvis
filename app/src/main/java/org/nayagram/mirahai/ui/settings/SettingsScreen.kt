@@ -272,8 +272,11 @@ fun SettingsScreen(
                             listOf(
                                 RoboticSoundCue.POWER_ON to "Power",
                                 RoboticSoundCue.AI_CORE_ACTIVATION to "Core",
-                                RoboticSoundCue.SCANNER to "Scan",
+                                RoboticSoundCue.LISTENING to "Listen",
+                                RoboticSoundCue.PROCESSING to "Think",
+                                RoboticSoundCue.ACTION_EXECUTE to "Action",
                                 RoboticSoundCue.SUCCESS to "Ready",
+                                RoboticSoundCue.ERROR_ALERT to "Error",
                                 RoboticSoundCue.RECOVERY_DONE to "Recover",
                                 RoboticSoundCue.SHUTDOWN to "Off"
                             ).forEach { (cue, label) ->

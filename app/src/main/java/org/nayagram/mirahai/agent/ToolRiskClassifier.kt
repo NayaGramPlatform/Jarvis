@@ -9,14 +9,14 @@ package org.nayagram.mirahai.agent
 object ToolRiskClassifier {
 
     fun riskFor(toolName: String): AgentActionRisk? = when (toolName) {
-        "inspect_screen", "wait", "task_done" -> AgentActionRisk.READ_ONLY_LOCAL
+        "inspect_screen", "wait", "lookup_contact", "open_recent_activity", "task_done" -> AgentActionRisk.READ_ONLY_LOCAL
 
         "tap", "type_text", "scroll", "press_key",
-        "open_app", "open_url", "play_media", "media_control", "open_settings", "set_volume",
+        "open_app", "open_url", "search_web", "play_media", "media_control", "open_settings", "set_volume",
         "set_flashlight", "set_alarm", "set_timer", "set_voice" ->
             AgentActionRisk.DEVICE_CHANGE
 
-        "call_contact", "prepare_message" -> AgentActionRisk.EXTERNAL_COMMUNICATION
+        "call_contact", "prepare_message", "prepare_comment" -> AgentActionRisk.EXTERNAL_COMMUNICATION
 
         else -> null
     }

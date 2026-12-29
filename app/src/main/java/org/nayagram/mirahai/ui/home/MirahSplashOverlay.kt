@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -14,6 +15,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -34,11 +36,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -50,7 +52,9 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import org.nayagram.mirahai.R
 import org.nayagram.mirahai.audio.RoboticSoundCue
+import org.nayagram.mirahai.ui.theme.JarvisRadii
 import org.nayagram.mirahai.ui.theme.JarvisTypography
+import org.nayagram.mirahai.ui.theme.LocalJarvisPalette
 
 private data class BootStage(
     val stepIndex: Int,
@@ -60,26 +64,26 @@ private data class BootStage(
 )
 
 private val BOOT_STAGES = listOf(
-    BootStage(1, "POWER INITIALIZATION", 0L, RoboticSoundCue.POWER_ON),
-    BootStage(2, "ELECTRONIC STARTUP", 260L, RoboticSoundCue.ELECTRONIC_STARTUP),
-    BootStage(3, "CIRCUIT ACTIVATION", 520L, null),
-    BootStage(4, "AI CORE ACTIVATION", 780L, RoboticSoundCue.AI_CORE_ACTIVATION),
-    BootStage(5, "VISUAL SCANNER ONLINE", 1080L, RoboticSoundCue.SCANNER),
-    BootStage(6, "CHARACTER ACTIVATION", 1360L, null),
-    BootStage(7, "MIRAH AI READY", 1600L, RoboticSoundCue.SUCCESS)
+    BootStage(1, "Powering on", 0L, RoboticSoundCue.POWER_ON),
+    BootStage(2, "Initializing neural core", 320L, RoboticSoundCue.AI_CORE_ACTIVATION),
+    BootStage(3, "Calibrating voice engine", 680L, RoboticSoundCue.SCANNER),
+    BootStage(4, "Checking capabilities", 1040L, null),
+    BootStage(5, "Mirah AI ready", 1360L, RoboticSoundCue.SUCCESS)
 )
 
 /**
- * Brief, skippable 7-step robotic boot sequence synchronized deterministically with
- * synthesized audio cues. Respects both `bootSoundEnabled` and `reducedMotion`.
+ * Brief, skippable, theme-aware cinematic startup sequence synchronized with
+ * subtle original synthesized robotic audio cues and truthful AI readiness.
  */
 @Composable
 fun MirahSplashOverlay(
     visible: Boolean,
     reducedMotion: Boolean = false,
+    connectionStatus: String = "Checking AI provider…",
     onPlayCue: (RoboticSoundCue) -> Unit = {},
     onFinished: () -> Unit
 ) {
+    val palette = LocalJarvisPalette.current
     var stageIndex by remember { mutableIntStateOf(0) }
     val progress = remember { Animatable(0f) }
 
@@ -88,40 +92,44 @@ fun MirahSplashOverlay(
         if (reducedMotion) {
             stageIndex = BOOT_STAGES.lastIndex
             progress.snapTo(1f)
-            onPlayCue(RoboticSoundCue.SUCCESS)
-            delay(360L)
+            onPlayCue(RoboticSoundCue.AI_CORE_ACTIVATION)
+            delay(380L)
             onFinished()
             return@LaunchedEffect
         }
-        val startMs = System.currentTimeMillis()
-        for (i in BOOT_STAGES.indices) {
-            val stage = BOOT_STAGES[i]
-            val waitMs = stage.offsetMs - (System.currentTimeMillis() - startMs)
-            if (waitMs > 0L) delay(waitMs)
-            stageIndex = i
-            stage.cue?.let(onPlayCue)
-            val targetProgress = (i + 1).toFloat() / BOOT_STAGES.size.toFloat()
-            progress.animateTo(targetProgress, tween(210, easing = FastOutSlowInEasing))
+        onPlayCue(BOOT_STAGES.first().cue!!)
+        progress.animateTo(
+            targetValue = 1f,
+            animationSpec = tween(durationMillis = 1500, easing = FastOutSlowInEasing)
+        ) {
+            val ms = (value * 1500f).toLong()
+            val nextIdx = BOOT_STAGES.indexOfLast { ms >= it.offsetMs }.coerceAtLeast(0)
+            if (nextIdx != stageIndex) {
+                stageIndex = nextIdx
+                BOOT_STAGES[nextIdx].cue?.let(onPlayCue)
+            }
         }
-        delay(280L)
+        delay(220L)
         onFinished()
     }
 
-    val currentStage = BOOT_STAGES.getOrElse(stageIndex) { BOOT_STAGES.last() }
-    val p = progress.value.coerceIn(0f, 1f)
-
     AnimatedVisibility(
         visible = visible,
-        exit = fadeOut(animationSpec = tween(if (reducedMotion) 120 else 360, easing = FastOutSlowInEasing))
+        enter = fadeIn(tween(180)),
+        exit = fadeOut(tween(300))
     ) {
+        val currentStage = BOOT_STAGES.getOrElse(stageIndex) { BOOT_STAGES.last() }
+        val p = progress.value.coerceIn(0f, 1f)
+        val bgBrush = if (palette.isDark) {
+            Brush.radialGradient(colors = listOf(Color(0xFF102A54), Color(0xFF0A1D3D), Color(0xFF061329)))
+        } else {
+            Brush.radialGradient(colors = listOf(Color.White, Color(0xFFEAF4FF), Color(0xFFF0ECFF)))
+        }
+
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(
-                    Brush.radialGradient(
-                        colors = listOf(Color(0xFF0A2448), Color(0xFF040E21), Color(0xFF020712))
-                    )
-                )
+                .background(bgBrush)
                 .safeDrawingPadding()
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
@@ -130,110 +138,95 @@ fun MirahSplashOverlay(
                 ),
             contentAlignment = Alignment.Center
         ) {
-            // Skip pill top-right so users are never delayed
+            // Skippable pill top-right
             Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(16.dp)
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(Color(0xFF0B2240).copy(alpha = 0.85f))
-                    .border(1.dp, Color(0xFF22D3EE).copy(alpha = 0.45f), RoundedCornerShape(999.dp))
+                    .padding(18.dp)
+                    .clip(RoundedCornerShape(JarvisRadii.pill))
+                    .background(palette.glassSurface)
+                    .border(1.dp, palette.glassBorder, RoundedCornerShape(JarvisRadii.pill))
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
                         onClick = onFinished
                     )
-                    .padding(horizontal = 14.dp, vertical = 7.dp)
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
             ) {
                 Text(
-                    text = "SKIP",
-                    style = JarvisTypography.statusMono.copy(fontSize = 10.sp, letterSpacing = 1.4.sp),
-                    color = Color(0xFF7DD3FC)
+                    text = "Skip",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = palette.accent
                 )
             }
 
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
+                verticalArrangement = Arrangement.Center,
+                modifier = Modifier.padding(horizontal = 24.dp)
             ) {
-                Box(modifier = Modifier.size(216.dp), contentAlignment = Alignment.Center) {
+                Box(modifier = Modifier.size(220.dp), contentAlignment = Alignment.Center) {
                     Canvas(modifier = Modifier.fillMaxSize()) {
                         val cx = size.width / 2f
                         val cy = size.height / 2f
-                        val outerR = size.minDimension * 0.45f
-                        val innerR = size.minDimension * 0.35f
+                        val outerR = size.minDimension * 0.44f
+                        val innerR = size.minDimension * 0.34f
                         val angle = p * 360f
 
-                        // Circuit rays activating from stage 3+
-                        if (stageIndex >= 2) {
-                            val rayAlpha = ((stageIndex - 1) / 4f).coerceIn(0.25f, 0.72f)
-                            for (k in 0..3) {
-                                val ang = (k * 90.0 + 45.0) * (Math.PI / 180.0)
-                                val sx = cx + kotlin.math.cos(ang).toFloat() * (innerR * 0.85f)
-                                val sy = cy + kotlin.math.sin(ang).toFloat() * (innerR * 0.85f)
-                                val ex = cx + kotlin.math.cos(ang).toFloat() * (outerR * 1.15f)
-                                val ey = cy + kotlin.math.sin(ang).toFloat() * (outerR * 1.15f)
-                                val path = Path().apply { moveTo(sx, sy); lineTo(ex, ey) }
-                                drawPath(path, Color(0xFF22D3EE).copy(alpha = rayAlpha * 0.65f), style = Stroke(2f, cap = StrokeCap.Round))
-                                drawCircle(Color(0xFF67E8F9).copy(alpha = rayAlpha), radius = 3.2f, center = Offset(ex, ey))
-                            }
-                        }
-
-                        // Core bloom activating stage 4+
-                        if (stageIndex >= 3) {
-                            drawCircle(
-                                brush = Brush.radialGradient(
-                                    colors = listOf(Color(0xFF22D3EE).copy(alpha = 0.35f), Color.Transparent),
-                                    center = Offset(cx, cy),
-                                    radius = outerR * 1.18f
-                                ),
-                                radius = outerR * 1.18f,
-                                center = Offset(cx, cy)
-                            )
-                        }
-
-                        // Scanner arc activating stage 5+
+                        // Soft luminous neural bloom
                         drawCircle(
-                            color = Color(0xFF22D3EE).copy(alpha = 0.22f),
+                            brush = Brush.radialGradient(
+                                colors = listOf(
+                                    palette.cyan.copy(alpha = if (palette.isDark) 0.34f else 0.24f),
+                                    palette.accent.copy(alpha = 0.10f),
+                                    Color.Transparent
+                                ),
+                                center = Offset(cx, cy),
+                                radius = outerR * 1.18f
+                            ),
+                            radius = outerR * 1.18f,
+                            center = Offset(cx, cy)
+                        )
+                        // Base ring + animated scanner arc
+                        drawCircle(
+                            color = palette.accent.copy(alpha = 0.18f),
                             radius = outerR,
                             center = Offset(cx, cy),
-                            style = Stroke(width = 1.6f)
+                            style = Stroke(width = 2.dp.toPx())
                         )
                         drawArc(
-                            color = Color(0xFF22D3EE).copy(alpha = 0.92f),
+                            brush = Brush.sweepGradient(listOf(palette.accent, palette.cyan, palette.emerald, palette.accent)),
                             startAngle = angle,
-                            sweepAngle = 76f + p * 140f,
+                            sweepAngle = 90f + p * 180f,
                             useCenter = false,
                             topLeft = Offset(cx - outerR, cy - outerR),
                             size = Size(outerR * 2f, outerR * 2f),
-                            style = Stroke(width = 3.2f, cap = StrokeCap.Round)
+                            style = Stroke(width = 3.8.dp.toPx(), cap = StrokeCap.Round)
                         )
-                        if (stageIndex >= 4) {
-                            drawArc(
-                                color = Color(0xFF10B981).copy(alpha = 0.85f),
-                                startAngle = (360f - angle * 1.3f) % 360f,
-                                sweepAngle = 82f,
-                                useCenter = false,
-                                topLeft = Offset(cx - innerR, cy - innerR),
-                                size = Size(innerR * 2f, innerR * 2f),
-                                style = Stroke(width = 2.4f, cap = StrokeCap.Round)
-                            )
-                        }
+                        drawArc(
+                            color = palette.emerald.copy(alpha = 0.78f),
+                            startAngle = (360f - angle * 1.2f) % 360f,
+                            sweepAngle = 86f,
+                            useCenter = false,
+                            topLeft = Offset(cx - innerR, cy - innerR),
+                            size = Size(innerR * 2f, innerR * 2f),
+                            style = Stroke(width = 2.6.dp.toPx(), cap = StrokeCap.Round)
+                        )
                     }
 
-                    // Character logo activation (stage 6 reaches full brightness)
-                    val logoAlpha = if (stageIndex >= 5) 1f else (0.28f + p * 0.72f)
-                    val logoScale = if (reducedMotion) 1f else (0.76f + p * 0.24f)
+                    val logoScale = if (reducedMotion) 1f else (0.82f + p * 0.18f)
                     Box(
                         modifier = Modifier
-                            .size(104.dp)
+                            .size(108.dp)
                             .graphicsLayer {
-                                alpha = logoAlpha
+                                alpha = (0.35f + p * 0.65f).coerceIn(0f, 1f)
                                 scaleX = logoScale
                                 scaleY = logoScale
                             }
+                            .shadow(14.dp, CircleShape, ambientColor = palette.accent.copy(alpha = 0.35f))
                             .clip(CircleShape)
-                            .border(2.2.dp, Color(0xFF22D3EE).copy(alpha = 0.92f), CircleShape),
+                            .border(2.5.dp, Brush.linearGradient(listOf(palette.accent, palette.cyan, palette.emerald)), CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
                         Image(
@@ -245,46 +238,56 @@ fun MirahSplashOverlay(
                     }
                 }
 
-                Spacer(Modifier.height(16.dp))
-
-                Text(
-                    text = "MIRAH AI",
-                    style = JarvisTypography.titleLight.copy(
-                        fontSize = 28.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 4.2.sp
-                    ),
-                    color = Color(0xFFEFF6FF)
-                )
-
-                Spacer(Modifier.height(8.dp))
-
-                Text(
-                    text = "[0${currentStage.stepIndex}/07]  ${currentStage.label}",
-                    style = JarvisTypography.statusMono.copy(fontSize = 10.sp, letterSpacing = 1.6.sp),
-                    color = if (currentStage.stepIndex == 7) Color(0xFF34D399) else Color(0xFF38BDF8)
-                )
-
                 Spacer(Modifier.height(18.dp))
-
+                Text(
+                    text = "Mirah AI",
+                    style = JarvisTypography.displayLarge.copy(fontSize = 30.sp),
+                    color = palette.primary
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = currentStage.label,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (currentStage.stepIndex == BOOT_STAGES.size) palette.emerald else palette.accent
+                )
+                Spacer(Modifier.height(14.dp))
                 Box(
                     modifier = Modifier
-                        .width(196.dp)
-                        .height(5.dp)
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(Color(0xFF0E2644))
-                        .border(0.8.dp, Color(0xFF22D3EE).copy(alpha = 0.3f), RoundedCornerShape(999.dp))
+                        .width(210.dp)
+                        .height(6.dp)
+                        .clip(RoundedCornerShape(JarvisRadii.pill))
+                        .background(palette.divider)
                 ) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth(p)
-                            .height(5.dp)
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(
-                                Brush.horizontalGradient(
-                                    listOf(Color(0xFF2563EB), Color(0xFF22D3EE), Color(0xFF10B981))
-                                )
-                            )
+                            .height(6.dp)
+                            .clip(RoundedCornerShape(JarvisRadii.pill))
+                            .background(Brush.horizontalGradient(listOf(palette.accent, palette.cyan, palette.emerald)))
+                    )
+                }
+                Spacer(Modifier.height(16.dp))
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(JarvisRadii.pill))
+                        .background(palette.glassSurface)
+                        .border(1.dp, palette.glassBorder, RoundedCornerShape(JarvisRadii.pill))
+                        .padding(horizontal = 14.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(if ("Setup" in connectionStatus) Color(0xFFD97706) else palette.emerald)
+                    )
+                    Text(
+                        text = connectionStatus,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = palette.secondary
                     )
                 }
             }
