@@ -5,9 +5,11 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,12 +17,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
-import org.nayagram.mirahai.audio.RoboticSoundCue
-import org.nayagram.mirahai.audio.SoundCategory
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -29,7 +30,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
@@ -37,13 +41,23 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import org.nayagram.mirahai.agent.ExternalIntegrationCatalog
 import org.nayagram.mirahai.agent.ExternalIntegrationManager
+import org.nayagram.mirahai.audio.RoboticSoundCue
+import org.nayagram.mirahai.audio.SoundCategory
+import org.nayagram.mirahai.data.AssistantIdentity
 import org.nayagram.mirahai.data.AssistantPersona
 import org.nayagram.mirahai.data.MemoryPolicy
+import org.nayagram.mirahai.data.ThemeMode
 import org.nayagram.mirahai.service.JarvisAccessibilityService
+import org.nayagram.mirahai.ui.components.MirahGlassBackground
+import org.nayagram.mirahai.ui.components.MirahGlassCard
+import org.nayagram.mirahai.ui.components.MirahSectionHeader
+import org.nayagram.mirahai.ui.components.MirahThemeModeSelector
+import org.nayagram.mirahai.ui.theme.JarvisRadii
 import org.nayagram.mirahai.ui.theme.JarvisTypography
 import org.nayagram.mirahai.ui.theme.LocalJarvisPalette
 
-/** Full-screen Mirah AI settings with accessible rows separated by subtle hairlines. */
+/** Categorized luxury glassmorphism Settings screen with Light / Dark / System mode selector. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(
     maskedApiKey: String,
@@ -97,7 +111,9 @@ fun SettingsScreen(
     notificationVolume: Float = sfxVolume,
     voiceVolume: Float = sfxVolume,
     onChangeCategoryVolume: (SoundCategory, Float) -> Unit = { _, _ -> },
-    onPreviewSound: (RoboticSoundCue) -> Unit = {}
+    onPreviewSound: (RoboticSoundCue) -> Unit = {},
+    themeMode: ThemeMode = if (isDarkTheme) ThemeMode.DARK else ThemeMode.LIGHT,
+    onSelectThemeMode: (ThemeMode) -> Unit = { mode -> onToggleTheme(mode == ThemeMode.DARK) }
 ) {
     val palette = LocalJarvisPalette.current
     val context = LocalContext.current
@@ -105,7 +121,6 @@ fun SettingsScreen(
     var accessibilityOn by remember {
         mutableStateOf(JarvisAccessibilityService.isEnabled(context))
     }
-
     DisposableEffect(lifecycleOwner, context) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
@@ -115,356 +130,259 @@ fun SettingsScreen(
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
+    val integrationSummary = remember {
+        ExternalIntegrationManager.statusSummary(ExternalIntegrationCatalog.all())
+    }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(palette.background)
-            .safeDrawingPadding()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 24.dp, vertical = 12.dp)
-    ) {
-        SettingsTopBar(title = "settings", backLabel = "done", onBack = onBack)
-        Spacer(modifier = Modifier.height(12.dp))
+    MirahGlassBackground(modifier = Modifier.fillMaxSize()) {
         Column(
-            modifier = Modifier.fillMaxWidth()
-                .background(palette.surface, RoundedCornerShape(22.dp))
-                .border(1.dp, palette.divider, RoundedCornerShape(22.dp))
-                .padding(18.dp)
-        ) {
-            Text("MIRAH CONTROL CENTER", style = JarvisTypography.statusMono.copy(fontSize = 9.sp), color = palette.cyan)
-            Spacer(modifier = Modifier.height(8.dp))
-            Text("Make Mirah yours.", style = JarvisTypography.titleLight.copy(fontSize = 22.sp), color = palette.primary)
-            Spacer(modifier = Modifier.height(5.dp))
-            Text("Manage your voice, assistant, privacy and device experience.", style = JarvisTypography.bodyLight.copy(fontSize = 13.sp), color = palette.secondary)
-        }
-        Spacer(modifier = Modifier.height(18.dp))
-        Text("AI EXPERIENCE", style = JarvisTypography.statusMono.copy(fontSize = 9.sp), color = palette.cyan)
-        Spacer(modifier = Modifier.height(4.dp))
-        HairlineDivider()
-        SettingsActionRow(
-            label = "api key (live voice)",
-            value = maskedApiKey,
-            onClick = onOpenApiKey
-        )
-        HairlineDivider()
-        Row(
             modifier = Modifier
-                .fillMaxWidth()
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null
-                ) { onToggleFirebaseLiveVoice(!useFirebaseLiveVoice) }
-                .padding(vertical = 18.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+                .fillMaxSize()
+                .safeDrawingPadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 18.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+            SettingsTopBar(title = "Settings", backLabel = "Done", onBack = onBack)
+
+            // Welcome Banner Card
+            MirahGlassCard(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(JarvisRadii.xl),
+                contentPadding = 18.dp,
+                elevation = 8.dp
+            ) {
+                Text("Control Center", style = JarvisTypography.caption, color = palette.accent)
+                Spacer(Modifier.height(4.dp))
+                Text("Make Mirah AI yours", style = JarvisTypography.titleLight.copy(fontSize = 22.sp), color = palette.primary)
+                Spacer(Modifier.height(4.dp))
                 Text(
-                    text = "firebase live (beta)",
-                    style = JarvisTypography.bodyLight,
-                    color = palette.primary
-                )
-                Text(
-                    text = if (useFirebaseLiveVoice) "beta · auto-falls back to API key if unavailable" else "off (recommended) · uses your saved API key",
-                    style = JarvisTypography.statusMono.copy(fontSize = 10.sp),
+                    "Personalize appearance, voice audio, AI provider, privacy, and device automation.",
+                    style = JarvisTypography.bodyMuted,
                     color = palette.secondary
                 )
             }
-            MonochromeSwitch(
-                checked = useFirebaseLiveVoice,
-                onCheckedChange = onToggleFirebaseLiveVoice
-            )
-        }
-        HairlineDivider()
-        SettingsActionRow(
-            label = "voice",
-            value = selectedVoice.lowercase(),
-            onClick = onOpenVoicePicker
-        )
-        HairlineDivider()
-        SettingsActionRow(
-            label = "assistant",
-            value = selectedPersona.displayName.lowercase(),
-            onClick = onOpenPersonaPicker
-        )
-        HairlineDivider()
-        SettingsActionRow(
-            label = "language",
-            value = MemoryPolicy.languageDisplayLabel(selectedLanguage),
-            onClick = onCycleLanguage
-        )
-        HairlineDivider()
-        Text("PRIVACY & DEVICE", style = JarvisTypography.statusMono.copy(fontSize = 9.sp), color = palette.cyan, modifier = Modifier.padding(top = 16.dp, bottom = 4.dp))
-        SettingsActionRow(
-            label = "memory & privacy",
-            value = if (memoryEnabled) "on" else "off",
-            onClick = onOpenMemoryPrivacy
-        )
-        HairlineDivider()
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null
-                ) { onToggleWakeWord(!wakeWordEnabled) }
-                .padding(vertical = 22.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = "wake word",
-                style = JarvisTypography.bodyLight,
-                color = palette.primary
-            )
-            MonochromeSwitch(
-                checked = wakeWordEnabled,
-                onCheckedChange = onToggleWakeWord
-            )
-        }
-        HairlineDivider()
-        SettingsActionRow(
-            label = "character theme",
-            value = sceneThemeTitle,
-            onClick = onOpenThemePicker
-        )
-        HairlineDivider()
-        SettingsActionRow(
-            label = "interface mode",
-            value = if (isDarkTheme) "navy dark" else "white",
-            onClick = { onToggleTheme(!isDarkTheme) }
-        )
-        HairlineDivider()
-        SettingsActionRow(
-            label = "phone control",
-            value = if (accessibilityOn) "on" else "off",
-            onClick = onOpenPhoneControlExplainer
-        )
-        HairlineDivider()
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null
-                ) { onToggleConfirmRoutineActions(!confirmRoutineActions) }
-                .padding(vertical = 18.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                Text(
-                    text = "always confirm actions",
-                    style = JarvisTypography.bodyLight,
-                    color = palette.primary
-                )
-                Text(
-                    text = if (confirmRoutineActions) "on · asks before every tap, open & scroll" else "off (smart) · confirms only calls & risky taps",
-                    style = JarvisTypography.statusMono.copy(fontSize = 10.sp),
-                    color = palette.secondary
-                )
-            }
-            MonochromeSwitch(
-                checked = confirmRoutineActions,
-                onCheckedChange = onToggleConfirmRoutineActions
-            )
-        }
-        HairlineDivider()
-        val integrationSummary = remember {
-            ExternalIntegrationManager.statusSummary(ExternalIntegrationCatalog.all())
-        }
-        SettingsActionRow(
-            label = "capability dashboard",
-            value = "view status",
-            onClick = onOpenCapabilityDashboard
-        )
-        HairlineDivider()
-        SettingsActionRow(
-            label = "integration manager",
-            value = "${integrationSummary.connectedCount} / ${integrationSummary.total} connected",
-            onClick = onOpenIntegrationManager
-        )
-        HairlineDivider()
-        SettingsActionRow(
-            label = "recent activity",
-            value = "last 50 actions",
-            onClick = onOpenRecentActivity
-        )
-        HairlineDivider()
-        Spacer(Modifier.height(10.dp))
-        Text(
-            text = "ROBOTIC AUDIO & BOOT",
-            style = JarvisTypography.statusMono.copy(fontSize = 10.sp, letterSpacing = 1.4.sp),
-            color = palette.cyan
-        )
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null
-                ) { onToggleSfx(!sfxEnabled) }
-                .padding(vertical = 14.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(text = "sound effects", style = JarvisTypography.bodyLight, color = palette.primary)
-            MonochromeSwitch(checked = sfxEnabled, onCheckedChange = onToggleSfx)
-        }
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null
-                ) { onToggleBootSequence(!bootSequenceEnabled) }
-                .padding(vertical = 12.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(text = "startup boot sequence", style = JarvisTypography.bodyLight, color = palette.primary)
-            MonochromeSwitch(checked = bootSequenceEnabled, onCheckedChange = onToggleBootSequence)
-        }
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null
-                ) { onToggleBootSound(!bootSoundEnabled) }
-                .padding(vertical = 12.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(text = "startup boot audio", style = JarvisTypography.bodyLight, color = palette.primary)
-            MonochromeSwitch(checked = bootSoundEnabled, onCheckedChange = onToggleBootSound)
-        }
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null
-                ) { onToggleReducedMotion(!reducedMotion) }
-                .padding(vertical = 12.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(text = "reduced motion", style = JarvisTypography.bodyLight, color = palette.primary)
-            MonochromeSwitch(checked = reducedMotion, onCheckedChange = onToggleReducedMotion)
-        }
-        SettingsActionRow(label = "profile, api vault & ai skills", value = "open", onClick = onOpenProfile)
-        HairlineDivider()
-        SettingsActionRow(label = "security center (pin & biometric)", value = "open", onClick = onOpenSecurityCenter)
-        HairlineDivider()
-        SettingsActionRow(label = "home dashboard layout", value = "customize", onClick = onOpenDashboardCustomize)
-        HairlineDivider()
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onToggleSfxMuted(!sfxMuted) }
-                .padding(vertical = 12.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(text = "mute all robotic audio", style = JarvisTypography.bodyLight, color = palette.primary)
-            MonochromeSwitch(checked = sfxMuted, onCheckedChange = onToggleSfxMuted)
-        }
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onToggleButtonSounds(!buttonSoundsEnabled) }
-                .padding(vertical = 12.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(text = "button & navigation sounds", style = JarvisTypography.bodyLight, color = palette.primary)
-            MonochromeSwitch(checked = buttonSoundsEnabled, onCheckedChange = onToggleButtonSounds)
-        }
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onToggleNotificationSounds(!notificationSoundsEnabled) }
-                .padding(vertical = 12.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(text = "notification & status sounds", style = JarvisTypography.bodyLight, color = palette.primary)
-            MonochromeSwitch(checked = notificationSoundsEnabled, onCheckedChange = onToggleNotificationSounds)
-        }
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onToggleVoiceSounds(!voiceSoundsEnabled) }
-                .padding(vertical = 12.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(text = "voice assistant cue sounds", style = JarvisTypography.bodyLight, color = palette.primary)
-            MonochromeSwitch(checked = voiceSoundsEnabled, onCheckedChange = onToggleVoiceSounds)
-        }
-        Column(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("master sound volume", style = JarvisTypography.bodyLight, color = palette.primary)
-                Text("${(sfxVolume * 100).toInt()}%", style = JarvisTypography.statusMono, color = palette.cyan)
-            }
-            Slider(
-                value = sfxVolume,
-                onValueChange = onChangeSfxVolume,
-                colors = SliderDefaults.colors(
-                    thumbColor = palette.cyan,
-                    activeTrackColor = palette.accent,
-                    inactiveTrackColor = palette.divider
-                )
-            )
-            listOf(
-                Triple(SoundCategory.STARTUP, "startup volume", startupVolume),
-                Triple(SoundCategory.BUTTON, "button volume", buttonVolume),
-                Triple(SoundCategory.NOTIFICATION, "notification volume", notificationVolume),
-                Triple(SoundCategory.VOICE, "voice cue volume", voiceVolume)
-            ).forEach { (cat, label, vol) ->
-                Row(modifier = Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(label, style = JarvisTypography.statusMono.copy(fontSize = 10.sp), color = palette.secondary)
-                    Text("${(vol * 100).toInt()}%", style = JarvisTypography.statusMono.copy(fontSize = 10.sp), color = palette.cyan)
-                }
-                Slider(
-                    value = vol,
-                    onValueChange = { onChangeCategoryVolume(cat, it) },
-                    colors = SliderDefaults.colors(
-                        thumbColor = palette.accent,
-                        activeTrackColor = palette.cyan,
-                        inactiveTrackColor = palette.divider
+
+            // 1. Appearance
+            MirahSectionHeader(title = "Appearance", subtitle = "Choose your preferred visual polarity.")
+            MirahGlassCard(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(JarvisRadii.lg), contentPadding = 16.dp) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    MirahThemeModeSelector(
+                        selectedMode = themeMode,
+                        onSelectMode = onSelectThemeMode
                     )
+                    HairlineDivider()
+                    SettingsActionRow(
+                        label = "Character Theme",
+                        value = sceneThemeTitle,
+                        onClick = onOpenThemePicker
+                    )
+                    HairlineDivider()
+                    SettingsActionRow(
+                        label = "Home Dashboard Layout",
+                        value = "Customize",
+                        onClick = onOpenDashboardCustomize
+                    )
+                }
+            }
+
+            // 2. AI Provider & Assistant
+            MirahSectionHeader(title = "AI Provider")
+            MirahGlassCard(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(JarvisRadii.lg), contentPadding = 16.dp) {
+                Column {
+                    SettingsActionRow(label = "API Key (Live Voice)", value = maskedApiKey, onClick = onOpenApiKey)
+                    HairlineDivider()
+                    SettingsToggleRow(
+                        label = "Firebase Live (Beta)",
+                        subtitle = if (useFirebaseLiveVoice) "Auto-falls back to saved API key if unavailable" else "Off (recommended) · uses your saved API key",
+                        checked = useFirebaseLiveVoice,
+                        onCheckedChange = onToggleFirebaseLiveVoice
+                    )
+                    HairlineDivider()
+                    SettingsActionRow(label = "Assistant Character", value = selectedPersona.displayName, onClick = onOpenPersonaPicker)
+                    HairlineDivider()
+                    SettingsActionRow(label = "Profile & AI Skills", value = "Open", onClick = onOpenProfile)
+                    HairlineDivider()
+                    SettingsActionRow(label = "Language", value = MemoryPolicy.languageDisplayLabel(selectedLanguage), onClick = onCycleLanguage)
+                }
+            }
+
+            // 3. Voice & Audio
+            MirahSectionHeader(title = "Voice & Audio", subtitle = "Control voice selection, robotic cues, and per-category volume.")
+            MirahGlassCard(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(JarvisRadii.lg), contentPadding = 16.dp) {
+                Column {
+                    SettingsActionRow(label = "Voice", value = selectedVoice, onClick = onOpenVoicePicker)
+                    HairlineDivider()
+                    SettingsToggleRow(label = "Wake Word", checked = wakeWordEnabled, onCheckedChange = onToggleWakeWord)
+                    HairlineDivider()
+                    SettingsToggleRow(label = "Sound Effects", checked = sfxEnabled, onCheckedChange = onToggleSfx)
+                    HairlineDivider()
+                    SettingsToggleRow(label = "Mute All Robotic Audio", checked = sfxMuted, onCheckedChange = onToggleSfxMuted)
+                    HairlineDivider()
+                    SettingsToggleRow(label = "Startup Boot Audio", checked = bootSoundEnabled, onCheckedChange = onToggleBootSound)
+                    HairlineDivider()
+                    SettingsToggleRow(label = "Button & Navigation Sounds", checked = buttonSoundsEnabled, onCheckedChange = onToggleButtonSounds)
+                    HairlineDivider()
+                    SettingsToggleRow(label = "Notification & Status Sounds", checked = notificationSoundsEnabled, onCheckedChange = onToggleNotificationSounds)
+                    HairlineDivider()
+                    SettingsToggleRow(label = "Voice Cue Sounds", checked = voiceSoundsEnabled, onCheckedChange = onToggleVoiceSounds)
+                    HairlineDivider()
+
+                    Column(modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Master Volume", style = JarvisTypography.label, color = palette.primary)
+                            Text("${(sfxVolume * 100).toInt()}%", style = JarvisTypography.label, color = palette.accent)
+                        }
+                        Slider(
+                            value = sfxVolume,
+                            onValueChange = onChangeSfxVolume,
+                            colors = SliderDefaults.colors(
+                                thumbColor = palette.accent,
+                                activeTrackColor = palette.accent,
+                                inactiveTrackColor = palette.divider
+                            )
+                        )
+                        listOf(
+                            Triple(SoundCategory.STARTUP, "Startup", startupVolume),
+                            Triple(SoundCategory.BUTTON, "Buttons", buttonVolume),
+                            Triple(SoundCategory.NOTIFICATION, "Notifications", notificationVolume),
+                            Triple(SoundCategory.VOICE, "Voice Cues", voiceVolume)
+                        ).forEach { (cat, label, vol) ->
+                            Row(modifier = Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text(label, style = JarvisTypography.caption, color = palette.secondary)
+                                Text("${(vol * 100).toInt()}%", style = JarvisTypography.caption, color = palette.accent)
+                            }
+                            Slider(
+                                value = vol,
+                                onValueChange = { onChangeCategoryVolume(cat, it) },
+                                colors = SliderDefaults.colors(
+                                    thumbColor = palette.cyan,
+                                    activeTrackColor = palette.cyan,
+                                    inactiveTrackColor = palette.divider
+                                )
+                            )
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Text("Preview Sounds", style = JarvisTypography.caption, color = palette.secondary)
+                        Spacer(Modifier.height(8.dp))
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            listOf(
+                                RoboticSoundCue.POWER_ON to "Power",
+                                RoboticSoundCue.AI_CORE_ACTIVATION to "Core",
+                                RoboticSoundCue.SCANNER to "Scan",
+                                RoboticSoundCue.SUCCESS to "Ready",
+                                RoboticSoundCue.RECOVERY_DONE to "Recover",
+                                RoboticSoundCue.SHUTDOWN to "Off"
+                            ).forEach { (cue, label) ->
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(JarvisRadii.pill))
+                                        .background(palette.surfaceElevated)
+                                        .border(1.dp, palette.accent.copy(alpha = 0.35f), RoundedCornerShape(JarvisRadii.pill))
+                                        .clickable(role = Role.Button) { onPreviewSound(cue) }
+                                        .padding(horizontal = 13.dp, vertical = 7.dp)
+                                ) {
+                                    Text(label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = palette.accent)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 4. Integrations & Phone Control
+            MirahSectionHeader(title = "Integrations")
+            MirahGlassCard(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(JarvisRadii.lg), contentPadding = 16.dp) {
+                Column {
+                    SettingsActionRow(
+                        label = "Phone Control",
+                        value = if (accessibilityOn) "ON" else "OFF",
+                        onClick = onOpenPhoneControlExplainer
+                    )
+                    HairlineDivider()
+                    SettingsActionRow(
+                        label = "Integration Manager",
+                        value = "${integrationSummary.connectedCount} / ${integrationSummary.total}",
+                        onClick = onOpenIntegrationManager
+                    )
+                    HairlineDivider()
+                    SettingsActionRow(
+                        label = "Capability Dashboard",
+                        value = "View",
+                        onClick = onOpenCapabilityDashboard
+                    )
+                    HairlineDivider()
+                    SettingsActionRow(
+                        label = "Recent Activity",
+                        value = "Last 50",
+                        onClick = onOpenRecentActivity
+                    )
+                }
+            }
+
+            // 5. Memory & Privacy
+            MirahSectionHeader(title = "Memory & Privacy")
+            MirahGlassCard(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(JarvisRadii.lg), contentPadding = 16.dp) {
+                SettingsActionRow(
+                    label = "Memory & Privacy",
+                    value = if (memoryEnabled) "ON" else "OFF",
+                    onClick = onOpenMemoryPrivacy
                 )
             }
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(bottom = 14.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            listOf(
-                RoboticSoundCue.POWER_ON to "Power",
-                RoboticSoundCue.AI_CORE_ACTIVATION to "Core",
-                RoboticSoundCue.SCANNER to "Scan",
-                RoboticSoundCue.SUCCESS to "Ready",
-                RoboticSoundCue.RECOVERY_DONE to "Recover",
-                RoboticSoundCue.SHUTDOWN to "Off"
-            ).forEach { (cue, label) ->
-                Text(
-                    text = label,
-                    style = JarvisTypography.statusMono.copy(fontSize = 9.sp, letterSpacing = 0.4.sp),
-                    color = palette.cyan,
-                    modifier = Modifier
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null
-                        ) { onPreviewSound(cue) }
-                        .padding(horizontal = 8.dp, vertical = 6.dp)
-                )
+
+            // 6. Security
+            MirahSectionHeader(title = "Security")
+            MirahGlassCard(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(JarvisRadii.lg), contentPadding = 16.dp) {
+                Column {
+                    SettingsActionRow(label = "Security Center (PIN & Biometric)", value = "Open", onClick = onOpenSecurityCenter)
+                    HairlineDivider()
+                    SettingsToggleRow(
+                        label = "Always Confirm Actions",
+                        subtitle = if (confirmRoutineActions) "Asks before every tap, open & scroll" else "Smart · confirms calls & sensitive actions",
+                        checked = confirmRoutineActions,
+                        onCheckedChange = onToggleConfirmRoutineActions
+                    )
+                }
             }
+
+            // 7. Accessibility & Notifications
+            MirahSectionHeader(title = "Accessibility & Boot")
+            MirahGlassCard(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(JarvisRadii.lg), contentPadding = 16.dp) {
+                Column {
+                    SettingsToggleRow(label = "Startup Boot Sequence", checked = bootSequenceEnabled, onCheckedChange = onToggleBootSequence)
+                    HairlineDivider()
+                    SettingsToggleRow(
+                        label = "Reduced Motion",
+                        subtitle = "Minimizes continuous animations for comfort & battery",
+                        checked = reducedMotion,
+                        onCheckedChange = onToggleReducedMotion
+                    )
+                }
+            }
+
+            // 8. About Mirah AI
+            MirahSectionHeader(title = "About Mirah AI")
+            MirahGlassCard(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(JarvisRadii.lg), contentPadding = 16.dp) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(AssistantIdentity.DEFAULT.brandName, style = JarvisTypography.sectionTitle, color = palette.primary)
+                    Text(
+                        text = "Version ${AssistantIdentity.DEFAULT.versionName} · ${AssistantIdentity.DEFAULT.packageName}",
+                        style = JarvisTypography.bodyMuted,
+                        color = palette.secondary
+                    )
+                    Text(
+                        text = "Your personal AI companion with natural voice, luxury glass UI, and device-local privacy controls.",
+                        style = JarvisTypography.caption,
+                        color = palette.muted
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(14.dp))
         }
-        HairlineDivider()
     }
 }
 
@@ -481,21 +399,57 @@ private fun SettingsActionRow(
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
+                role = Role.Button,
                 onClick = onClick
             )
-            .padding(vertical = 22.dp),
+            .padding(vertical = 14.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
             text = label,
-            style = JarvisTypography.bodyLight,
-            color = palette.primary
+            style = JarvisTypography.bodyLight.copy(fontSize = 15.sp, fontWeight = FontWeight.Medium),
+            color = palette.primary,
+            modifier = Modifier.weight(1f).padding(end = 12.dp)
         )
         Text(
             text = value,
-            style = JarvisTypography.statusMono,
+            style = JarvisTypography.label,
             color = palette.accent
         )
+    }
+}
+
+@Composable
+private fun SettingsToggleRow(
+    label: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    subtitle: String? = null
+) {
+    val palette = LocalJarvisPalette.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                role = Role.Switch
+            ) { onCheckedChange(!checked) }
+            .padding(vertical = 13.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = label,
+                style = JarvisTypography.bodyLight.copy(fontSize = 15.sp, fontWeight = FontWeight.Medium),
+                color = palette.primary
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Text(text = subtitle, style = JarvisTypography.caption, color = palette.secondary)
+            }
+        }
+        MonochromeSwitch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }

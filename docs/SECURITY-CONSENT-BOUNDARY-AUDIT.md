@@ -1,4 +1,4 @@
-# Security & Consent Boundary Audit — Mirah AI v1.3.0
+# Security & Consent Boundary Audit — Mirah AI v1.4.0
 
 ## Resolved Findings (Phase 1–3)
 - **Model-controlled consent removed**: `ToolDispatchGuard` and `OneShotApprovalGate` enforce trusted UI-layer, single-use, expiring (30s default) approval bound to exact tool name and argument snapshot. `MainActivity`, `JarvisController`, `LiveVoiceSession`, and `ToolDispatcher` are wired together.

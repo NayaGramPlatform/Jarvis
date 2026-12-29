@@ -1,6 +1,6 @@
 # Mirah AI — Implementation Status
 
-Current source version: `1.3.0` (`versionCode = 14`)
+Current source version: `1.4.0` (`versionCode = 15`)
 Package ID: `org.nayagram.mirahai`
 Target branch: `JMasterT`
 
@@ -38,3 +38,10 @@ Target branch: `JMasterT`
 - **Self-Recovery & Sound Engine (`RecoveryPolicy.kt`, `RoboticSoundSynthesizer.kt`)**: Added bounded transient reconnect backoff (max 3 attempts: 600ms, 1400ms, 2800ms), never retrying auth/permission/quota/destructive actions automatically; added `RECOVERY_DONE` cue (18 synthesized cues total) and per-category volume sliders in `SettingsScreen.kt`.
 - **Google Play Console Warnings Remediation**: Enabled `isMinifyEnabled = true`, `isShrinkResources = true`, added `app/proguard-rules.pro`, added `ndk { debugSymbolLevel = "SYMBOL_TABLE" }`, and archived `mapping.txt` in `.github/workflows/android-release.yml`. Note: pre-stripped upstream native `.so` libraries (`vosk`/`jna`) may still show an informational Play Console note.
 - **Voice Continuity & Smooth Audio Fixes (`v1.3.0`, `versionCode = 14`)**: Added `LiveConversationMemory` capturing both `inputAudioTranscription` and `outputAudioTranscription` across reconnects, voice/persona switches, and new calls; extended silence timeout from 10s to 45s and VAD pause from 600ms to 800ms; removed redundant connect chime; disabled AGC to cut echo pumping; added smart built-in-speaker echo-tail gating (full-duplex preserved on headsets); upgraded `PcmPlayer` to a smoother ~500 ms buffer with 10 ms click-free fade-in; deduplicated WebSocket close callbacks; upgraded persona prompts to warm human-style conversation.
+
+## Phase 5 Update (`v1.4.0`, `versionCode = 15`)
+
+- **Bright Luxury Glassmorphism Design System**: Default `ThemeMode.LIGHT` (with `DARK` and `SYSTEM` options) featuring Soft White, Ice Blue, Royal Blue, Neon Cyan, Emerald, and subtle Lavender glass surfaces (`JarvisTheme.kt`, `GlassComponents.kt`, `ThemeMode.kt`).
+- **Chat UI Redesign & Error Banner Fix (`FirebaseChatScreen.kt`)**: Rounded asymmetric conversation bubbles, interactive `বাংলা | EN | Auto` switcher, suggestion chips, smart auto-scroll, floating keyboard-safe glass composer, and height-capped dismissible error banner preventing long errors from crushing the message list.
+- **Natural Organic Neural Brain (`NeuralBrainScreen.kt`)**: Dual cerebral hemispheres sculpted with smooth cubic-Bézier contours, folded gyri/sulci ridges, corpus callosum bridges, curved synaptic pathways with live electrical pulses reacting to `NeuralCoreState` and `audioLevel`, plus tappable real memory nodes.
+- **Redesigned Home, Profile, Settings, Assistants & Themes**: Unified frosted glass hierarchy, readable SansSerif typography, `Light | Dark | System` selector, and clean dynamic system bars.

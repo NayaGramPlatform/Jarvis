@@ -56,7 +56,12 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
@@ -105,14 +110,15 @@ import org.nayagram.mirahai.data.JarvisPreferences
 import org.nayagram.mirahai.data.MirahMemoryStore
 import org.nayagram.mirahai.firebase.DirectGeminiChatClient
 import org.nayagram.mirahai.firebase.FirebaseChatSession
-import org.nayagram.mirahai.ui.components.Jarvis3DButton
-import org.nayagram.mirahai.ui.components.Jarvis3DPill
-import org.nayagram.mirahai.ui.components.Jarvis3DStyles
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import org.nayagram.mirahai.firebase.FirebaseGeminiClient
+import org.nayagram.mirahai.ui.components.MirahGlassBackground
+import org.nayagram.mirahai.ui.components.MirahGlassCard
+import org.nayagram.mirahai.ui.components.MirahIconCircleButton
+import org.nayagram.mirahai.ui.components.MirahPrimaryButton
+import org.nayagram.mirahai.ui.components.MirahSecondaryButton
+import org.nayagram.mirahai.ui.theme.JarvisRadii
 import org.nayagram.mirahai.ui.theme.JarvisTypography
-import androidx.compose.runtime.CompositionLocalProvider
-import org.nayagram.mirahai.ui.theme.DarkJarvisPalette
 import org.nayagram.mirahai.ui.theme.LocalJarvisPalette
 import java.util.Locale
 
@@ -464,6 +470,9 @@ fun FirebaseChatScreen(
         busy = true
 
         activeJob = scope.launch {
+            if (appendUserBubble && messages.isNotEmpty()) {
+                listState.animateScrollToItem(messages.lastIndex)
+            }
             val response = StringBuilder()
             try {
                 if (appendUserBubble) {
@@ -490,7 +499,10 @@ fun FirebaseChatScreen(
                                 sourceLabel = "Firebase AI",
                                 actionDetail = if (attachment != null) "Processed attachment via Firebase AI Logic" else "Streamed via Firebase AI Logic"
                             )
-                            if (messages.isNotEmpty()) listState.animateScrollToItem(messages.lastIndex)
+                            val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+                            if (messages.isNotEmpty() && lastVisible >= messages.lastIndex - 2) {
+                                listState.scrollToItem(messages.lastIndex)
+                            }
                         }
                     } catch (e: CancellationException) {
                         throw e
@@ -521,7 +533,10 @@ fun FirebaseChatScreen(
                             sourceLabel = "Direct Gemini REST",
                             actionDetail = "Answered via user-configured Gemini API key fallback"
                         )
-                        if (messages.isNotEmpty()) listState.animateScrollToItem(messages.lastIndex)
+                        val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+                        if (messages.isNotEmpty() && lastVisible >= messages.lastIndex - 2) {
+                            listState.animateScrollToItem(messages.lastIndex)
+                        }
                     } else if (firebaseError != null) {
                         throw firebaseError
                     }
@@ -579,154 +594,194 @@ fun FirebaseChatScreen(
 
     var expandedDetailId by remember { mutableStateOf<Long?>(null) }
 
-    // Brighter Jarvis identity palette (Royal Blue, Neon Cyan, Emerald Green, Deep Navy contrast)
-    val bgBrush = Brush.verticalGradient(
-        listOf(Color(0xFF0A244D), Color(0xFF103468), Color(0xFF091E3F))
-    )
-    val panelColor = Color(0xFF0D2C59).copy(alpha = 0.90f)
-    val borderColor = Color(0xFF38BDF8).copy(alpha = 0.48f)
+    val isBangla = preferredLanguage == "bn"
+    val canSend = (client != null || !prefs.getApiKey().isNullOrBlank()) && !busy && historyReady
+    val userBubbleShape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp, bottomStart = 22.dp, bottomEnd = 6.dp)
+    val aiBubbleShape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp, bottomStart = 6.dp, bottomEnd = 22.dp)
+    val outerShadow = if (palette.isDark) Color.Black.copy(alpha = 0.25f) else palette.accent.copy(alpha = 0.08f)
 
-    CompositionLocalProvider(LocalJarvisPalette provides DarkJarvisPalette) {
+    MirahGlassBackground(modifier = Modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .background(bgBrush)
                 .safeDrawingPadding()
                 .imePadding()
-                .padding(horizontal = 14.dp, vertical = 10.dp),
+                .padding(horizontal = 14.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            // Luminous Jarvis Chat Header Card
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(22.dp))
-                    .background(panelColor)
-                    .border(1.2.dp, borderColor, RoundedCornerShape(22.dp))
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+            // Luxury Frosted Glass Chat Header
+            MirahGlassCard(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(JarvisRadii.xl),
+                contentPadding = 12.dp,
+                elevation = 8.dp
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(
-                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.weight(1f)
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
+                        MirahIconCircleButton(
+                            label = "←",
+                            size = 44.dp,
+                            tint = palette.primary,
+                            onClick = {
+                                ttsHolder.value?.stop()
+                                speechRecognizer?.cancel()
+                                onBack()
+                            }
+                        )
                         Image(
                             painter = painterResource(id = R.drawable.mirah_logo),
-                            contentDescription = "Mirah AI logo",
+                            contentDescription = "Mirah AI avatar",
                             contentScale = ContentScale.Crop,
                             modifier = Modifier
-                                .size(44.dp)
+                                .size(42.dp)
                                 .clip(CircleShape)
-                                .border(2.dp, Color(0xFF22D3EE), CircleShape)
+                                .border(2.dp, Brush.linearGradient(listOf(palette.accent, palette.cyan)), CircleShape)
                         )
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(1.dp)
+                        ) {
                             Text(
                                 text = selectedPersona.displayName,
-                                style = JarvisTypography.titleLight.copy(fontSize = 19.sp),
-                                color = Color(0xFFF8FAFC),
+                                style = JarvisTypography.titleLight.copy(fontSize = 18.sp),
+                                color = palette.primary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(8.dp)
+                                        .clip(CircleShape)
+                                        .background(if (busy) palette.lavender else palette.emerald)
+                                )
+                                Text(
+                                    text = if (busy) {
+                                        if (isBangla) "উত্তর লিখছে…" else "Thinking…"
+                                    } else {
+                                        if (isBangla) "সাহায্যের জন্য প্রস্তুত" else "Ready to chat"
+                                    },
+                                    style = JarvisTypography.caption,
+                                    color = palette.secondary,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                        // Language pill toggle (বাংলা | EN | Auto)
+                        Box(
+                            modifier = Modifier
+                                .heightIn(min = 38.dp)
+                                .clip(RoundedCornerShape(JarvisRadii.pill))
+                                .background(
+                                    if (palette.isDark) palette.surfaceElevated else Color(0xFFE6EFFB)
+                                )
+                                .border(1.dp, palette.divider, RoundedCornerShape(JarvisRadii.pill))
+                                .clickable(role = Role.Button) {
+                                    val next = when (preferredLanguage) {
+                                        "bn" -> "en"
+                                        "en" -> "auto"
+                                        else -> "bn"
+                                    }
+                                    prefs.setLanguage(next)
+                                    statusNotice = when (next) {
+                                        "bn" -> "ভাষা: বাংলা"
+                                        "en" -> "Language: English"
+                                        else -> "Language: Auto (বাংলা / EN)"
+                                    }
+                                }
+                                .padding(horizontal = 11.dp, vertical = 7.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
                             Text(
-                                text = "PERSONAL AI · ${if (busy) "THINKING" else "READY"}",
-                                style = JarvisTypography.statusMono.copy(fontSize = 10.sp, letterSpacing = 1.0.sp),
-                                color = if (busy) Color(0xFFFBBF24) else Color(0xFF22D3EE),
-                                maxLines = 1
+                                text = when (preferredLanguage) {
+                                    "bn" -> "বাংলা"
+                                    "en" -> "EN"
+                                    else -> "বাং/EN"
+                                },
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = palette.accent
                             )
                         }
                     }
-                    Text(
-                        text = "বাংলা · EN",
-                        style = JarvisTypography.statusMono.copy(fontSize = 10.sp, letterSpacing = 0.8.sp),
-                        color = Color(0xFFBAE6FD)
-                    )
-                }
 
-                // 3D Action Navigation Row (48dp min touch targets)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Jarvis3DPill(
-                        text = "← Back",
-                        style = Jarvis3DStyles.Navigation3D,
-                        enabled = !busy,
-                        fontSize = 12.sp,
-                        accessibilityLabel = "Go back to home screen",
-                        onClick = {
-                            ttsHolder.value?.stop()
-                            speechRecognizer?.cancel()
-                            onBack()
-                        },
-                        modifier = Modifier.weight(0.95f)
-                    )
-                    Jarvis3DPill(
-                        text = "History",
-                        style = Jarvis3DStyles.Secondary3D,
-                        enabled = !busy && historyReady,
-                        fontSize = 12.sp,
-                        accessibilityLabel = "Open chat history",
-                        onClick = {
-                            scope.launch {
-                                historyItems = historyStore.listConversations()
-                                showHistory = true
+                    // Clean History + New Chat Row
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        MirahSecondaryButton(
+                            text = if (isBangla) "চ্যাট ইতিহাস" else "History",
+                            modifier = Modifier.weight(1f).heightIn(min = 42.dp),
+                            onClick = {
+                                if (!busy && historyReady) {
+                                    scope.launch {
+                                        historyItems = historyStore.listConversations()
+                                        showHistory = true
+                                    }
+                                }
                             }
-                        },
-                        modifier = Modifier.weight(1.0f)
-                    )
-                    Jarvis3DPill(
-                        text = "＋ New",
-                        style = Jarvis3DStyles.Primary3D,
-                        enabled = !busy && historyReady,
-                        fontSize = 12.sp,
-                        accessibilityLabel = "Start a new conversation",
-                        onClick = {
-                            activeJob?.cancel()
-                            activeJob = null
-                            busy = false
-                            ttsHolder.value?.stop()
-                            messages.clear()
-                            input = ""
-                            pendingAttachment = null
-                            error = null
-                            statusNotice = null
-                            lastFailedPrompt = null
-                            lastFailedAttachment = null
-                            expandedDetailId = null
-                            historyReady = false
-                            session = client?.newConversation()
-                            scope.launch {
-                                conversationId = historyStore.newConversationId()
-                                historyItems = historyStore.listConversations()
-                                historyReady = true
+                        )
+                        MirahPrimaryButton(
+                            text = if (isBangla) "＋ নতুন চ্যাট" else "＋ New Chat",
+                            modifier = Modifier.weight(1f).heightIn(min = 42.dp),
+                            enabled = !busy && historyReady,
+                            onClick = {
+                                activeJob?.cancel()
+                                activeJob = null
+                                busy = false
+                                ttsHolder.value?.stop()
+                                messages.clear()
+                                input = ""
+                                pendingAttachment = null
+                                error = null
+                                statusNotice = null
+                                lastFailedPrompt = null
+                                lastFailedAttachment = null
+                                expandedDetailId = null
+                                historyReady = false
+                                session = client?.newConversation()
+                                scope.launch {
+                                    conversationId = historyStore.newConversationId()
+                                    historyItems = historyStore.listConversations()
+                                    historyReady = true
+                                }
                             }
-                        },
-                        modifier = Modifier.weight(1.05f)
-                    )
+                        )
+                    }
                 }
             }
 
             if (client == null && prefs.getApiKey().isNullOrBlank()) {
-                Box(
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(Color(0xFF7F1D1D).copy(alpha = 0.85f))
-                        .border(1.dp, Color(0xFFFB7185), RoundedCornerShape(14.dp))
-                        .padding(12.dp)
+                        .heightIn(max = 88.dp)
+                        .clip(RoundedCornerShape(JarvisRadii.md))
+                        .background(palette.errorSurface)
+                        .border(1.dp, palette.error.copy(alpha = 0.55f), RoundedCornerShape(JarvisRadii.md))
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        "Firebase বা Gemini API Key কনফিগার করা হয়নি। Settings → API key থেকে কী যোগ করুন।",
-                        color = Color(0xFFFFE4E6),
-                        fontSize = 14.sp,
-                        lineHeight = 20.sp
+                        text = if (isBangla) {
+                            "Firebase বা Gemini API Key কনফিগার করা হয়নি। Settings → API Vault থেকে কী যোগ করুন।"
+                        } else {
+                            "Firebase or Gemini API Key is not configured. Add a key in Settings → API Vault."
+                        },
+                        color = palette.error,
+                        fontSize = 13.sp,
+                        lineHeight = 18.sp,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
@@ -737,110 +792,180 @@ fun FirebaseChatScreen(
                     .weight(1f)
                     .fillMaxWidth(),
                 state = listState,
-                contentPadding = PaddingValues(vertical = 4.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                contentPadding = PaddingValues(top = 4.dp, bottom = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 if (messages.isEmpty()) {
                     item {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(24.dp))
-                                .background(
-                                    Brush.linearGradient(
-                                        listOf(Color(0xFF123A72), Color(0xFF1A4F94), Color(0xFF0E2B57))
-                                    )
-                                )
-                                .border(1.3.dp, Color(0xFF38BDF8).copy(alpha = 0.58f), RoundedCornerShape(24.dp))
-                                .padding(22.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        MirahGlassCard(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(JarvisRadii.xl),
+                            contentPadding = 22.dp,
+                            elevation = 10.dp
                         ) {
-                            Text(
-                                "✦  READY WHEN YOU ARE",
-                                style = JarvisTypography.statusMono.copy(fontSize = 11.sp),
-                                color = Color(0xFF22D3EE)
-                            )
-                            Text(
-                                "${selectedPersona.displayName} প্রস্তুত আছে",
-                                style = JarvisTypography.titleLight.copy(fontSize = 24.sp),
-                                color = Color(0xFFF8FAFC)
-                            )
-                            Text(
-                                "বাংলা, English বা Banglish-এ প্রশ্ন করুন। ছবি, স্ক্রিনশট বা PDF যুক্ত করতে পারেন, অথবা ভয়েস বাটনে ট্যাপ করে কথা বলুন।",
-                                fontSize = 15.sp,
-                                lineHeight = 23.sp,
-                                color = Color(0xFFE0F2FE)
-                            )
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(68.dp)
+                                        .shadow(
+                                            elevation = 10.dp,
+                                            shape = CircleShape,
+                                            ambientColor = palette.cyan.copy(alpha = 0.35f),
+                                            spotColor = palette.accent.copy(alpha = 0.35f)
+                                        )
+                                        .clip(CircleShape)
+                                        .background(Brush.linearGradient(listOf(palette.accent, palette.cyan)))
+                                        .padding(3.dp)
+                                ) {
+                                    Image(
+                                        painter = painterResource(id = R.drawable.mirah_logo),
+                                        contentDescription = "Mirah AI",
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize().clip(CircleShape)
+                                    )
+                                }
+                                Text(
+                                    text = if (isBangla) {
+                                        "${selectedPersona.displayName} আপনার জন্য প্রস্তুত"
+                                    } else {
+                                        "Hi, I'm ${selectedPersona.displayName}"
+                                    },
+                                    style = JarvisTypography.titleLight.copy(fontSize = 22.sp),
+                                    color = palette.primary,
+                                    textAlign = TextAlign.Center
+                                )
+                                Text(
+                                    text = if (isBangla) {
+                                        "বাংলা, English বা Banglish-এ প্রশ্ন করুন। ছবি বা PDF যুক্ত করুন, অথবা মাইক্রোফোনে কথা বলুন।"
+                                    } else {
+                                        "Ask anything in English, বাংলা, or Banglish. Attach images or PDFs, or tap the mic to speak."
+                                    },
+                                    style = JarvisTypography.bodyMuted,
+                                    color = palette.secondary,
+                                    textAlign = TextAlign.Center
+                                )
+                                FlowRow(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    val suggestions = if (isBangla) {
+                                        listOf("আজকের কাজের প্ল্যান দাও", "একটি সুন্দর ইমেইল লিখে দাও", "ছবি বিশ্লেষণ করতে সাহায্য করো")
+                                    } else {
+                                        listOf("Plan my day clearly", "Draft a polite email", "Explain a photo or PDF")
+                                    }
+                                    suggestions.forEach { suggestion ->
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(JarvisRadii.pill))
+                                                .background(if (palette.isDark) palette.surfaceElevated else Color.White.copy(alpha = 0.92f))
+                                                .border(1.dp, palette.accent.copy(alpha = 0.30f), RoundedCornerShape(JarvisRadii.pill))
+                                                .clickable(enabled = canSend) { input = suggestion }
+                                                .padding(horizontal = 14.dp, vertical = 9.dp)
+                                        ) {
+                                            Text(
+                                                text = suggestion,
+                                                fontSize = 13.sp,
+                                                fontWeight = FontWeight.Medium,
+                                                color = palette.accent
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
 
-                items(messages, key = { it.id }) { item ->
+                itemsIndexed(messages, key = { _, item -> item.id }) { index, item ->
                     val isExpanded = expandedDetailId == item.id
+                    val prevSameSender = index > 0 && messages[index - 1].isUser == item.isUser
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = if (item.isUser) Arrangement.End else Arrangement.Start
+                        horizontalArrangement = if (item.isUser) Arrangement.End else Arrangement.Start,
+                        verticalAlignment = Alignment.Bottom
                     ) {
+                        if (!item.isUser) {
+                            if (!prevSameSender) {
+                                Image(
+                                    painter = painterResource(id = R.drawable.mirah_logo),
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .size(30.dp)
+                                        .clip(CircleShape)
+                                        .border(1.2.dp, palette.cyan.copy(alpha = 0.65f), CircleShape)
+                                )
+                            } else {
+                                Spacer(modifier = Modifier.size(30.dp))
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                        }
+
                         Column(
                             modifier = Modifier
-                                .fillMaxWidth(0.92f)
-                                .clip(
-                                    RoundedCornerShape(
-                                        topStart = 20.dp,
-                                        topEnd = 20.dp,
-                                        bottomStart = if (item.isUser) 20.dp else 6.dp,
-                                        bottomEnd = if (item.isUser) 6.dp else 20.dp
-                                    )
+                                .fillMaxWidth(if (item.isUser) 0.84f else 0.88f)
+                                .shadow(
+                                    elevation = if (item.isUser) 6.dp else 5.dp,
+                                    shape = if (item.isUser) userBubbleShape else aiBubbleShape,
+                                    ambientColor = if (item.isUser) palette.accent.copy(alpha = 0.28f) else outerShadow,
+                                    spotColor = if (item.isUser) palette.accent.copy(alpha = 0.28f) else outerShadow
                                 )
+                                .clip(if (item.isUser) userBubbleShape else aiBubbleShape)
                                 .background(
                                     if (item.isUser) {
-                                        Brush.linearGradient(listOf(Color(0xFF2563EB), Color(0xFF1D4ED8)))
+                                        Brush.linearGradient(listOf(palette.accent, palette.cyan))
                                     } else {
-                                        Brush.linearGradient(listOf(Color(0xFF0F3263), Color(0xFF0B254A)))
+                                        Brush.linearGradient(
+                                            listOf(
+                                                palette.glassSurface,
+                                                if (palette.isDark) palette.surfaceElevated.copy(alpha = 0.86f) else Color.White.copy(alpha = 0.94f)
+                                            )
+                                        )
                                     }
                                 )
                                 .border(
-                                    width = 1.2.dp,
-                                    color = if (item.isUser) Color(0xFF93C5FD) else Color(0xFF22D3EE).copy(alpha = 0.45f),
-                                    shape = RoundedCornerShape(
-                                        topStart = 20.dp,
-                                        topEnd = 20.dp,
-                                        bottomStart = if (item.isUser) 20.dp else 6.dp,
-                                        bottomEnd = if (item.isUser) 6.dp else 20.dp
-                                    )
+                                    width = 1.dp,
+                                    color = if (item.isUser) Color.White.copy(alpha = 0.35f) else palette.glassBorder,
+                                    shape = if (item.isUser) userBubbleShape else aiBubbleShape
                                 )
-                                .padding(horizontal = 16.dp, vertical = 13.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                                .padding(horizontal = 15.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            // Clear sender header + optional expandable source badge
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = if (item.isUser) "YOU" else selectedPersona.displayName,
-                                    style = JarvisTypography.statusMono.copy(fontSize = 10.sp, letterSpacing = 1.1.sp),
-                                    color = if (item.isUser) Color(0xFFDBEAFE) else Color(0xFF22D3EE)
-                                )
-                                if (!item.isUser && !item.sourceLabel.isNullOrBlank()) {
+                            if (!prevSameSender || (!item.isUser && !item.sourceLabel.isNullOrBlank())) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
                                     Text(
-                                        text = "${item.sourceLabel} ${if (isExpanded) "▴" else "▾"}",
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = Color(0xFFBAE6FD),
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(8.dp))
-                                            .background(Color(0xFF1E4A85).copy(alpha = 0.7f))
-                                            .clickable {
-                                                expandedDetailId = if (isExpanded) null else item.id
-                                            }
-                                            .semantics {
-                                                role = Role.Button
-                                                contentDescription = "Toggle response details"
-                                            }
-                                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                                        text = if (item.isUser) (if (isBangla) "আপনি" else "You") else selectedPersona.displayName,
+                                        style = JarvisTypography.caption.copy(fontWeight = FontWeight.SemiBold),
+                                        color = if (item.isUser) Color.White.copy(alpha = 0.88f) else palette.accent
                                     )
+                                    if (!item.isUser && !item.sourceLabel.isNullOrBlank()) {
+                                        Text(
+                                            text = "${item.sourceLabel} ${if (isExpanded) "▴" else "▾"}",
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            color = palette.secondary,
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(JarvisRadii.pill))
+                                                .background(if (palette.isDark) palette.backgroundMid else palette.surfaceElevated)
+                                                .clickable {
+                                                    expandedDetailId = if (isExpanded) null else item.id
+                                                }
+                                                .semantics {
+                                                    role = Role.Button
+                                                    contentDescription = "Toggle response details"
+                                                }
+                                                .padding(horizontal = 8.dp, vertical = 3.dp)
+                                        )
+                                    }
                                 }
                             }
 
@@ -849,26 +974,33 @@ fun FirebaseChatScreen(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(10.dp))
-                                        .background(Color(0xFF071A36))
-                                        .border(1.dp, Color(0xFF38BDF8).copy(alpha = 0.3f), RoundedCornerShape(10.dp))
+                                        .background(if (palette.isDark) palette.background else palette.surfaceElevated)
+                                        .border(1.dp, palette.divider, RoundedCornerShape(10.dp))
                                         .padding(10.dp)
                                 ) {
                                     Text(
                                         text = item.actionDetail.orEmpty(),
                                         fontSize = 12.sp,
                                         lineHeight = 17.sp,
-                                        color = Color(0xFFBAE6FD)
+                                        color = palette.secondary
                                     )
                                 }
                             }
 
                             item.attachmentLabel?.let { label ->
-                                Text(
-                                    text = "Attached: $label",
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = Color(0xFF7DD3FC)
-                                )
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(if (item.isUser) Color.White.copy(alpha = 0.20f) else palette.surfaceElevated)
+                                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                                ) {
+                                    Text(
+                                        text = "📎 $label",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = if (item.isUser) Color.White else palette.accent
+                                    )
+                                }
                             }
 
                             if (item.text.isBlank() && busy && !item.isUser) {
@@ -884,37 +1016,40 @@ fun FirebaseChatScreen(
                                 MarkdownMessageContent(item.text)
                             }
 
-                            // Accessible 48dp touch-target message actions
                             if (item.text.isNotBlank()) {
                                 FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
                                 ) {
                                     ChatActionChip(
-                                        label = "Copy",
-                                        color = if (item.isUser) Color(0xFFDBEAFE) else Color(0xFF22D3EE),
+                                        label = if (isBangla) "কপি" else "Copy",
+                                        color = if (item.isUser) Color.White.copy(alpha = 0.92f) else palette.accent,
                                         onClick = {
                                             clipboard.setText(AnnotatedString(item.text))
-                                            statusNotice = "Copied to clipboard."
-                                        }
-                                    )
-                                    ChatActionChip(
-                                        label = "Share",
-                                        color = if (item.isUser) Color(0xFFDBEAFE) else Color(0xFFBAE6FD),
-                                        onClick = {
-                                            val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                                                type = "text/plain"
-                                                putExtra(Intent.EXTRA_TEXT, item.text)
-                                            }
-                                            runCatching {
-                                                context.startActivity(Intent.createChooser(sendIntent, "Share via"))
-                                            }.onFailure { error = "No app available to share text." }
+                                            statusNotice = if (isBangla) "কপি হয়েছে।" else "Copied to clipboard."
                                         }
                                     )
                                     if (!item.isUser) {
                                         ChatActionChip(
-                                            label = if (speakingMessageId == item.id) "Stop Voice" else "Listen",
-                                            color = if (speakingMessageId == item.id) Color(0xFFFB7185) else Color(0xFF34D399),
+                                            label = if (isBangla) "শেয়ার" else "Share",
+                                            color = palette.secondary,
+                                            onClick = {
+                                                val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                                    type = "text/plain"
+                                                    putExtra(Intent.EXTRA_TEXT, item.text)
+                                                }
+                                                runCatching {
+                                                    context.startActivity(Intent.createChooser(sendIntent, "Share via"))
+                                                }.onFailure { error = "No app available to share text." }
+                                            }
+                                        )
+                                        ChatActionChip(
+                                            label = if (speakingMessageId == item.id) {
+                                                if (isBangla) "থামান" else "Stop"
+                                            } else {
+                                                if (isBangla) "শুনুন" else "Listen"
+                                            },
+                                            color = if (speakingMessageId == item.id) palette.error else palette.emerald,
                                             onClick = { speakMessage(item) }
                                         )
                                     }
@@ -931,181 +1066,259 @@ fun FirebaseChatScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(14.dp))
-                        .background(panelColor)
-                        .border(1.2.dp, Color(0xFF22D3EE), RoundedCornerShape(14.dp))
-                        .padding(horizontal = 14.dp, vertical = 6.dp),
+                        .background(palette.glassSurface)
+                        .border(1.2.dp, palette.cyan.copy(alpha = 0.6f), RoundedCornerShape(14.dp))
+                        .padding(horizontal = 14.dp, vertical = 4.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        "${if (att.isImage) "Image" else "Document"}: ${att.displayName}",
+                        text = "${if (att.isImage) "🖼" else "📄"} ${att.displayName}",
                         fontSize = 14.sp,
-                        color = Color(0xFFF8FAFC),
+                        color = palette.primary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
                     )
                     TextButton(
                         onClick = { pendingAttachment = null },
-                        modifier = Modifier.heightIn(min = 48.dp)
+                        modifier = Modifier.heightIn(min = 44.dp)
                     ) {
-                        Text("Remove", color = Color(0xFFFB7185), fontWeight = FontWeight.SemiBold)
+                        Text(if (isBangla) "বাদ দিন" else "Remove", color = palette.error, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
 
             statusNotice?.let {
-                Text(it, fontSize = 13.sp, color = Color(0xFF22D3EE), modifier = Modifier.padding(horizontal = 4.dp))
+                Text(
+                    text = it,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = palette.emerald,
+                    modifier = Modifier.padding(horizontal = 6.dp)
+                )
             }
 
+            // Compact, height-capped dismissible error banner (prevents crushing the chat list!)
             error?.let { errText ->
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .heightIn(max = 112.dp)
                         .clip(RoundedCornerShape(14.dp))
-                        .background(Color(0xFF7F1D1D).copy(alpha = 0.85f))
-                        .border(1.dp, Color(0xFFFB7185), RoundedCornerShape(14.dp))
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                        .background(palette.errorSurface)
+                        .border(1.dp, palette.error.copy(alpha = 0.55f), RoundedCornerShape(14.dp))
+                        .padding(start = 12.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Text(
-                        errText,
-                        color = Color(0xFFFFE4E6),
-                        fontSize = 14.sp,
-                        lineHeight = 20.sp,
+                        text = errText,
+                        color = palette.error,
+                        fontSize = 13.sp,
+                        lineHeight = 18.sp,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
                     )
                     lastFailedPrompt?.let { retryPrompt ->
-                        Spacer(Modifier.width(8.dp))
-                        Jarvis3DPill(
-                            text = "Retry",
-                            style = Jarvis3DStyles.Destructive3D,
-                            fontSize = 12.sp,
-                            onClick = { executeStream(retryPrompt, lastFailedAttachment, appendUserBubble = false) }
-                        )
+                        Box(
+                            modifier = Modifier
+                                .heightIn(min = 36.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(palette.error)
+                                .clickable(role = Role.Button) {
+                                    executeStream(retryPrompt, lastFailedAttachment, appendUserBubble = false)
+                                }
+                                .padding(horizontal = 12.dp, vertical = 7.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = if (isBangla) "আবার" else "Retry",
+                                color = Color.White,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .clickable(role = Role.Button) { error = null }
+                            .semantics { contentDescription = "Dismiss error" },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("✕", color = palette.error, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }
 
             if (busy) {
                 Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     CircularProgressIndicator(
-                        modifier = Modifier.size(22.dp),
-                        strokeWidth = 2.5.dp,
-                        color = Color(0xFF22D3EE)
+                        modifier = Modifier.size(18.dp),
+                        strokeWidth = 2.2.dp,
+                        color = palette.accent
                     )
-                    Text("Generating reply…", fontSize = 13.sp, color = Color(0xFFBAE6FD))
+                    Text(
+                        text = if (isBangla) "উত্তর তৈরি হচ্ছে…" else "Generating reply…",
+                        fontSize = 13.sp,
+                        color = palette.secondary
+                    )
                     Spacer(Modifier.weight(1f))
-                    Jarvis3DPill(
-                        text = "■ Stop",
-                        style = Jarvis3DStyles.Destructive3D,
-                        fontSize = 12.sp,
-                        onClick = { activeJob?.cancel() }
-                    )
+                    Box(
+                        modifier = Modifier
+                            .heightIn(min = 36.dp)
+                            .clip(RoundedCornerShape(JarvisRadii.pill))
+                            .background(palette.errorSurface)
+                            .border(1.dp, palette.error.copy(alpha = 0.5f), RoundedCornerShape(JarvisRadii.pill))
+                            .clickable(role = Role.Button) { activeJob?.cancel() }
+                            .padding(horizontal = 14.dp, vertical = 6.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = if (isBangla) "■ থামান" else "■ Stop",
+                            color = palette.error,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
                 }
             } else if (messages.any { it.isUser }) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End
                 ) {
-                    Jarvis3DPill(
-                        text = "↻ Regenerate",
-                        style = Jarvis3DStyles.Secondary3D,
-                        fontSize = 12.sp,
-                        onClick = { regenerateLast() }
-                    )
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(JarvisRadii.pill))
+                            .background(palette.glassSurface)
+                            .border(1.dp, palette.divider, RoundedCornerShape(JarvisRadii.pill))
+                            .clickable(role = Role.Button) { regenerateLast() }
+                            .padding(horizontal = 13.dp, vertical = 6.dp)
+                    ) {
+                        Text(
+                            text = if (isBangla) "↻ আবার লিখুন" else "↻ Regenerate",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = palette.accent
+                        )
+                    }
                 }
             }
 
-            // Spacious 2-row 3D Composer Dock
-            val canSend = (client != null || !prefs.getApiKey().isNullOrBlank()) && !busy && historyReady
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(22.dp))
-                    .background(panelColor)
-                    .border(1.2.dp, borderColor, RoundedCornerShape(22.dp))
-                    .padding(10.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+            // Luxury Keyboard-Safe Floating Glass Composer
+            MirahGlassCard(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(JarvisRadii.xl),
+                contentPadding = 10.dp,
+                elevation = 10.dp
             ) {
-                OutlinedTextField(
-                    value = input,
-                    onValueChange = { input = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    enabled = canSend,
-                    textStyle = MaterialTheme.typography.bodyLarge.copy(
-                        fontSize = 16.sp,
-                        lineHeight = 23.sp,
-                        color = Color(0xFFF8FAFC)
-                    ),
-                    shape = RoundedCornerShape(16.dp),
-                    placeholder = {
-                        Text(
-                            "বাংলা বা English লিখুন…",
-                            color = Color(0xFFBAE6FD).copy(alpha = 0.72f),
-                            fontSize = 15.sp
-                        )
-                    },
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = Color(0xFFF8FAFC),
-                        unfocusedTextColor = Color(0xFFF8FAFC),
-                        focusedContainerColor = Color(0xFF071D3D),
-                        unfocusedContainerColor = Color(0xFF071D3D),
-                        focusedBorderColor = Color(0xFF22D3EE),
-                        unfocusedBorderColor = Color(0xFF2B6CB0),
-                        cursorColor = Color(0xFF22D3EE)
-                    ),
-                    maxLines = 4
-                )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.Bottom
                 ) {
-                    Jarvis3DPill(
-                        text = "＋ Attach",
-                        style = Jarvis3DStyles.Navigation3D,
-                        enabled = canSend,
-                        fontSize = 12.sp,
-                        accessibilityLabel = "Attach image, PDF, or text file",
+                    MirahIconCircleButton(
+                        label = "＋",
+                        size = 44.dp,
+                        tint = if (canSend) palette.accent else palette.muted,
                         onClick = {
-                            attachmentLauncher.launch(
-                                arrayOf("image/jpeg", "image/png", "image/webp", "application/pdf", "text/plain")
+                            if (canSend) {
+                                attachmentLauncher.launch(
+                                    arrayOf("image/jpeg", "image/png", "image/webp", "application/pdf", "text/plain")
+                                )
+                            }
+                        }
+                    )
+                    OutlinedTextField(
+                        value = input,
+                        onValueChange = { input = it },
+                        modifier = Modifier.weight(1f),
+                        enabled = canSend,
+                        textStyle = MaterialTheme.typography.bodyLarge.copy(
+                            fontSize = 16.sp,
+                            lineHeight = 22.sp,
+                            color = palette.primary
+                        ),
+                        shape = RoundedCornerShape(18.dp),
+                        placeholder = {
+                            Text(
+                                text = if (isBangla) "বাংলা বা English লিখুন…" else "Ask Mirah AI anything…",
+                                color = palette.muted,
+                                fontSize = 15.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         },
-                        modifier = Modifier.weight(1f)
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = palette.primary,
+                            unfocusedTextColor = palette.primary,
+                            disabledTextColor = palette.muted,
+                            focusedContainerColor = if (palette.isDark) palette.background else Color(0xFFF3F8FF),
+                            unfocusedContainerColor = if (palette.isDark) palette.background else Color(0xFFF3F8FF),
+                            disabledContainerColor = if (palette.isDark) palette.background.copy(alpha = 0.6f) else Color(0xFFEEF4FC),
+                            focusedBorderColor = palette.accent,
+                            unfocusedBorderColor = palette.divider,
+                            cursorColor = palette.accent
+                        ),
+                        maxLines = 4
                     )
-                    Jarvis3DPill(
-                        text = if (listeningVoice) "■ Stop" else "Mic",
-                        style = if (listeningVoice) Jarvis3DStyles.Destructive3D else Jarvis3DStyles.Voice3D,
-                        enabled = !busy,
-                        fontSize = 12.sp,
-                        accessibilityLabel = if (listeningVoice) "Stop voice dictation" else "Start voice dictation",
+                    val micActive = listeningVoice
+                    MirahIconCircleButton(
+                        label = if (micActive) "■" else "🎙",
+                        size = 44.dp,
+                        tint = if (micActive) palette.error else palette.emerald,
+                        accentBorder = if (micActive) palette.error else palette.emerald.copy(alpha = 0.45f),
                         onClick = {
-                            val granted = ContextCompat.checkSelfPermission(
-                                context,
-                                Manifest.permission.RECORD_AUDIO
-                            ) == PackageManager.PERMISSION_GRANTED
-                            if (granted) startVoiceInput()
-                            else micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                        },
-                        modifier = Modifier.weight(0.95f)
+                            if (!busy) {
+                                val granted = ContextCompat.checkSelfPermission(
+                                    context,
+                                    Manifest.permission.RECORD_AUDIO
+                                ) == PackageManager.PERMISSION_GRANTED
+                                if (granted) startVoiceInput()
+                                else micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                            }
+                        }
                     )
-                    Jarvis3DButton(
-                        text = "Send ✦",
-                        style = Jarvis3DStyles.Primary3D,
-                        enabled = canSend && (input.isNotBlank() || pendingAttachment != null),
-                        cornerRadius = 999.dp,
-                        depth = 3.dp,
-                        fontSize = 13.sp,
-                        accessibilityLabel = "Send message",
-                        onClick = { send() },
-                        modifier = Modifier.weight(1.2f)
-                    )
+                    val readyToSend = canSend && (input.isNotBlank() || pendingAttachment != null)
+                    Box(
+                        modifier = Modifier
+                            .size(46.dp)
+                            .shadow(
+                                elevation = if (readyToSend || busy) 8.dp else 0.dp,
+                                shape = CircleShape,
+                                ambientColor = palette.accent.copy(alpha = 0.35f),
+                                spotColor = palette.accent.copy(alpha = 0.35f)
+                            )
+                            .clip(CircleShape)
+                            .background(
+                                when {
+                                    busy -> Brush.linearGradient(listOf(palette.error, Color(0xFFF43F5E)))
+                                    readyToSend -> Brush.linearGradient(listOf(palette.accent, palette.cyan))
+                                    else -> Brush.linearGradient(listOf(palette.divider, palette.divider))
+                                }
+                            )
+                            .clickable(enabled = readyToSend || busy, role = Role.Button) {
+                                if (busy) activeJob?.cancel() else send()
+                            }
+                            .semantics {
+                                contentDescription = if (busy) "Stop response" else "Send message"
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = if (busy) "■" else "↑",
+                            color = if (readyToSend || busy) Color.White else palette.muted,
+                            fontSize = if (busy) 15.sp else 20.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
             }
         }
@@ -1113,14 +1326,14 @@ fun FirebaseChatScreen(
         if (showHistory) {
             AlertDialog(
                 onDismissRequest = { showHistory = false },
-                containerColor = Color(0xFF0E2B57),
-                titleContentColor = Color(0xFFF8FAFC),
-                textContentColor = Color(0xFFE0F2FE),
-                title = { Text("Chat history", fontWeight = FontWeight.Bold) },
+                containerColor = palette.surface,
+                titleContentColor = palette.primary,
+                textContentColor = palette.secondary,
+                title = { Text(if (isBangla) "চ্যাট ইতিহাস" else "Chat history", fontWeight = FontWeight.Bold) },
                 text = {
                     Column(modifier = Modifier.heightIn(max = 420.dp)) {
                         if (historyItems.isEmpty()) {
-                            Text("No saved conversations yet.")
+                            Text(if (isBangla) "এখনো কোনো সংরক্ষিত কথোপকথন নেই।" else "No saved conversations yet.")
                         } else {
                             LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 items(historyItems, key = { it.id }) { item ->
@@ -1128,22 +1341,22 @@ fun FirebaseChatScreen(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .clip(RoundedCornerShape(14.dp))
-                                            .background(Color(0xFF143C75))
-                                            .border(1.dp, Color(0xFF38BDF8).copy(alpha = 0.35f), RoundedCornerShape(14.dp))
+                                            .background(palette.surfaceElevated)
+                                            .border(1.dp, palette.divider, RoundedCornerShape(14.dp))
                                             .padding(12.dp),
                                         verticalArrangement = Arrangement.spacedBy(4.dp)
                                     ) {
                                         Text(
-                                            item.title,
+                                            text = item.title,
                                             fontSize = 15.sp,
                                             fontWeight = FontWeight.SemiBold,
-                                            color = Color(0xFFF8FAFC),
+                                            color = palette.primary,
                                             maxLines = 2
                                         )
                                         Text(
-                                            "${item.messageCount} messages",
+                                            text = "${item.messageCount} messages",
                                             fontSize = 12.sp,
-                                            color = Color(0xFFBAE6FD)
+                                            color = palette.secondary
                                         )
                                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                             TextButton(
@@ -1151,23 +1364,23 @@ fun FirebaseChatScreen(
                                                     showHistory = false
                                                     restoreConversation(item.id)
                                                 },
-                                                modifier = Modifier.heightIn(min = 48.dp)
-                                            ) { Text("Open", color = Color(0xFF22D3EE)) }
+                                                modifier = Modifier.heightIn(min = 44.dp)
+                                            ) { Text("Open", color = palette.accent, fontWeight = FontWeight.SemiBold) }
                                             TextButton(
                                                 onClick = {
                                                     renameTarget = item
                                                     renameDraft = item.title
                                                     showHistory = false
                                                 },
-                                                modifier = Modifier.heightIn(min = 48.dp)
-                                            ) { Text("Rename", color = Color(0xFFBAE6FD)) }
+                                                modifier = Modifier.heightIn(min = 44.dp)
+                                            ) { Text("Rename", color = palette.secondary) }
                                             TextButton(
                                                 onClick = {
                                                     pendingDeleteId = item.id
                                                     showHistory = false
                                                 },
-                                                modifier = Modifier.heightIn(min = 48.dp)
-                                            ) { Text("Delete", color = Color(0xFFFB7185)) }
+                                                modifier = Modifier.heightIn(min = 44.dp)
+                                            ) { Text("Delete", color = palette.error) }
                                         }
                                     }
                                 }
@@ -1176,8 +1389,8 @@ fun FirebaseChatScreen(
                     }
                 },
                 confirmButton = {
-                    TextButton(onClick = { showHistory = false }, modifier = Modifier.heightIn(min = 48.dp)) {
-                        Text("Close", color = Color(0xFF22D3EE))
+                    TextButton(onClick = { showHistory = false }, modifier = Modifier.heightIn(min = 44.dp)) {
+                        Text("Close", color = palette.accent, fontWeight = FontWeight.SemiBold)
                     }
                 }
             )
@@ -1186,10 +1399,10 @@ fun FirebaseChatScreen(
         renameTarget?.let { target ->
             AlertDialog(
                 onDismissRequest = { renameTarget = null },
-                containerColor = Color(0xFF0E2B57),
-                titleContentColor = Color(0xFFF8FAFC),
-                textContentColor = Color(0xFFE0F2FE),
-                title = { Text("Rename conversation") },
+                containerColor = palette.surface,
+                titleContentColor = palette.primary,
+                textContentColor = palette.secondary,
+                title = { Text("Rename conversation", fontWeight = FontWeight.Bold) },
                 text = {
                     OutlinedTextField(
                         value = renameDraft,
@@ -1207,12 +1420,12 @@ fun FirebaseChatScreen(
                                 renameTarget = null
                             }
                         },
-                        modifier = Modifier.heightIn(min = 48.dp)
-                    ) { Text("Save", color = Color(0xFF22D3EE)) }
+                        modifier = Modifier.heightIn(min = 44.dp)
+                    ) { Text("Save", color = palette.accent, fontWeight = FontWeight.SemiBold) }
                 },
                 dismissButton = {
-                    TextButton(onClick = { renameTarget = null }, modifier = Modifier.heightIn(min = 48.dp)) {
-                        Text("Cancel", color = Color(0xFFBAE6FD))
+                    TextButton(onClick = { renameTarget = null }, modifier = Modifier.heightIn(min = 44.dp)) {
+                        Text("Cancel", color = palette.secondary)
                     }
                 }
             )
@@ -1221,10 +1434,10 @@ fun FirebaseChatScreen(
         pendingDeleteId?.let { deleteId ->
             AlertDialog(
                 onDismissRequest = { pendingDeleteId = null },
-                containerColor = Color(0xFF0E2B57),
-                titleContentColor = Color(0xFFF8FAFC),
-                textContentColor = Color(0xFFE0F2FE),
-                title = { Text("Delete conversation?") },
+                containerColor = palette.surface,
+                titleContentColor = palette.primary,
+                textContentColor = palette.secondary,
+                title = { Text("Delete conversation?", fontWeight = FontWeight.Bold) },
                 text = { Text("This permanently removes the selected conversation from this device.") },
                 confirmButton = {
                     TextButton(
@@ -1242,12 +1455,12 @@ fun FirebaseChatScreen(
                                 pendingDeleteId = null
                             }
                         },
-                        modifier = Modifier.heightIn(min = 48.dp)
-                    ) { Text("Delete", color = Color(0xFFFB7185)) }
+                        modifier = Modifier.heightIn(min = 44.dp)
+                    ) { Text("Delete", color = palette.error, fontWeight = FontWeight.SemiBold) }
                 },
                 dismissButton = {
-                    TextButton(onClick = { pendingDeleteId = null }, modifier = Modifier.heightIn(min = 48.dp)) {
-                        Text("Cancel", color = Color(0xFFBAE6FD))
+                    TextButton(onClick = { pendingDeleteId = null }, modifier = Modifier.heightIn(min = 44.dp)) {
+                        Text("Cancel", color = palette.secondary)
                     }
                 }
             )
@@ -1263,13 +1476,13 @@ private fun ChatActionChip(
 ) {
     TextButton(
         onClick = onClick,
-        modifier = Modifier.heightIn(min = 48.dp),
-        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+        modifier = Modifier.heightIn(min = 38.dp),
+        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
     ) {
         Text(
             text = label,
             color = color,
-            fontSize = 13.sp,
+            fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold
         )
     }
@@ -1277,6 +1490,7 @@ private fun ChatActionChip(
 
 @Composable
 private fun ThinkingPulseDots() {
+    val palette = LocalJarvisPalette.current
     val transition = rememberInfiniteTransition(label = "chatThinkingDots")
     val a1 by transition.animateFloat(
         initialValue = 0.25f,
@@ -1297,22 +1511,22 @@ private fun ThinkingPulseDots() {
         label = "dot3"
     )
     Row(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(7.dp),
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.padding(vertical = 6.dp)
+        modifier = Modifier.padding(vertical = 4.dp)
     ) {
         listOf(a1, a2, a3).forEach { alpha ->
             Box(
                 modifier = Modifier
-                    .size(9.dp)
+                    .size(8.dp)
                     .clip(CircleShape)
-                    .background(Color(0xFF22D3EE).copy(alpha = alpha))
+                    .background(palette.accent.copy(alpha = alpha))
             )
         }
         Text(
             text = "Thinking…",
             fontSize = 14.sp,
-            color = Color(0xFFBAE6FD)
+            color = palette.secondary
         )
     }
 }
@@ -1329,26 +1543,26 @@ private fun MarkdownMessageContent(rawText: String) {
                     fontSize = if (block.level == 1) 18.sp else 16.sp,
                     lineHeight = 24.sp,
                     fontWeight = FontWeight.Bold,
-                    color = Color(0xFFF8FAFC)
+                    color = palette.primary
                 )
                 is MarkdownBlock.BulletItem -> Text(
                     text = "• ${block.text}",
                     fontSize = 16.sp,
                     lineHeight = 24.sp,
-                    color = Color(0xFFF8FAFC)
+                    color = palette.primary
                 )
                 is MarkdownBlock.Paragraph -> Text(
                     text = block.text,
                     fontSize = 16.sp,
                     lineHeight = 24.sp,
-                    color = Color(0xFFF8FAFC)
+                    color = palette.primary
                 )
                 is MarkdownBlock.CodeBlock -> Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(Color(0xFF06162E))
-                        .border(1.dp, palette.cyan.copy(alpha = 0.4f), RoundedCornerShape(10.dp))
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (palette.isDark) Color(0xFF07162E) else Color(0xFF0F1E36))
+                        .border(1.dp, palette.cyan.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
                         .padding(12.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {

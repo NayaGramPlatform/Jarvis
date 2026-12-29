@@ -69,7 +69,9 @@ import org.nayagram.mirahai.ui.settings.AssistantPickerScreen
 import org.nayagram.mirahai.data.AssistantPersona
 import org.nayagram.mirahai.data.ChatHistoryStore
 import org.nayagram.mirahai.data.MemoryPolicy
+import androidx.compose.foundation.isSystemInDarkTheme
 import org.nayagram.mirahai.data.MirahMemoryStore
+import org.nayagram.mirahai.data.ThemeMode
 import org.nayagram.mirahai.ui.settings.MemoryPrivacyScreen
 import org.nayagram.mirahai.ui.settings.SettingsScreen
 import org.nayagram.mirahai.ui.settings.ThemePickerScreen
@@ -124,7 +126,8 @@ class MainActivity : FragmentActivity() {
         requestStartupPermissions()
 
         setContent {
-            val isDark by controller.prefs.isDarkThemeFlow.collectAsState()
+            val themeMode by controller.prefs.themeModeFlow.collectAsState()
+            val isDark = themeMode.resolveIsDark(isSystemInDarkTheme())
             val sceneTheme by controller.prefs.sceneThemeFlow.collectAsState()
             val orbState by controller.orbState.collectAsState()
             val liveVoiceState by controller.liveVoiceState.collectAsState()
@@ -211,7 +214,7 @@ class MainActivity : FragmentActivity() {
                 }
             }
 
-            JarvisTheme(isDark = isDark, forceDarkSystemBars = showSplash || route == Route.HOME || route == Route.THEME_PICKER) {
+            JarvisTheme(isDark = isDark, forceDarkSystemBars = showSplash) {
                 Box(modifier = Modifier.fillMaxSize()) {
                     AnimatedContent(
                         targetState = route,
@@ -391,7 +394,9 @@ class MainActivity : FragmentActivity() {
                                 notificationVolume = notificationVolume,
                                 voiceVolume = voiceVolume,
                                 onChangeCategoryVolume = { cat, vol -> controller.prefs.setCategoryVolume(cat, vol) },
-                                onPreviewSound = { cue -> controller.soundEngine.play(cue, ignoreLiveVoiceGuard = true, preview = true) }
+                                onPreviewSound = { cue -> controller.soundEngine.play(cue, ignoreLiveVoiceGuard = true, preview = true) },
+                                themeMode = themeMode,
+                                onSelectThemeMode = { mode -> controller.prefs.setThemeMode(mode) }
                             )
                             Route.MEMORY_PRIVACY -> MemoryPrivacyScreen(
                                 prefs = controller.prefs,
@@ -439,7 +444,9 @@ class MainActivity : FragmentActivity() {
                                 isDarkTheme = isDark,
                                 onSelectTheme = { picked -> controller.prefs.setSceneTheme(picked) },
                                 onToggleDarkMode = { dark -> controller.prefs.setDarkTheme(dark) },
-                                onBack = { route = Route.HOME }
+                                onBack = { route = Route.HOME },
+                                themeMode = themeMode,
+                                onSelectThemeMode = { mode -> controller.prefs.setThemeMode(mode) }
                             )
 
                             Route.VOICE_PICKER -> VoicePickerScreen(

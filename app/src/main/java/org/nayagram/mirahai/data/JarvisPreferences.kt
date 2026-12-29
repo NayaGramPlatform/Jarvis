@@ -64,6 +64,12 @@ class JarvisPreferences(context: Context) {
     private val _wakeWordEnabledFlow = MutableStateFlow(isWakeWordEnabled())
     val wakeWordEnabledFlow: StateFlow<Boolean> = _wakeWordEnabledFlow.asStateFlow()
 
+    private val _themeModeFlow = MutableStateFlow(getThemeMode())
+    val themeModeFlow: StateFlow<ThemeMode> = _themeModeFlow.asStateFlow()
+
+    private val _themeModeFlow = MutableStateFlow(getThemeMode())
+    val themeModeFlow: StateFlow<ThemeMode> = _themeModeFlow.asStateFlow()
+
     private val _isDarkThemeFlow = MutableStateFlow(isDarkTheme())
     val isDarkThemeFlow: StateFlow<Boolean> = _isDarkThemeFlow.asStateFlow()
 
@@ -197,10 +203,29 @@ class JarvisPreferences(context: Context) {
         _wakeWordEnabledFlow.value = enabled
     }
 
-    fun isDarkTheme(): Boolean = prefs.getBoolean(KEY_DARK_THEME, true)
+    fun getThemeMode(): ThemeMode {
+        val saved = prefs.getString(KEY_THEME_MODE, null)
+        if (saved != null) return ThemeMode.fromId(saved)
+        // Default new users to LIGHT; only respect explicit legacy opt-in if saved previously.
+        return if (prefs.contains(KEY_DARK_THEME) && prefs.getBoolean(KEY_DARK_THEME, false)) {
+            ThemeMode.DARK
+        } else {
+            ThemeMode.LIGHT
+        }
+    }
+
+    fun setThemeMode(mode: ThemeMode) {
+        prefs.edit()
+            .putString(KEY_THEME_MODE, mode.id)
+            .putBoolean(KEY_DARK_THEME, mode == ThemeMode.DARK)
+            .apply()
+        _themeModeFlow.value = mode
+        _isDarkThemeFlow.value = mode == ThemeMode.DARK
+    }
+
+    fun isDarkTheme(): Boolean = getThemeMode() == ThemeMode.DARK
     fun setDarkTheme(isDark: Boolean) {
-        prefs.edit().putBoolean(KEY_DARK_THEME, isDark).apply()
-        _isDarkThemeFlow.value = isDark
+        setThemeMode(if (isDark) ThemeMode.DARK else ThemeMode.LIGHT)
     }
 
     fun getSceneTheme(): MirahSceneTheme =
@@ -451,6 +476,7 @@ class JarvisPreferences(context: Context) {
         private const val KEY_PERSONA = "selected_assistant_persona"
         private const val KEY_WAKE_WORD = "wake_word_enabled"
         private const val KEY_DARK_THEME = "dark_theme"
+        private const val KEY_THEME_MODE = "theme_mode"
         private const val KEY_SCENE_THEME = "selected_scene_theme"
         private const val KEY_USER_NAME = "user_name"
         private const val KEY_ASSISTANT_ALIAS = "assistant_display_alias"
