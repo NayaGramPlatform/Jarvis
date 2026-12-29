@@ -35,13 +35,13 @@ object RecoveryPolicy {
                 RecoveryKind.AUTH_OR_KEY_ERROR
             "quota" in lower || "429" in lower || "rate limit" in lower || "resource_exhausted" in lower ->
                 RecoveryKind.QUOTA_EXCEEDED
-            "model unavailable" in lower || "404" in lower || "not configured" in lower || "unavailable" in lower ->
-                RecoveryKind.UNAVAILABLE_SERVICE
             "timeout" in lower || "timed out" in lower || "socket" in lower ||
                 "connection" in lower || "reset" in lower || "500" in lower ||
                 "502" in lower || "503" in lower || "504" in lower ||
                 "network" in lower || "offline" in lower || "unknownhost" in lower ->
                 RecoveryKind.TRANSIENT_NETWORK
+            "model unavailable" in lower || "404" in lower || "not configured" in lower || "unavailable" in lower ->
+                RecoveryKind.UNAVAILABLE_SERVICE
             else -> RecoveryKind.UNKNOWN_ERROR
         }
     }
