@@ -198,7 +198,7 @@ fun ApiVaultScreen(
                         scope.launch {
                             val result = GeminiLiveClient.testConnectionDetailed(activeKey)
                             testing = false
-                            statusBanner = if (result.ok) "Connection verified." else "Failed: ${result.message}"
+                            statusBanner = if (result.ok) "Connection verified." else "Failed: ${result.status}"
                             isError = !result.ok
                         }
                     }
