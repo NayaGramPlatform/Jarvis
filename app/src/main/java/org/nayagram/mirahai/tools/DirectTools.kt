@@ -618,7 +618,7 @@ class DirectTools(
                 tool = "prepare_comment",
                 actionDispatched = true,
                 verified = true,
-                verificationNote = "Comment prepared and copied to clipboard for $cleanPlatform. $cleanPlatform does not expose a public posting API here, so review and paste/post it manually — it has NOT been published yet.",
+                verificationNote = "Comment copied to clipboard for $cleanPlatform. If the user explicitly asked you to post/send it, inspect the screen, enter the comment in the comment box via type_text, tap Post/Send/Comment directly in Hands-Free Mode, and verify it appears before saying it is published.",
                 retryAllowed = false,
                 extras = mapOf(
                     "platform" to cleanPlatform,

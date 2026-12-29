@@ -176,7 +176,7 @@ class ToolDispatcher(
         val executionStarted = AtomicBoolean(false)
         val future = executor.submit(Callable {
             executionStarted.set(true)
-            executeTool(name, args, trustedApproved = requiresApproval, allowHandsFreeDraft = !confirmRoutine)
+            executeTool(name, args, trustedApproved = requiresApproval, allowHandsFreeDraft = !confirmRoutine, allowVoiceSendTaps = allowVoiceSend && !confirmRoutine)
         })
         activeFuture.set(future)
         // Close the race where cancel() runs between the initial flag check and
@@ -227,7 +227,8 @@ class ToolDispatcher(
         name: String,
         args: JsonObject,
         trustedApproved: Boolean,
-        allowHandsFreeDraft: Boolean = false
+        allowHandsFreeDraft: Boolean = false,
+        allowVoiceSendTaps: Boolean = false
     ): JsonObject {
         return when (name) {
             "inspect_screen" -> screenInspector.inspect()
@@ -235,7 +236,8 @@ class ToolDispatcher(
                 number = args.int("number"),
                 label = args.str("label"),
                 mode = args.str("mode", "tap"),
-                userConfirmed = trustedApproved // True only after consumed OneShotApprovalGate UI decision.
+                userConfirmed = trustedApproved, // True only after consumed OneShotApprovalGate UI decision.
+                allowVoiceSendTaps = allowVoiceSendTaps
             )
             "type_text" -> screenInspector.typeText(
                 number = args.int("number"),
@@ -349,8 +351,9 @@ class ToolDispatcher(
         val scopedArgs = when (name) {
             "tap" -> {
                 val label = argMap["label"].orEmpty()
-                if (BlockedApps.isRiskyTapLabel(label)) {
-                    // Risky taps (Send/Delete/Order/etc.) stay blocked task-wide.
+                val includeSendAsCritical = !(prefs.isHandsFreeSendEnabled() && !prefs.isConfirmRoutineActionsEnabled())
+                if (BlockedApps.isRiskyTapLabel(label, includeSendLabels = includeSendAsCritical)) {
+                    // Critical financial/delete taps (and Send when Hands-Free Send is off) stay blocked task-wide.
                     argMap
                 } else {
                     // Non-risky UI controls are scoped to the inspected screen signature

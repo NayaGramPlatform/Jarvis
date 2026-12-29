@@ -68,11 +68,14 @@ class JarvisPreferences(context: Context) {
             // One-time upgrade to Smart Hands-Free Voice Mode (v1.6.2) so users upgrading
             // from older builds stop seeing blocking pop-ups on everyday voice commands.
             // Users can still enable Strict Mode manually in Security Center anytime.
-            if (!store.getBoolean(KEY_HANDS_FREE_V2_MIGRATED, false)) {
+            if (!store.getBoolean(KEY_HANDS_FREE_V2_MIGRATED, false) ||
+                !store.getBoolean(KEY_HANDS_FREE_V3_MIGRATED, false)
+            ) {
                 store.edit()
                     .putBoolean(KEY_CONFIRM_ROUTINE_ACTIONS, false)
                     .putBoolean(KEY_HANDS_FREE_SEND, true)
                     .putBoolean(KEY_HANDS_FREE_V2_MIGRATED, true)
+                    .putBoolean(KEY_HANDS_FREE_V3_MIGRATED, true)
                     .apply()
             }
         }
@@ -525,6 +528,7 @@ class JarvisPreferences(context: Context) {
         private const val KEY_CONFIRM_ROUTINE_ACTIONS = "confirm_routine_actions"
         private const val KEY_HANDS_FREE_SEND = "hands_free_voice_send"
         private const val KEY_HANDS_FREE_V2_MIGRATED = "hands_free_voice_policy_v2_migrated"
+        private const val KEY_HANDS_FREE_V3_MIGRATED = "hands_free_voice_policy_v3_migrated"
         private const val KEY_APP_LOCK = "app_lock_enabled"
         private const val KEY_BIOMETRIC_LOCK = "biometric_lock_enabled"
         private const val KEY_VAULT_LOCK = "vault_lock_enabled"

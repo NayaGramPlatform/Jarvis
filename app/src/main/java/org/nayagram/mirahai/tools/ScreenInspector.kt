@@ -147,7 +147,7 @@ class ScreenInspector(private val context: Context) {
         return snapshotToJson(snap, verified, loading = snap.hasProgressBar)
     }
 
-    fun tap(number: Int, label: String, mode: String, userConfirmed: Boolean): JsonObject {
+    fun tap(number: Int, label: String, mode: String, userConfirmed: Boolean, allowVoiceSendTaps: Boolean = false): JsonObject {
         val service = JarvisAccessibilityService.instance
             ?: return errorJson("tap", "accessibility_disabled", "Enable phone control in Settings.")
 
@@ -173,7 +173,7 @@ class ScreenInspector(private val context: Context) {
             return errorJson("tap", "label_mismatch", "Element [$number] is '${target.label}', not '$label'.")
         }
 
-        if (BlockedApps.isRiskyTapLabel(target.label) && !userConfirmed) {
+        if (BlockedApps.isRiskyTapLabel(target.label, includeSendLabels = !allowVoiceSendTaps) && !userConfirmed) {
             return errorJson(
                 "tap",
                 "needs_confirmation",
