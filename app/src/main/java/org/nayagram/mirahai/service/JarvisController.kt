@@ -346,7 +346,21 @@ class JarvisController private constructor(context: Context) {
             },
             onError = { err -> showTransientError(err) },
             onSessionFinished = { handleSessionFinished() },
-            onLiveStateChanged = { state -> _liveVoiceState.value = state }
+            onLiveStateChanged = { state ->
+                val previous = _liveVoiceState.value
+                _liveVoiceState.value = state
+                soundEngine.setLiveVoiceBusy(state == LiveVoiceState.LISTENING || state == LiveVoiceState.SPEAKING)
+                when {
+                    state == LiveVoiceState.LISTENING && previous == LiveVoiceState.CONNECTING ->
+                        soundEngine.play(org.nayagram.mirahai.audio.RoboticSoundCue.LISTENING, ignoreLiveVoiceGuard = true)
+                    state == LiveVoiceState.ERROR && previous != LiveVoiceState.ERROR ->
+                        soundEngine.play(org.nayagram.mirahai.audio.RoboticSoundCue.WARNING, ignoreLiveVoiceGuard = true)
+                    state == LiveVoiceState.DISCONNECTED && previous.isSessionActive() -> {
+                        soundEngine.stopActiveTrack()
+                        soundEngine.play(org.nayagram.mirahai.audio.RoboticSoundCue.SHUTDOWN, ignoreLiveVoiceGuard = true)
+                    }
+                }
+            }
         )
         activeSession = session
         session.start()
