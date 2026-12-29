@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import org.nayagram.mirahai.data.AssistantPersona
+import org.nayagram.mirahai.data.MirahMood
 import org.nayagram.mirahai.data.MirahSceneTheme
 import org.nayagram.mirahai.live.LiveVoiceState
 import org.nayagram.mirahai.ui.components.MirahGlassBackground
@@ -115,7 +116,7 @@ fun HomeScreen(
         else -> orbState
     }
     val isVoiceActive = liveVoiceState.isSessionActive() ||
-        effectiveState == OrbState.CONNECTING ||
+        liveVoiceState == LiveVoiceState.CONNECTING ||
         effectiveState == OrbState.LISTENING ||
         effectiveState == OrbState.THINKING ||
         effectiveState == OrbState.SPEAKING
@@ -134,7 +135,7 @@ fun HomeScreen(
             phoneTaskRunning -> Color(0xFFF59E0B)
             effectiveState == OrbState.LISTENING || effectiveState == OrbState.SUCCESS -> palette.emerald
             effectiveState == OrbState.SPEAKING -> palette.cyan
-            effectiveState == OrbState.CONNECTING || effectiveState == OrbState.THINKING -> palette.accent
+            liveVoiceState == LiveVoiceState.CONNECTING || effectiveState == OrbState.THINKING -> palette.accent
             else -> palette.accent
         },
         animationSpec = tween(220),
@@ -145,7 +146,7 @@ fun HomeScreen(
         !transientError.isNullOrBlank() -> transientError.replaceFirstChar { it.uppercase() }
         !hasApiKey -> "Setup AI provider in Profile"
         phoneTaskRunning -> "Working on your request…"
-        effectiveState == OrbState.CONNECTING -> "Connecting voice…"
+        liveVoiceState == LiveVoiceState.CONNECTING -> "Connecting voice…"
         effectiveState == OrbState.LISTENING -> "Listening — speak Bangla or English"
         effectiveState == OrbState.THINKING -> "Thinking…"
         effectiveState == OrbState.SPEAKING -> "Speaking — tap Stop to interrupt"
@@ -157,8 +158,13 @@ fun HomeScreen(
     Box(modifier = Modifier.fillMaxSize()) {
         if (hasPortraitStage) {
             MirahCharacterStage(
-                theme = sceneTheme,
-                orbState = effectiveState,
+                sceneTheme = sceneTheme,
+                liveVoiceState = liveVoiceState,
+                mood = MirahMood.resolve(
+                    liveVoiceState = liveVoiceState,
+                    hasError = isErrorState,
+                    audioLevel = effectiveAudio
+                ),
                 audioLevel = effectiveAudio,
                 reducedMotion = reducedMotion,
                 modifier = Modifier.fillMaxSize()
@@ -338,7 +344,7 @@ fun HomeScreen(
                             )
                         }
                         JarvisOrb(
-                            state = effectiveState,
+                            orbState = effectiveState,
                             audioLevel = effectiveAudio,
                             modifier = Modifier.size(orbSize)
                         )

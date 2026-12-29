@@ -67,9 +67,6 @@ class JarvisPreferences(context: Context) {
     private val _themeModeFlow = MutableStateFlow(getThemeMode())
     val themeModeFlow: StateFlow<ThemeMode> = _themeModeFlow.asStateFlow()
 
-    private val _themeModeFlow = MutableStateFlow(getThemeMode())
-    val themeModeFlow: StateFlow<ThemeMode> = _themeModeFlow.asStateFlow()
-
     private val _isDarkThemeFlow = MutableStateFlow(isDarkTheme())
     val isDarkThemeFlow: StateFlow<Boolean> = _isDarkThemeFlow.asStateFlow()
 
