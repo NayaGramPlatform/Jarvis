@@ -48,7 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import org.nayagram.mirahai.data.AssistantPersona
-import org.nayagram.mirahai.data.MirahMood
+import org.nayagram.mirahai.data.MirahMoodPolicy
 import org.nayagram.mirahai.data.MirahSceneTheme
 import org.nayagram.mirahai.live.LiveVoiceState
 import org.nayagram.mirahai.ui.components.MirahGlassBackground
@@ -160,7 +160,7 @@ fun HomeScreen(
             MirahCharacterStage(
                 sceneTheme = sceneTheme,
                 liveVoiceState = liveVoiceState,
-                mood = MirahMood.resolve(
+                mood = MirahMoodPolicy.resolve(
                     liveVoiceState = liveVoiceState,
                     hasError = isErrorState,
                     audioLevel = effectiveAudio
