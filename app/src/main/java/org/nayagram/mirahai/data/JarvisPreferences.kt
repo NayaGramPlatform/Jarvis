@@ -75,6 +75,21 @@ class JarvisPreferences(context: Context) {
     private val _confirmRoutineActionsFlow = MutableStateFlow(isConfirmRoutineActionsEnabled())
     val confirmRoutineActionsFlow: StateFlow<Boolean> = _confirmRoutineActionsFlow.asStateFlow()
 
+    private val _sfxEnabledFlow = MutableStateFlow(isSfxEnabled())
+    val sfxEnabledFlow: StateFlow<Boolean> = _sfxEnabledFlow.asStateFlow()
+
+    private val _sfxVolumeFlow = MutableStateFlow(getSfxVolume())
+    val sfxVolumeFlow: StateFlow<Float> = _sfxVolumeFlow.asStateFlow()
+
+    private val _bootSequenceEnabledFlow = MutableStateFlow(isBootSequenceEnabled())
+    val bootSequenceEnabledFlow: StateFlow<Boolean> = _bootSequenceEnabledFlow.asStateFlow()
+
+    private val _bootSoundEnabledFlow = MutableStateFlow(isBootSoundEnabled())
+    val bootSoundEnabledFlow: StateFlow<Boolean> = _bootSoundEnabledFlow.asStateFlow()
+
+    private val _reducedMotionFlow = MutableStateFlow(isReducedMotionEnabled())
+    val reducedMotionFlow: StateFlow<Boolean> = _reducedMotionFlow.asStateFlow()
+
     fun getApiKey(): String? = securePrefs.getString(KEY_API_KEY, null)?.trim()?.ifBlank { null }
 
     fun setApiKey(rawKey: String) {
@@ -173,6 +188,42 @@ class JarvisPreferences(context: Context) {
             apiKey = getApiKey()
         )
 
+    fun isSfxEnabled(): Boolean = prefs.getBoolean(KEY_SFX_ENABLED, true)
+
+    fun setSfxEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_SFX_ENABLED, enabled).apply()
+        _sfxEnabledFlow.value = enabled
+    }
+
+    fun getSfxVolume(): Float = prefs.getFloat(KEY_SFX_VOLUME, 0.45f).coerceIn(0f, 1f)
+
+    fun setSfxVolume(volume: Float) {
+        val clamped = volume.coerceIn(0f, 1f)
+        prefs.edit().putFloat(KEY_SFX_VOLUME, clamped).apply()
+        _sfxVolumeFlow.value = clamped
+    }
+
+    fun isBootSequenceEnabled(): Boolean = prefs.getBoolean(KEY_BOOT_SEQUENCE_ENABLED, true)
+
+    fun setBootSequenceEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_BOOT_SEQUENCE_ENABLED, enabled).apply()
+        _bootSequenceEnabledFlow.value = enabled
+    }
+
+    fun isBootSoundEnabled(): Boolean = prefs.getBoolean(KEY_BOOT_SOUND_ENABLED, true)
+
+    fun setBootSoundEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_BOOT_SOUND_ENABLED, enabled).apply()
+        _bootSoundEnabledFlow.value = enabled
+    }
+
+    fun isReducedMotionEnabled(): Boolean = prefs.getBoolean(KEY_REDUCED_MOTION, false)
+
+    fun setReducedMotionEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_REDUCED_MOTION, enabled).apply()
+        _reducedMotionFlow.value = enabled
+    }
+
     fun isConfirmRoutineActionsEnabled(): Boolean = prefs.getBoolean(KEY_CONFIRM_ROUTINE_ACTIONS, false)
 
     fun setConfirmRoutineActionsEnabled(enabled: Boolean) {
@@ -213,6 +264,11 @@ class JarvisPreferences(context: Context) {
         private const val KEY_LANGUAGE = "language"
         private const val KEY_USE_FIREBASE_LIVE_VOICE = "use_firebase_live_voice"
         private const val KEY_CONFIRM_ROUTINE_ACTIONS = "confirm_routine_actions"
+        private const val KEY_SFX_ENABLED = "sfx_enabled"
+        private const val KEY_SFX_VOLUME = "sfx_volume"
+        private const val KEY_BOOT_SEQUENCE_ENABLED = "boot_sequence_enabled"
+        private const val KEY_BOOT_SOUND_ENABLED = "boot_sound_enabled"
+        private const val KEY_REDUCED_MOTION = "reduced_motion"
         private const val KEY_BATTERY_PROMPT_SHOWN = "battery_prompt_shown"
     }
 }

@@ -188,10 +188,14 @@ class LiveVoiceSession(
         }
 
         val languagePref = prefs.getLanguage()
+        val memoryContext = runCatching {
+            org.nayagram.mirahai.data.MirahMemoryStore(context).buildPromptContext()
+        }.getOrDefault("")
         val prompt = PromptBuilder.build(
             userName = prefs.getUserName(),
             language = languagePref,
-            persona = prefs.getPersona()
+            persona = prefs.getPersona(),
+            userMemoryContext = memoryContext
         )
 
         newClient.connect(

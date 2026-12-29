@@ -85,9 +85,16 @@ import org.nayagram.mirahai.data.ChatHistoryStore
 import org.nayagram.mirahai.data.AssistantPersona
 import org.nayagram.mirahai.data.JarvisPreferences
 import org.nayagram.mirahai.data.MirahMemoryStore
+import org.nayagram.mirahai.firebase.DirectGeminiChatClient
 import org.nayagram.mirahai.firebase.FirebaseChatSession
+import org.nayagram.mirahai.ui.components.Jarvis3DButton
+import org.nayagram.mirahai.ui.components.Jarvis3DPill
+import org.nayagram.mirahai.ui.components.Jarvis3DStyles
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import org.nayagram.mirahai.firebase.FirebaseGeminiClient
 import org.nayagram.mirahai.ui.theme.JarvisTypography
+import androidx.compose.runtime.CompositionLocalProvider
+import org.nayagram.mirahai.ui.theme.DarkJarvisPalette
 import org.nayagram.mirahai.ui.theme.LocalJarvisPalette
 import java.util.Locale
 
@@ -406,7 +413,9 @@ fun FirebaseChatScreen(
     fun executeStream(prompt: String, attachment: PendingAttachment?, appendUserBubble: Boolean) {
         val activeSession = session
         val activeConversationId = conversationId
-        if (busy || activeSession == null || activeConversationId == null || !historyReady) return
+        val fallbackApiKey = prefs.getApiKey().orEmpty()
+        if (busy || activeConversationId == null || !historyReady) return
+        if (activeSession == null && fallbackApiKey.isBlank()) return
         if (prompt.isBlank() && attachment == null) return
 
         val effectivePrompt = prompt.trim().ifBlank {
@@ -441,16 +450,49 @@ fun FirebaseChatScreen(
                     } else effectivePrompt
                     historyStore.saveMessage(activeConversationId, ChatHistoryStore.ROLE_USER, savedText)
                 }
-                val stream = if (attachment != null) {
-                    activeSession.streamAttachment(effectivePrompt, attachment.bytes, attachment.mimeType)
-                } else {
-                    activeSession.streamMessage(effectivePrompt)
+                var firebaseError: Exception? = null
+                if (activeSession != null) {
+                    try {
+                        val stream = if (attachment != null) {
+                            activeSession.streamAttachment(effectivePrompt, attachment.bytes, attachment.mimeType)
+                        } else {
+                            activeSession.streamMessage(effectivePrompt)
+                        }
+                        stream.collect { chunk ->
+                            response.append(chunk)
+                            val index = messages.indexOfFirst { it.id == answerId }
+                            if (index >= 0) messages[index] = ChatLine(answerId, false, response.toString())
+                            if (messages.isNotEmpty()) listState.animateScrollToItem(messages.lastIndex)
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        firebaseError = e
+                    }
                 }
-                stream.collect { chunk ->
-                    response.append(chunk)
-                    val index = messages.indexOfFirst { it.id == answerId }
-                    if (index >= 0) messages[index] = ChatLine(answerId, false, response.toString())
-                    if (messages.isNotEmpty()) listState.animateScrollToItem(messages.lastIndex)
+                if (response.isEmpty() && fallbackApiKey.isNotBlank()) {
+                    val priorTurns = messages
+                        .filter { it.id != answerId && it.text.isNotBlank() }
+                        .dropLast(if (appendUserBubble) 1 else 0)
+                        .map { DirectGeminiChatClient.Turn(isUser = it.isUser, text = it.text) }
+                    val fallbackText = DirectGeminiChatClient.generateReply(
+                        apiKey = fallbackApiKey,
+                        systemPrompt = systemPrompt,
+                        history = priorTurns,
+                        prompt = effectivePrompt,
+                        attachmentBytes = attachment?.bytes,
+                        attachmentMimeType = attachment?.mimeType
+                    )
+                    if (fallbackText.isNotBlank()) {
+                        response.append(fallbackText)
+                        val index = messages.indexOfFirst { it.id == answerId }
+                        if (index >= 0) messages[index] = ChatLine(answerId, false, response.toString())
+                        if (messages.isNotEmpty()) listState.animateScrollToItem(messages.lastIndex)
+                    } else if (firebaseError != null) {
+                        throw firebaseError
+                    }
+                } else if (firebaseError != null && response.isEmpty()) {
+                    throw firebaseError
                 }
                 if (response.isNotEmpty()) {
                     historyStore.saveMessage(activeConversationId, ChatHistoryStore.ROLE_ASSISTANT, response.toString())
@@ -501,19 +543,24 @@ fun FirebaseChatScreen(
         executeStream(prompt, null, appendUserBubble = false)
     }
 
+    CompositionLocalProvider(LocalJarvisPalette provides DarkJarvisPalette) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(palette.background)
+            .background(
+                Brush.verticalGradient(
+                    listOf(Color(0xFF030A18), Color(0xFF07162E), Color(0xFF020711))
+                )
+            )
             .safeDrawingPadding()
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Column(
             modifier = Modifier.fillMaxWidth()
-                .clip(RoundedCornerShape(20.dp))
-                .background(palette.surface)
-                .border(1.dp, palette.divider, RoundedCornerShape(20.dp))
+                .clip(RoundedCornerShape(22.dp))
+                .background(Color(0xFF071933).copy(alpha = 0.88f))
+                .border(1.dp, Color(0xFF22D3EE).copy(alpha = 0.35f), RoundedCornerShape(22.dp))
                 .padding(horizontal = 14.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
@@ -528,41 +575,52 @@ fun FirebaseChatScreen(
                         contentDescription = "Mirah AI logo",
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
-                            .size(40.dp)
+                            .size(42.dp)
                             .clip(androidx.compose.foundation.shape.CircleShape)
+                            .border(1.5.dp, Color(0xFF22D3EE), androidx.compose.foundation.shape.CircleShape)
                     )
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text("${selectedPersona.displayName}", style = JarvisTypography.titleLight, color = palette.primary)
-                        Text("MIRAH AI  ·  CHAT", style = JarvisTypography.statusMono.copy(fontSize = 9.sp), color = palette.cyan)
+                        Text("${selectedPersona.displayName}", style = JarvisTypography.titleLight.copy(fontSize = 18.sp), color = Color(0xFFEFF6FF))
+                        Text("NEURAL CHAT  ·  LIVE SYNC", style = JarvisTypography.statusMono.copy(fontSize = 9.sp, letterSpacing = 1.0.sp), color = Color(0xFF22D3EE))
                     }
                 }
-                Text("বাংলা · EN · BANGLISH", style = JarvisTypography.statusMono.copy(fontSize = 8.sp), color = palette.secondary)
+                Text("বাংলা · EN", style = JarvisTypography.statusMono.copy(fontSize = 9.sp, letterSpacing = 0.8.sp), color = Color(0xFF94A3B8))
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                OutlinedButton(
+                Jarvis3DPill(
+                    text = "← Back",
+                    style = Jarvis3DStyles.NavyGlass,
+                    enabled = !busy,
+                    fontSize = 12.sp,
                     onClick = {
                         ttsHolder.value?.stop()
                         speechRecognizer?.cancel()
                         onBack()
                     },
-                    enabled = !busy,
-                    modifier = Modifier.weight(0.8f)
-                ) { Text("Back") }
-                OutlinedButton(
+                    modifier = Modifier.weight(0.9f)
+                )
+                Jarvis3DPill(
+                    text = "History",
+                    style = Jarvis3DStyles.NavyGlass,
+                    enabled = !busy && historyReady,
+                    fontSize = 12.sp,
                     onClick = {
                         scope.launch {
                             historyItems = historyStore.listConversations()
                             showHistory = true
                         }
                     },
-                    enabled = !busy && historyReady,
                     modifier = Modifier.weight(1f)
-                ) { Text("History") }
-                Button(
+                )
+                Jarvis3DPill(
+                    text = "＋ New",
+                    style = Jarvis3DStyles.CyanPrimary,
+                    enabled = !busy && historyReady,
+                    fontSize = 12.sp,
                     onClick = {
                         activeJob?.cancel()
                         activeJob = null
@@ -582,16 +640,16 @@ fun FirebaseChatScreen(
                             historyReady = true
                         }
                     },
-                    enabled = !busy && historyReady,
-                    modifier = Modifier.weight(1.2f)
-                ) { Text("＋ New") }
+                    modifier = Modifier.weight(1.05f)
+                )
             }
         }
 
-        if (client == null) {
+        if (client == null && prefs.getApiKey().isNullOrBlank()) {
             Text(
-                "Firebase is not configured. Check app/google-services.json and Firebase App Check setup.",
-                color = palette.error
+                "Firebase বা Gemini API Key কনফিগার করা হয়নি। Settings → API key থেকে কী যোগ করুন।",
+                color = Color(0xFFFCA5A5),
+                style = MaterialTheme.typography.bodySmall
             )
         }
 
@@ -608,23 +666,23 @@ fun FirebaseChatScreen(
                             .clip(RoundedCornerShape(24.dp))
                             .background(
                                 Brush.linearGradient(
-                                    listOf(palette.surface, palette.accent.copy(alpha = if (palette.isDark) 0.13f else 0.07f), palette.surface)
+                                    listOf(Color(0xFF0A2242), Color(0xFF0D2E57), Color(0xFF06162B))
                                 )
                             )
-                            .border(1.dp, palette.divider, RoundedCornerShape(24.dp))
+                            .border(1.dp, Color(0xFF22D3EE).copy(alpha = 0.42f), RoundedCornerShape(24.dp))
                             .padding(22.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Text("✦  READY WHEN YOU ARE", style = JarvisTypography.statusMono.copy(fontSize = 9.sp), color = palette.cyan)
+                        Text("✦  READY WHEN YOU ARE", style = JarvisTypography.statusMono.copy(fontSize = 10.sp), color = Color(0xFF22D3EE))
                         Text(
                             "Mirah AI প্রস্তুত আছে",
                             style = JarvisTypography.titleLight.copy(fontSize = 23.sp),
-                            color = palette.primary
+                            color = Color(0xFFEFF6FF)
                         )
                         Text(
                             "বাংলা বা ইংরেজিতে কথা শুরু করুন। চাইলে ভয়েস ব্যবহার করুন, অথবা ছবি, স্ক্রিনশট ও PDF যুক্ত করে প্রশ্ন করুন।",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = palette.secondary
+                            color = Color(0xFFCBD5E1)
                         )
                     }
                 }
@@ -638,13 +696,16 @@ fun FirebaseChatScreen(
                         modifier = Modifier
                             .fillMaxWidth(0.90f)
                             .clip(RoundedCornerShape(14.dp))
-                            .background(if (item.isUser) palette.accent else palette.surface)
+                            .background(
+                                if (item.isUser) Color(0xFF1D4ED8)
+                                else Color(0xFF091D38).copy(alpha = 0.94f)
+                            )
                             .border(
                                 width = 1.dp,
-                                color = if (item.isUser) palette.accent else palette.divider,
-                                shape = RoundedCornerShape(14.dp)
+                                color = if (item.isUser) Color(0xFF60A5FA) else Color(0xFF22D3EE).copy(alpha = 0.36f),
+                                shape = RoundedCornerShape(16.dp)
                             )
-                            .padding(12.dp),
+                            .padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         item.attachmentLabel?.let { label ->
@@ -660,7 +721,7 @@ fun FirebaseChatScreen(
                             Text(
                                 text = item.text,
                                 style = MaterialTheme.typography.bodyLarge,
-                                color = palette.onAccent
+                                color = Color.White
                             )
                         } else {
                             MarkdownMessageContent(item.text)
@@ -761,46 +822,80 @@ fun FirebaseChatScreen(
             }
         }
 
-        Row(
+        val canSend = (client != null || !prefs.getApiKey().isNullOrBlank()) && !busy && historyReady
+        Column(
             modifier = Modifier.fillMaxWidth()
                 .clip(RoundedCornerShape(22.dp))
-                .background(palette.surface)
-                .border(1.dp, palette.divider, RoundedCornerShape(22.dp))
-                .padding(7.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.Bottom
+                .background(Color(0xFF071933).copy(alpha = 0.94f))
+                .border(1.dp, Color(0xFF22D3EE).copy(alpha = 0.38f), RoundedCornerShape(22.dp))
+                .padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            OutlinedButton(
-                onClick = {
-                    attachmentLauncher.launch(
-                        arrayOf("image/jpeg", "image/png", "image/webp", "application/pdf", "text/plain")
-                    )
-                },
-                enabled = client != null && !busy
-            ) { Text("+") }
-            OutlinedButton(
-                onClick = {
-                    val granted = ContextCompat.checkSelfPermission(
-                        context,
-                        Manifest.permission.RECORD_AUDIO
-                    ) == PackageManager.PERMISSION_GRANTED
-                    if (granted) startVoiceInput()
-                    else micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                },
-                enabled = !busy
-            ) { Text(if (listeningVoice) "■" else "Mic") }
             OutlinedTextField(
                 value = input,
                 onValueChange = { input = it },
-                modifier = Modifier.weight(1f),
-                enabled = client != null && !busy && historyReady,
-                placeholder = { Text("বাংলা বা English লিখুন…") },
+                modifier = Modifier.fillMaxWidth(),
+                enabled = canSend,
+                shape = RoundedCornerShape(16.dp),
+                placeholder = {
+                    Text(
+                        "বাংলা বা English লিখুন…",
+                        color = Color(0xFF94A3B8),
+                        fontSize = 14.sp
+                    )
+                },
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = Color(0xFFEFF6FF),
+                    unfocusedTextColor = Color(0xFFEFF6FF),
+                    focusedContainerColor = Color(0xFF041022),
+                    unfocusedContainerColor = Color(0xFF041022),
+                    focusedBorderColor = Color(0xFF22D3EE),
+                    unfocusedBorderColor = Color(0xFF1E3A5F),
+                    cursorColor = Color(0xFF22D3EE)
+                ),
                 maxLines = 4
             )
-            Button(
-                onClick = { send() },
-                enabled = client != null && !busy && historyReady && (input.isNotBlank() || pendingAttachment != null)
-            ) { Text("Send") }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Jarvis3DPill(
+                    text = "＋ Attach",
+                    style = Jarvis3DStyles.NavyGlass,
+                    enabled = canSend,
+                    fontSize = 12.sp,
+                    onClick = {
+                        attachmentLauncher.launch(
+                            arrayOf("image/jpeg", "image/png", "image/webp", "application/pdf", "text/plain")
+                        )
+                    },
+                    modifier = Modifier.weight(1f)
+                )
+                Jarvis3DPill(
+                    text = if (listeningVoice) "■ Stop" else "Mic",
+                    style = if (listeningVoice) Jarvis3DStyles.CrimsonStop else Jarvis3DStyles.EmeraldActive,
+                    enabled = !busy,
+                    fontSize = 12.sp,
+                    onClick = {
+                        val granted = ContextCompat.checkSelfPermission(
+                            context,
+                            Manifest.permission.RECORD_AUDIO
+                        ) == PackageManager.PERMISSION_GRANTED
+                        if (granted) startVoiceInput()
+                        else micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                    },
+                    modifier = Modifier.weight(0.9f)
+                )
+                Jarvis3DPill(
+                    text = "Send ✦",
+                    style = Jarvis3DStyles.CyanPrimary,
+                    enabled = canSend && (input.isNotBlank() || pendingAttachment != null),
+                    fontSize = 13.sp,
+                    onClick = { send() },
+                    modifier = Modifier.weight(1.25f)
+                )
+            }
         }
     }
 
@@ -916,6 +1011,8 @@ fun FirebaseChatScreen(
         )
     }
 }
+
+    }
 
 @Composable
 private fun MarkdownMessageContent(rawText: String) {

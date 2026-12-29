@@ -16,7 +16,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
+import org.nayagram.mirahai.audio.RoboticSoundCue
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -66,7 +69,18 @@ fun SettingsScreen(
     onOpenPhoneControlExplainer: () -> Unit,
     onOpenCapabilityDashboard: () -> Unit,
     onOpenIntegrationManager: () -> Unit,
-    onOpenRecentActivity: () -> Unit
+    onOpenRecentActivity: () -> Unit,
+    sfxEnabled: Boolean = true,
+    sfxVolume: Float = 0.45f,
+    bootSequenceEnabled: Boolean = true,
+    bootSoundEnabled: Boolean = true,
+    reducedMotion: Boolean = false,
+    onToggleSfx: (Boolean) -> Unit = {},
+    onChangeSfxVolume: (Float) -> Unit = {},
+    onToggleBootSequence: (Boolean) -> Unit = {},
+    onToggleBootSound: (Boolean) -> Unit = {},
+    onToggleReducedMotion: (Boolean) -> Unit = {},
+    onPreviewSound: (RoboticSoundCue) -> Unit = {}
 ) {
     val palette = LocalJarvisPalette.current
     val context = LocalContext.current
@@ -260,6 +274,108 @@ fun SettingsScreen(
             value = "last 50 actions",
             onClick = onOpenRecentActivity
         )
+        HairlineDivider()
+        Spacer(Modifier.height(10.dp))
+        Text(
+            text = "ROBOTIC AUDIO & BOOT",
+            style = JarvisTypography.statusMono.copy(fontSize = 10.sp, letterSpacing = 1.4.sp),
+            color = palette.cyan
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null
+                ) { onToggleSfx(!sfxEnabled) }
+                .padding(vertical = 14.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(text = "sound effects", style = JarvisTypography.bodyLight, color = palette.primary)
+            MonochromeSwitch(checked = sfxEnabled, onCheckedChange = onToggleSfx)
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null
+                ) { onToggleBootSequence(!bootSequenceEnabled) }
+                .padding(vertical = 12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(text = "startup boot sequence", style = JarvisTypography.bodyLight, color = palette.primary)
+            MonochromeSwitch(checked = bootSequenceEnabled, onCheckedChange = onToggleBootSequence)
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null
+                ) { onToggleBootSound(!bootSoundEnabled) }
+                .padding(vertical = 12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(text = "startup boot audio", style = JarvisTypography.bodyLight, color = palette.primary)
+            MonochromeSwitch(checked = bootSoundEnabled, onCheckedChange = onToggleBootSound)
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null
+                ) { onToggleReducedMotion(!reducedMotion) }
+                .padding(vertical = 12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(text = "reduced motion", style = JarvisTypography.bodyLight, color = palette.primary)
+            MonochromeSwitch(checked = reducedMotion, onCheckedChange = onToggleReducedMotion)
+        }
+        Column(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("master sound volume", style = JarvisTypography.bodyLight, color = palette.primary)
+                Text("${(sfxVolume * 100).toInt()}%", style = JarvisTypography.statusMono, color = palette.cyan)
+            }
+            Slider(
+                value = sfxVolume,
+                onValueChange = onChangeSfxVolume,
+                colors = SliderDefaults.colors(
+                    thumbColor = palette.cyan,
+                    activeTrackColor = palette.accent,
+                    inactiveTrackColor = palette.divider
+                )
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(bottom = 14.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            listOf(
+                RoboticSoundCue.POWER_ON to "Power",
+                RoboticSoundCue.AI_CORE_ACTIVATION to "Core",
+                RoboticSoundCue.SCANNER to "Scan",
+                RoboticSoundCue.SUCCESS to "Ready",
+                RoboticSoundCue.SHUTDOWN to "Off"
+            ).forEach { (cue, label) ->
+                Text(
+                    text = label,
+                    style = JarvisTypography.statusMono.copy(fontSize = 9.sp, letterSpacing = 0.4.sp),
+                    color = palette.cyan,
+                    modifier = Modifier
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) { onPreviewSound(cue) }
+                        .padding(horizontal = 8.dp, vertical = 6.dp)
+                )
+            }
+        }
         HairlineDivider()
     }
 }

@@ -59,6 +59,9 @@ import org.nayagram.mirahai.R
 import org.nayagram.mirahai.data.MirahMoodPolicy
 import org.nayagram.mirahai.data.MirahSceneTheme
 import org.nayagram.mirahai.live.LiveVoiceState
+import org.nayagram.mirahai.ui.components.Jarvis3DButton
+import org.nayagram.mirahai.ui.components.Jarvis3DPill
+import org.nayagram.mirahai.ui.components.Jarvis3DStyles
 import org.nayagram.mirahai.ui.motion.rememberLifecycleAnimationTime
 import org.nayagram.mirahai.ui.orb.JarvisOrb
 import org.nayagram.mirahai.ui.orb.OrbState
@@ -373,10 +376,20 @@ fun HomeScreen(
                         style = JarvisTypography.statusMono.copy(fontSize = 9.sp, letterSpacing = 1.4.sp),
                         color = statusColor
                     )
+                    val secondaryTag = if (effectiveMood.label.equals(stateLabel, ignoreCase = true)) {
+                        when (liveVoiceState) {
+                            LiveVoiceState.LISTENING -> "MIC ACTIVE"
+                            LiveVoiceState.SPEAKING -> "LIVE VOICE"
+                            LiveVoiceState.THINKING -> "PROCESSING"
+                            else -> "READY"
+                        }
+                    } else {
+                        effectiveMood.label
+                    }
                     Text(
-                        text = "· ${effectiveMood.label}",
-                        style = JarvisTypography.statusMono.copy(fontSize = 8.sp, letterSpacing = 0.9.sp),
-                        color = textSecondary.copy(alpha = 0.85f)
+                        text = "· $secondaryTag",
+                        style = JarvisTypography.statusMono.copy(fontSize = 9.sp, letterSpacing = 0.9.sp),
+                        color = textSecondary.copy(alpha = 0.92f)
                     )
                 }
 
@@ -403,7 +416,7 @@ fun HomeScreen(
 
             Text(
                 text = statusDetail,
-                style = JarvisTypography.bodyLight.copy(fontSize = 11.sp, lineHeight = 14.sp),
+                style = JarvisTypography.bodyLight.copy(fontSize = 12.sp, lineHeight = 16.sp),
                 color = if (isErrorState) Color(0xFFFCA5A5) else textSecondary,
                 textAlign = TextAlign.Center,
                 maxLines = 1,
@@ -421,43 +434,21 @@ fun HomeScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     if (liveVoiceState == LiveVoiceState.SPEAKING) {
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(999.dp))
-                                .background(Color(0xFF07213B).copy(alpha = 0.92f))
-                                .border(1.dp, accent.copy(alpha = 0.7f), RoundedCornerShape(999.dp))
-                                .clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = null,
-                                    onClick = onStopSpeaking
-                                )
-                                .padding(horizontal = 14.dp, vertical = 6.dp)
-                        ) {
-                            Text(
-                                text = "Stop speaking",
-                                style = JarvisTypography.statusMono.copy(fontSize = 9.sp, letterSpacing = 0.7.sp),
-                                color = accent
-                            )
-                        }
-                    }
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(Color(0xFF280D16).copy(alpha = 0.92f))
-                            .border(1.dp, Color(0xFFF87171).copy(alpha = 0.65f), RoundedCornerShape(999.dp))
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null,
-                                onClick = onOrbTap
-                            )
-                            .padding(horizontal = 14.dp, vertical = 6.dp)
-                    ) {
-                        Text(
-                            text = "End session",
-                            style = JarvisTypography.statusMono.copy(fontSize = 9.sp, letterSpacing = 0.7.sp),
-                            color = Color(0xFFFCA5A5)
+                        Jarvis3DPill(
+                            text = "Stop speaking",
+                            style = Jarvis3DStyles.NavyGlass,
+                            onClick = onStopSpeaking,
+                            fontSize = 12.sp,
+                            modifier = Modifier.width(136.dp)
                         )
                     }
+                    Jarvis3DPill(
+                        text = "End session",
+                        style = Jarvis3DStyles.CrimsonStop,
+                        onClick = onOrbTap,
+                        fontSize = 12.sp,
+                        modifier = Modifier.width(128.dp)
+                    )
                 }
             }
 
@@ -502,83 +493,47 @@ fun HomeScreen(
                     )
                 }
                 Spacer(Modifier.width(10.dp))
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(
-                            Brush.horizontalGradient(
-                                listOf(Color(0xFF0284C7), Color(0xFF6366F1), Color(0xFF9333EA))
-                            )
-                        )
-                        .padding(horizontal = 14.dp, vertical = 7.dp)
-                ) {
-                    Text(
-                        text = "3D Brain",
-                        color = Color.White,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1
-                    )
-                }
+                Jarvis3DPill(
+                    text = "3D Brain",
+                    style = Jarvis3DStyles.NeuralPurple,
+                    onClick = onOpenNeuralBrain,
+                    fontSize = 12.sp,
+                    modifier = Modifier.width(102.dp)
+                )
             }
 
             Spacer(Modifier.height(8.dp))
 
-            // Primary Robotic Command Row
+            // Primary Tactile 3D Robotic Command Row
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.Bottom
             ) {
-                QuickActionTile(
-                    title = "Assistants",
+                Jarvis3DButton(
+                    text = "Assistants",
                     subtitle = selectedPersonaName.substringBefore(" "),
-                    accent = accent,
-                    background = glassSurface,
-                    borderColor = glassBorder,
+                    style = Jarvis3DStyles.NavyGlass,
                     onClick = onOpenPersonaPicker,
-                    modifier = Modifier.weight(0.85f)
+                    fontSize = 12.sp,
+                    modifier = Modifier.weight(0.88f)
                 )
-                Column(
-                    modifier = Modifier
-                        .weight(1.35f)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(
-                            Brush.horizontalGradient(
-                                listOf(Color(0xFF1D4ED8), Color(0xFF0891B2), Color(0xFF22D3EE))
-                            )
-                        )
-                        .border(1.dp, Color(0xFF7DD3FC).copy(alpha = 0.55f), RoundedCornerShape(14.dp))
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            onClick = onOpenChat
-                        )
-                        .semantics { contentDescription = "Open Mirah AI chat" }
-                        .padding(vertical = 10.dp, horizontal = 10.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text(
-                        text = "✦ Chat with Mirah",
-                        color = Color.White,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 13.sp,
-                        maxLines = 1
-                    )
-                    Text(
-                        text = "Text · Images · Files",
-                        color = Color(0xFFE0F2FE),
-                        fontSize = 8.sp,
-                        maxLines = 1
-                    )
-                }
-                QuickActionTile(
-                    title = "Themes",
-                    subtitle = sceneTheme.indexLabel,
-                    accent = Color(0xFFFBBF24),
-                    background = glassSurface,
-                    borderColor = Color(0xFFFBBF24).copy(alpha = 0.48f),
+                Jarvis3DButton(
+                    text = "✦ Chat with Mirah",
+                    subtitle = "Text · Images · Files",
+                    style = Jarvis3DStyles.CyanPrimary,
+                    onClick = onOpenChat,
+                    fontSize = 13.sp,
+                    accessibilityLabel = "Open Mirah AI chat",
+                    modifier = Modifier.weight(1.42f)
+                )
+                Jarvis3DButton(
+                    text = "Themes",
+                    subtitle = "Theme ${sceneTheme.indexLabel}",
+                    style = Jarvis3DStyles.AmberAccent,
                     onClick = onOpenThemePicker,
-                    modifier = Modifier.weight(0.72f)
+                    fontSize = 12.sp,
+                    modifier = Modifier.weight(0.78f)
                 )
             }
 

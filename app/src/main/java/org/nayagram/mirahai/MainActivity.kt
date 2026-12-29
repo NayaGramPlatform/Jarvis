@@ -125,11 +125,16 @@ class MainActivity : ComponentActivity() {
             val historyStore = remember { ChatHistoryStore(applicationContext) }
             val memoryEnabled by memoryStore.memoryEnabledFlow.collectAsState()
             val memoryNotes by memoryStore.notesFlow.collectAsState()
+            val sfxEnabled by controller.prefs.sfxEnabledFlow.collectAsState()
+            val sfxVolume by controller.prefs.sfxVolumeFlow.collectAsState()
+            val bootSequenceEnabled by controller.prefs.bootSequenceEnabledFlow.collectAsState()
+            val bootSoundEnabled by controller.prefs.bootSoundEnabledFlow.collectAsState()
+            val reducedMotion by controller.prefs.reducedMotionFlow.collectAsState()
             val transientError by controller.transientError.collectAsState()
             val pendingActionApproval by controller.pendingActionApproval.collectAsState()
 
             var route by remember { mutableStateOf(Route.HOME) }
-            var showSplash by remember { mutableStateOf(true) }
+            var showSplash by remember { mutableStateOf(controller.prefs.isBootSequenceEnabled()) }
 
             BackHandler(enabled = route != Route.HOME) {
                 route = when (route) {
@@ -219,7 +224,18 @@ class MainActivity : ComponentActivity() {
                                 },
                                 onOpenCapabilityDashboard = { route = Route.CAPABILITY_DASHBOARD },
                                 onOpenIntegrationManager = { route = Route.INTEGRATION_MANAGER },
-                                onOpenRecentActivity = { route = Route.RECENT_ACTIVITY }
+                                onOpenRecentActivity = { route = Route.RECENT_ACTIVITY },
+                                sfxEnabled = sfxEnabled,
+                                sfxVolume = sfxVolume,
+                                bootSequenceEnabled = bootSequenceEnabled,
+                                bootSoundEnabled = bootSoundEnabled,
+                                reducedMotion = reducedMotion,
+                                onToggleSfx = { controller.prefs.setSfxEnabled(it) },
+                                onChangeSfxVolume = { controller.prefs.setSfxVolume(it) },
+                                onToggleBootSequence = { controller.prefs.setBootSequenceEnabled(it) },
+                                onToggleBootSound = { controller.prefs.setBootSoundEnabled(it) },
+                                onToggleReducedMotion = { controller.prefs.setReducedMotionEnabled(it) },
+                                onPreviewSound = { cue -> controller.soundEngine.play(cue, ignoreLiveVoiceGuard = true, preview = true) }
                             )
                             Route.MEMORY_PRIVACY -> MemoryPrivacyScreen(
                                 prefs = controller.prefs,
@@ -308,6 +324,8 @@ class MainActivity : ComponentActivity() {
 
                     MirahSplashOverlay(
                         visible = showSplash,
+                        reducedMotion = reducedMotion,
+                        onPlayCue = { cue -> controller.soundEngine.play(cue, ignoreLiveVoiceGuard = true) },
                         onFinished = { showSplash = false }
                     )
                 }

@@ -1081,7 +1081,7 @@ class ScreenInspector(private val context: Context) {
     }
 
     companion object {
-        private const val MAX_ELEMENTS = 60
+        private const val MAX_ELEMENTS = 96
         private const val GESTURE_TIMEOUT_MS = 1200L
     }
 }

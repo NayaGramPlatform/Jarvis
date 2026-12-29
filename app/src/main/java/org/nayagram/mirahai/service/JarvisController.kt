@@ -36,6 +36,7 @@ class JarvisController private constructor(context: Context) {
 
     private val appContext = context.applicationContext
     val prefs = JarvisPreferences(appContext)
+    val soundEngine = org.nayagram.mirahai.audio.RoboticSoundEngine(appContext, prefs)
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 

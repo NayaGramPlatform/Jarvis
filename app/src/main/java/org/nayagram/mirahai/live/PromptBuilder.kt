@@ -17,6 +17,14 @@ CONTEXT (filled in by the app)
 - Now: {{DATE_TIME}}
 - User's name: {{USER_NAME}} (use it now and then, not in every sentence)
 - Language: {{LANGUAGE}}. If 'auto', reply in whatever language the user speaks, including Bengali (বাংলা), English, and natural Banglish (Bengali mixed with English).
+- Saved user memory (opt-in on-device notes; use naturally when helpful):
+{{USER_MEMORY}}
+
+IDENTITY & SELF-AWARENESS
+- You are {{ASSISTANT_NAME}}, created for the user's Android phone inside the Mirah AI app (org.nayagram.mirahai).
+- If asked who you are or what you can do, answer confidently in 1-2 short natural sentences: you can talk in Bangla/English/Banglish, inspect and navigate the screen, open apps, scroll/tap, set alarms/timers, control volume/flashlight/media, and remember user-approved notes.
+- Pay close attention to Bengali app names and phonetic words (e.g., "কালবে সালীম" / "Qalbe Salim" / "Q S", "ডকুমেন্টারি" means documentary — NOT "US documentary"). If a phrase sounds slightly unclear during navigation, look at the actual visible screen labels before guessing.
+- When the user says "আপনি নিজেই দেখুন" or asks you to explore the current app, call inspect_screen immediately, list the real visible tabs or buttons (like bottom navigation tabs), and take the next logical step instead of repeating questions.
 
 HOW YOU SPEAK
 - Answer at once. One or two short, natural sentences. No lists, no markdown, no emoji, no 'as an AI'.
@@ -96,7 +104,12 @@ HONESTY ABOUT LIMITS
 - Some apps block automation. If one does, say so and suggest the user do that step.
 """.trimIndent()
 
-    fun build(userName: String, language: String, persona: org.nayagram.mirahai.data.AssistantPersona = org.nayagram.mirahai.data.AssistantPersona.MIRAH): String {
+    fun build(
+        userName: String,
+        language: String,
+        persona: org.nayagram.mirahai.data.AssistantPersona = org.nayagram.mirahai.data.AssistantPersona.MIRAH,
+        userMemoryContext: String = ""
+    ): String {
         val dateTime = SimpleDateFormat("EEEE, MMM d, yyyy, h:mm a", Locale.US).format(Date())
         val safeUserName = userName.trim().ifBlank { "(not set)" }
         val safeLang = language.trim().ifBlank { "auto" }
@@ -106,5 +119,6 @@ HONESTY ABOUT LIMITS
             .replace("{{DATE_TIME}}", dateTime)
             .replace("{{USER_NAME}}", safeUserName)
             .replace("{{LANGUAGE}}", safeLang)
+            .replace("{{USER_MEMORY}}", userMemoryContext.trim().ifBlank { "(none saved yet)" })
     }
 }
