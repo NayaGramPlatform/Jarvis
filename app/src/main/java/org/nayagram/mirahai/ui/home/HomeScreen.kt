@@ -5,10 +5,8 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -38,7 +36,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -48,9 +45,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import org.nayagram.mirahai.data.AssistantPersona
+import org.nayagram.mirahai.data.BrandTypography
 import org.nayagram.mirahai.data.MirahMoodPolicy
 import org.nayagram.mirahai.data.MirahSceneTheme
 import org.nayagram.mirahai.live.LiveVoiceState
+import org.nayagram.mirahai.ui.components.MirahBrandTitle
 import org.nayagram.mirahai.ui.components.MirahGlassBackground
 import org.nayagram.mirahai.ui.components.MirahGlassCard
 import org.nayagram.mirahai.ui.components.MirahIconCircleButton
@@ -64,9 +63,10 @@ import org.nayagram.mirahai.ui.theme.JarvisRadii
 import org.nayagram.mirahai.ui.theme.LocalJarvisPalette
 
 /**
- * Mirah AI Phase 5 Home Screen — Bright Luxury Glassmorphism AI Command Center.
- * Keeps all live voice, character theme, Neural Core, Profile, Chat, and Settings
- * actions accessible with large readable touch targets and calm visual hierarchy.
+ * Mirah AI Phase 9 Home Screen — Luxury Glassmorphism AI Command Center.
+ * Keeps Mirah's portrait face, eyes, and headset fully unobstructed, anchors the
+ * voice hero button cleanly in the lower hands/torso zone across screen ratios,
+ * and ensures Neural Core, Chat with Mirah, and quick tiles fit without clipping.
  */
 @Composable
 fun HomeScreen(
@@ -79,7 +79,7 @@ fun HomeScreen(
     onOpenChat: () -> Unit,
     liveVoiceState: LiveVoiceState = LiveVoiceState.DISCONNECTED,
     phoneTaskRunning: Boolean = false,
-    selectedPersonaName: String = "MIRAH AI",
+    selectedPersonaName: String = BrandTypography.APP_DISPLAY_NAME,
     selectedVoice: String = "Kore",
     sceneTheme: MirahSceneTheme = MirahSceneTheme.DEFAULT,
     savedMemoryCount: Int = 0,
@@ -100,6 +100,8 @@ fun HomeScreen(
 ) {
     val palette = LocalJarvisPalette.current
     val hasPortraitStage = sceneTheme.drawableResOrNull() != null
+    val formattedPersonaName = BrandTypography.formatDisplayName(selectedPersonaName)
+    val shortPersonaName = BrandTypography.shortFirstName(selectedPersona.displayName)
     var wasTaskRunning by remember { mutableStateOf(false) }
     var showSuccessPulse by remember { mutableStateOf(false) }
 
@@ -149,17 +151,16 @@ fun HomeScreen(
     val statusLabel = when {
         !transientError.isNullOrBlank() -> transientError.replaceFirstChar { it.uppercase() }
         !hasApiKey -> "Setup AI provider in Profile"
-        waitingForConfirmation -> "Waiting for your confirmation."
-        phoneTaskRunning -> "Executing your request…"
+        waitingForConfirmation -> "Requires confirmation"
+        phoneTaskRunning -> "Executing action…"
         liveVoiceState == LiveVoiceState.CONNECTING -> "Connecting voice…"
         effectiveState == OrbState.LISTENING -> "Listening — speak Bangla or English"
-        effectiveState == OrbState.THINKING -> "Thinking…"
+        effectiveState == OrbState.THINKING -> "Preparing response…"
         effectiveState == OrbState.SPEAKING -> "Speaking — tap Stop to interrupt"
         effectiveState == OrbState.SUCCESS -> "Completed"
         else -> "Ready to help"
     }
 
-    // Use frosted glass background for Minimal HUD, or animated portrait stage for Themes 01-04
     Box(modifier = Modifier.fillMaxSize()) {
         if (hasPortraitStage) {
             MirahCharacterStage(
@@ -174,18 +175,18 @@ fun HomeScreen(
                 reducedMotion = reducedMotion,
                 modifier = Modifier.fillMaxSize()
             )
-            // Soft luminous gradient scrims so glass controls remain effortless to read
+            // Soft luminous gradient scrims keeping the character crisp and controls legible
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(
                         Brush.verticalGradient(
                             colorStops = arrayOf(
-                                0.0f to (if (palette.isDark) Color(0xA6081730) else Color(0x88F5FAFF)),
-                                0.18f to Color.Transparent,
-                                0.56f to Color.Transparent,
-                                0.80f to (if (palette.isDark) Color(0xCC0A1D3D) else Color(0xCEF4F9FF)),
-                                1.0f to (if (palette.isDark) Color(0xF00A1D3D) else Color(0xF2F4F9FF))
+                                0.0f to (if (palette.isDark) Color(0x9A081730) else Color(0x6EF5FAFF)),
+                                0.16f to Color.Transparent,
+                                0.50f to Color.Transparent,
+                                0.72f to (if (palette.isDark) Color(0xC20A1D3D) else Color(0xC8F4F9FF)),
+                                1.0f to (if (palette.isDark) Color(0xF20A1D3D) else Color(0xF2F4F9FF))
                             )
                         )
                     )
@@ -200,17 +201,25 @@ fun HomeScreen(
                 .safeDrawingPadding()
         ) {
             val compactHeight = maxHeight < 680.dp
-            val orbSize = when {
-                compactHeight -> 124.dp
-                hasPortraitStage -> 132.dp
-                else -> 176.dp
+            val heroButtonSize = when {
+                compactHeight && hasPortraitStage -> 76.dp
+                hasPortraitStage -> 86.dp
+                compactHeight -> 108.dp
+                else -> 136.dp
+            }
+            // Dynamically reserve generous upper breathing space for Mirah's face/headset/hijab
+            // while ensuring the entire lower command deck stays visible above the navigation bar.
+            val portraitClearance = when {
+                hasPortraitStage -> (maxHeight - 526.dp).coerceIn(if (compactHeight) 82.dp else 128.dp, 268.dp)
+                compactHeight -> 22.dp
+                else -> 48.dp
             }
 
             Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 18.dp, vertical = 12.dp),
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.SpaceBetween
             ) {
                 // ── Top Navigation Bar ──
@@ -222,26 +231,23 @@ fun HomeScreen(
                     MirahGlassCard(
                         shape = RoundedCornerShape(JarvisRadii.pill),
                         elevation = 6.dp,
-                        contentPadding = 6.dp,
+                        contentPadding = 5.dp,
                         onClick = onOpenProfile
                     ) {
                         Row(
                             modifier = Modifier.padding(end = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            horizontalArrangement = Arrangement.spacedBy(9.dp)
                         ) {
-                            PersonaAvatarBadge(persona = selectedPersona, size = 38.dp)
+                            PersonaAvatarBadge(persona = selectedPersona, size = 36.dp)
                             Column {
-                                Text(
-                                    text = selectedPersonaName,
-                                    color = palette.primary,
+                                MirahBrandTitle(
+                                    rawName = assistantAlias.ifBlank { formattedPersonaName },
                                     fontSize = 15.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    fontWeight = FontWeight.Bold
                                 )
                                 Text(
-                                    text = "${selectedVoice} · ${sceneTheme.title}",
+                                    text = "$selectedVoice · ${sceneTheme.title}",
                                     color = palette.secondary,
                                     fontSize = 11.sp,
                                     maxLines = 1,
@@ -251,133 +257,168 @@ fun HomeScreen(
                         }
                     }
 
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         MirahIconCircleButton(
                             label = "◎",
-                            size = 44.dp,
+                            size = 42.dp,
                             tint = palette.accent,
                             onClick = onOpenNeuralBrain
                         )
                         MirahIconCircleButton(
                             label = "⚙",
-                            size = 44.dp,
+                            size = 42.dp,
                             tint = palette.primary,
                             onClick = onOpenSettings
                         )
                     }
                 }
 
-                // Breathing space so character face remains completely unobstructed on Themes 01-04
-                Spacer(
-                    modifier = Modifier.height(
-                        when {
-                            hasPortraitStage && compactHeight -> 120.dp
-                            hasPortraitStage -> 210.dp
-                            compactHeight -> 24.dp
-                            else -> 52.dp
-                        }
-                    )
-                )
+                // Clear portrait zone so eyes, face, and headset remain unobstructed
+                Spacer(modifier = Modifier.height(portraitClearance))
 
-                // ── Center Voice Core Hero ──
+                // ── Lower-Torso / Hands Voice Core Hero ──
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                    verticalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
                     val greetingText = when {
                         profileGreeting.isNotBlank() -> profileGreeting.trim()
                         userName.isNotBlank() -> "Assalamu Alaikum, ${userName.trim()}."
-                        else -> "Assalamu Alaikum! How can I help you today?"
+                        else -> "Assalamu Alaikum! How can I help?"
                     }
-                    Text(
-                        text = greetingText,
-                        color = if (hasPortraitStage && !palette.isDark) Color.White else palette.primary,
-                        fontSize = if (hasPortraitStage) 18.sp else 23.sp,
-                        fontWeight = FontWeight.Bold,
-                        textAlign = TextAlign.Center,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-
-                    // Crisp glass status pill
-                    Row(
+                    // Subtle glass backdrop ensures greeting stays readable over bright portraits
+                    Box(
                         modifier = Modifier
-                            .shadow(6.dp, RoundedCornerShape(JarvisRadii.pill), ambientColor = statusColor.copy(alpha = 0.2f))
                             .clip(RoundedCornerShape(JarvisRadii.pill))
-                            .background(palette.glassSurface)
-                            .border(1.dp, statusColor.copy(alpha = 0.45f), RoundedCornerShape(JarvisRadii.pill))
-                            .padding(horizontal = 16.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            .background(
+                                if (hasPortraitStage) Color(0x880B1D3B) else Color.Transparent
+                            )
+                            .padding(
+                                horizontal = if (hasPortraitStage) 14.dp else 4.dp,
+                                vertical = if (hasPortraitStage) 4.dp else 0.dp
+                            )
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(9.dp)
-                                .clip(CircleShape)
-                                .background(statusColor)
-                        )
                         Text(
-                            text = statusLabel,
-                            color = palette.primary,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            textAlign = TextAlign.Center
+                            text = greetingText,
+                            color = if (hasPortraitStage) Color.White else palette.primary,
+                            fontSize = if (hasPortraitStage) 15.sp else 21.sp,
+                            fontWeight = FontWeight.Bold,
+                            textAlign = TextAlign.Center,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
 
-                    // Prominent Dimensional Glass Voice Hero Button with Real Audio-Reactive Waveform
+                    // Prominent Dimensional Glass Voice Hero Button (positioned over hands/lap area)
                     MirahVoiceHeroButton(
                         orbState = effectiveState,
                         liveVoiceState = liveVoiceState,
                         audioLevel = effectiveAudio,
                         animTime = animTime,
                         reducedMotion = reducedMotion,
-                        buttonSize = (orbSize * 0.78f).coerceIn(92.dp, 112.dp),
+                        buttonSize = heroButtonSize,
                         onClick = onOrbTap
                     )
 
-                    AnimatedVisibility(visible = !isVoiceActive, enter = fadeIn(), exit = fadeOut()) {
+                    // Crisp glass status pill below the mic button for unobstructed face balance
+                    Row(
+                        modifier = Modifier
+                            .shadow(5.dp, RoundedCornerShape(JarvisRadii.pill), ambientColor = statusColor.copy(alpha = 0.2f))
+                            .clip(RoundedCornerShape(JarvisRadii.pill))
+                            .background(palette.glassSurface)
+                            .border(1.dp, statusColor.copy(alpha = 0.48f), RoundedCornerShape(JarvisRadii.pill))
+                            .padding(horizontal = 14.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(7.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .clip(CircleShape)
+                                .background(statusColor)
+                        )
                         Text(
-                            text = "Tap the mic to talk with ${assistantAlias.ifBlank { selectedPersonaName }}",
-                            color = if (hasPortraitStage && !palette.isDark) Color(0xFFE0F2FE) else palette.secondary,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Medium
+                            text = statusLabel,
+                            color = palette.primary,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.Center
                         )
                     }
 
-                    AnimatedVisibility(visible = isVoiceActive, enter = fadeIn(), exit = fadeOut()) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                            if (effectiveState == OrbState.SPEAKING) {
-                                MirahSecondaryButton(
-                                    text = "Stop speaking",
-                                    textColor = palette.primary,
-                                    onClick = onStopSpeaking
+                    // Reserved compact action row so toggling Idle <-> Active does not jump layout
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 42.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        androidx.compose.animation.AnimatedVisibility(
+                            visible = !isVoiceActive,
+                            enter = fadeIn(),
+                            exit = fadeOut()
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(JarvisRadii.pill))
+                                    .background(if (hasPortraitStage) Color(0x700B1D3B) else Color.Transparent)
+                                    .padding(horizontal = 12.dp, vertical = 4.dp)
+                            ) {
+                                Text(
+                                    text = "Tap the mic to talk with ${assistantAlias.ifBlank { formattedPersonaName }}",
+                                    color = if (hasPortraitStage) Color(0xFFF0F9FF) else palette.secondary,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
-                            MirahPrimaryButton(
-                                text = "End session",
-                                accentStart = Color(0xFFE11D48),
-                                accentEnd = Color(0xFFF43F5E),
-                                onClick = onOrbTap
-                            )
+                        }
+
+                        androidx.compose.animation.AnimatedVisibility(
+                            visible = isVoiceActive,
+                            enter = fadeIn(),
+                            exit = fadeOut()
+                        ) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                if (effectiveState == OrbState.SPEAKING) {
+                                    MirahSecondaryButton(
+                                        text = "Stop speaking",
+                                        textColor = palette.primary,
+                                        onClick = onStopSpeaking
+                                    )
+                                }
+                                MirahPrimaryButton(
+                                    text = "End session",
+                                    accentStart = Color(0xFFE11D48),
+                                    accentEnd = Color(0xFFF43F5E),
+                                    onClick = onOrbTap
+                                )
+                            }
                         }
                     }
                 }
 
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(8.dp))
 
                 // ── Bottom Luxury Glass Command Deck ──
                 Column(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     // Neural Core Preview Card
                     MirahGlassCard(
-                        contentPadding = 14.dp,
-                        elevation = 8.dp,
+                        contentPadding = 12.dp,
+                        elevation = 6.dp,
                         accentBorder = palette.cyan.copy(alpha = if (palette.isDark) 0.45f else 0.35f),
                         onClick = onOpenNeuralBrain
                     ) {
@@ -388,34 +429,34 @@ fun HomeScreen(
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                horizontalArrangement = Arrangement.spacedBy(11.dp),
                                 modifier = Modifier.weight(1f)
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .size(44.dp)
-                                        .clip(RoundedCornerShape(14.dp))
+                                        .size(40.dp)
+                                        .clip(RoundedCornerShape(12.dp))
                                         .background(
                                             Brush.linearGradient(
                                                 listOf(palette.accent.copy(alpha = 0.22f), palette.cyan.copy(alpha = 0.28f))
                                             )
                                         )
-                                        .border(1.dp, palette.cyan.copy(alpha = 0.45f), RoundedCornerShape(14.dp)),
+                                        .border(1.dp, palette.cyan.copy(alpha = 0.45f), RoundedCornerShape(12.dp)),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Text("◈", color = palette.accent, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                                    Text("◈", color = palette.accent, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                                 }
                                 Column {
                                     Text(
                                         text = "Neural Core",
                                         color = palette.primary,
-                                        fontSize = 16.sp,
+                                        fontSize = 15.sp,
                                         fontWeight = FontWeight.Bold
                                     )
                                     Text(
                                         text = if (memoryEnabled) "$savedMemoryCount saved memories · Live activity" else "Live system activity & memory",
                                         color = palette.secondary,
-                                        fontSize = 13.sp,
+                                        fontSize = 12.sp,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -424,30 +465,30 @@ fun HomeScreen(
                             Spacer(Modifier.width(8.dp))
                             Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(12.dp))
+                                    .clip(RoundedCornerShape(10.dp))
                                     .background(palette.accent.copy(alpha = if (palette.isDark) 0.26f else 0.12f))
-                                    .padding(horizontal = 14.dp, vertical = 9.dp)
+                                    .padding(horizontal = 12.dp, vertical = 7.dp)
                             ) {
-                                Text("Open", color = palette.accent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                Text("Open", color = palette.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
 
-                    // Primary Chat Call-To-Action
+                    // Primary Chat Call-To-Action ("Chat with Mirah")
                     MirahPrimaryButton(
-                        text = "✦  Chat with ${selectedPersona.displayName.substringBefore(' ').replaceFirstChar { it.uppercase() }}",
+                        text = "✦  Chat with $shortPersonaName",
                         modifier = Modifier.fillMaxWidth(),
                         onClick = onOpenChat
                     )
 
-                    // Balanced Glass Quick-Access Grid (No harsh yellow cards, generous readable labels!)
+                    // Balanced Glass Quick-Access Grid
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         QuickDeckTile(
                             title = "Assistants",
-                            subtitle = selectedPersona.displayName,
+                            subtitle = BrandTypography.formatDisplayName(selectedPersona.displayName),
                             accent = palette.accent,
                             modifier = Modifier.weight(1f),
                             onClick = onOpenPersonaPicker
@@ -463,7 +504,7 @@ fun HomeScreen(
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         QuickDeckTile(
                             title = "Voice",
@@ -496,9 +537,9 @@ private fun QuickDeckTile(
 ) {
     val palette = LocalJarvisPalette.current
     MirahGlassCard(
-        modifier = modifier.heightIn(min = 64.dp),
-        shape = RoundedCornerShape(16.dp),
-        contentPadding = 12.dp,
+        modifier = modifier.heightIn(min = 56.dp),
+        shape = RoundedCornerShape(15.dp),
+        contentPadding = 10.dp,
         elevation = 4.dp,
         accentBorder = accent.copy(alpha = if (palette.isDark) 0.35f else 0.25f),
         onClick = onClick
@@ -506,7 +547,7 @@ private fun QuickDeckTile(
         Text(
             text = title,
             color = palette.primary,
-            fontSize = 14.sp,
+            fontSize = 13.sp,
             fontWeight = FontWeight.Bold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
@@ -514,7 +555,7 @@ private fun QuickDeckTile(
         Text(
             text = subtitle,
             color = accent,
-            fontSize = 12.sp,
+            fontSize = 11.sp,
             fontWeight = FontWeight.Medium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis

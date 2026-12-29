@@ -6,7 +6,50 @@ package org.nayagram.mirahai.agent
  * Unknown tool names deliberately have no classification; callers must treat
  * them as requiring confirmation (or reject them) rather than assume safety.
  */
+/**
+ * Three-tier execution approval model for Mirah AI:
+ * - SAFE_ROUTINE (Level A): Execute immediately without confirmation popups in Smart Mode.
+ * - SENSITIVE_REVERSIBLE (Level B): May prepare drafts or require contextual OS permissions only.
+ * - CONSEQUENTIAL (Level C): Always require explicit one-time confirmation in the app dialog.
+ */
+enum class ActionRiskTier {
+    SAFE_ROUTINE,
+    SENSITIVE_REVERSIBLE,
+    CONSEQUENTIAL
+}
+
 object ToolRiskClassifier {
+
+    fun tierFor(
+        toolName: String,
+        arguments: Map<String, String> = emptyMap(),
+        allowVoiceSendTaps: Boolean = false
+    ): ActionRiskTier {
+        val risk = riskFor(toolName) ?: return ActionRiskTier.CONSEQUENTIAL
+        return when (risk) {
+            AgentActionRisk.READ_ONLY_LOCAL -> ActionRiskTier.SAFE_ROUTINE
+            AgentActionRisk.DEVICE_CHANGE -> {
+                if (toolName == "tap" && org.nayagram.mirahai.tools.BlockedApps.isRiskyTapLabel(
+                        label = arguments["label"].orEmpty(),
+                        includeSendLabels = !allowVoiceSendTaps
+                    )
+                ) {
+                    ActionRiskTier.CONSEQUENTIAL
+                } else {
+                    ActionRiskTier.SAFE_ROUTINE
+                }
+            }
+            AgentActionRisk.EXTERNAL_COMMUNICATION -> {
+                if (toolName == "prepare_message" || toolName == "prepare_comment") {
+                    ActionRiskTier.SENSITIVE_REVERSIBLE
+                } else {
+                    ActionRiskTier.CONSEQUENTIAL
+                }
+            }
+            AgentActionRisk.DATA_DISCLOSURE,
+            AgentActionRisk.FINANCIAL_OR_ACCOUNT_ACTION -> ActionRiskTier.CONSEQUENTIAL
+        }
+    }
 
     fun riskFor(toolName: String): AgentActionRisk? = when (toolName) {
         "inspect_screen", "wait", "lookup_contact", "open_recent_activity", "task_done" -> AgentActionRisk.READ_ONLY_LOCAL

@@ -10,6 +10,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
@@ -98,7 +99,8 @@ fun MirahVoiceHeroButton(
         label = "voiceHeroSecondaryGlow"
     )
 
-    val outerSize = buttonSize + 92.dp
+    val outerSize = buttonSize + 36.dp
+    val haloCanvasSize = buttonSize + 88.dp
     val actionDesc = when {
         isError -> "Retry voice assistant"
         isSpeaking -> "Interrupt or end voice session"
@@ -117,7 +119,7 @@ fun MirahVoiceHeroButton(
         contentAlignment = Alignment.Center
     ) {
         // Real-time audio-reactive ring, sonar waves, radial waveform & progress arcs
-        Canvas(modifier = Modifier.size(outerSize)) {
+        Canvas(modifier = Modifier.requiredSize(haloCanvasSize)) {
             val cx = size.width / 2f
             val cy = size.height / 2f
             val btnR = buttonSize.toPx() / 2f

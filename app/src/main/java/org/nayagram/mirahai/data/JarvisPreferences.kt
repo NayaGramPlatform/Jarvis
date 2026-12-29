@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import org.nayagram.mirahai.audio.SoundCategory
+import org.nayagram.mirahai.audio.SpeechSpeedPolicy
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -87,6 +88,9 @@ class JarvisPreferences(context: Context) {
 
     private val _voiceFlow = MutableStateFlow(getVoice())
     val voiceFlow: StateFlow<String> = _voiceFlow.asStateFlow()
+
+    private val _speechRateFlow = MutableStateFlow(getSpeechRate())
+    val speechRateFlow: StateFlow<Float> = _speechRateFlow.asStateFlow()
 
     private val _wakeWordEnabledFlow = MutableStateFlow(isWakeWordEnabled())
     val wakeWordEnabledFlow: StateFlow<Boolean> = _wakeWordEnabledFlow.asStateFlow()
@@ -462,6 +466,15 @@ class JarvisPreferences(context: Context) {
         _reducedMotionFlow.value = enabled
     }
 
+    fun getSpeechRate(): Float =
+        SpeechSpeedPolicy.clamp(prefs.getFloat(KEY_SPEECH_RATE, SpeechSpeedPolicy.DEFAULT_RATE))
+
+    fun setSpeechRate(rate: Float) {
+        val clamped = SpeechSpeedPolicy.clamp(rate)
+        prefs.edit().putFloat(KEY_SPEECH_RATE, clamped).apply()
+        _speechRateFlow.value = clamped
+    }
+
     fun isConfirmRoutineActionsEnabled(): Boolean = prefs.getBoolean(KEY_CONFIRM_ROUTINE_ACTIONS, false)
     fun setConfirmRoutineActionsEnabled(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_CONFIRM_ROUTINE_ACTIONS, enabled).apply()
@@ -497,6 +510,7 @@ class JarvisPreferences(context: Context) {
         private const val KEY_API_KEY = "gemini_api_key"
         private const val KEY_PIN_HASH = "security_pin_pbkdf2"
         private const val KEY_VOICE = "selected_voice"
+        private const val KEY_SPEECH_RATE = "voice_speech_rate"
         private const val KEY_PERSONA = "selected_assistant_persona"
         private const val KEY_WAKE_WORD = "wake_word_enabled"
         private const val KEY_DARK_THEME = "dark_theme"

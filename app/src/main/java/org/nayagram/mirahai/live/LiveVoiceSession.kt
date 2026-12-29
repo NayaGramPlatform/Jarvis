@@ -60,7 +60,8 @@ class LiveVoiceSession(
             if (next != liveState) {
                 updateLiveState(next)
             }
-        }
+        },
+        speechRateProvider = { prefs.getSpeechRate() }
     )
 
     private val active = AtomicBoolean(false)

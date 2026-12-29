@@ -72,7 +72,7 @@ class VoicePreviewPlayer(
 
         onState(resolvedVoice)
         val router = AudioSessionRouter(context).also { it.acquire() }
-        val player = PcmPlayer(onLevel = {}, onPlaybackStateChanged = {}).also { it.start() }
+        val player = PcmPlayer(onLevel = {}, onPlaybackStateChanged = {}, speechRateProvider = { prefs.getSpeechRate() }).also { it.start() }
         val client = LiveTransportClient(
             transport = LiveTransportConfig.resolveTransport(useFirebaseLive),
             context = context,

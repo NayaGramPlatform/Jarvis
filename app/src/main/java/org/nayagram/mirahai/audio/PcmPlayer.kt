@@ -3,6 +3,7 @@ package org.nayagram.mirahai.audio
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
+import android.media.PlaybackParams
 import android.os.Process
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
@@ -14,7 +15,8 @@ import kotlin.math.sqrt
  */
 class PcmPlayer(
     private val onLevel: (Float) -> Unit,
-    private val onPlaybackStateChanged: (Boolean) -> Unit
+    private val onPlaybackStateChanged: (Boolean) -> Unit,
+    private val speechRateProvider: () -> Float = { SpeechSpeedPolicy.DEFAULT_RATE }
 ) {
 
     private data class AudioChunk(val generation: Int, val pcm: ByteArray)
@@ -60,6 +62,7 @@ class PcmPlayer(
             .setPerformanceMode(AudioTrack.PERFORMANCE_MODE_NONE)
             .build()
 
+        applyPlaybackSpeed(audioTrack, speechRateProvider())
         audioTrack.play()
         track = audioTrack
         val epoch = workerEpoch.incrementAndGet()
@@ -123,6 +126,7 @@ class PcmPlayer(
             runCatching {
                 t.pause()
                 t.flush()
+                applyPlaybackSpeed(t, speechRateProvider())
                 t.play()
             }
         }
@@ -199,6 +203,27 @@ class PcmPlayer(
         activelyWriting.set(false)
         onLevel(0f)
         onPlaybackStateChanged(false)
+    }
+
+    /**
+     * Updates active track playback speed cleanly while keeping voice pitch natural (1.0x).
+     * Gracefully no-ops if the platform audio HAL rejects PlaybackParams.
+     */
+    fun applySpeechRate(rate: Float) {
+        val t = track ?: return
+        if (t.state == AudioTrack.STATE_INITIALIZED) {
+            applyPlaybackSpeed(t, rate)
+        }
+    }
+
+    private fun applyPlaybackSpeed(audioTrack: AudioTrack, requestedRate: Float) {
+        val clamped = SpeechSpeedPolicy.clamp(requestedRate)
+        runCatching {
+            val params = PlaybackParams()
+                .setSpeed(clamped)
+                .setPitch(SpeechSpeedPolicy.NEUTRAL_PITCH)
+            audioTrack.playbackParams = params
+        }
     }
 
     private fun releaseTrack(audioTrack: AudioTrack) {

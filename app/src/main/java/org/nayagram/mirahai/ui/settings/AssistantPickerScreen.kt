@@ -27,6 +27,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.nayagram.mirahai.data.AssistantPersona
+import org.nayagram.mirahai.data.BrandTypography
 import org.nayagram.mirahai.ui.components.MirahGlassBackground
 import org.nayagram.mirahai.ui.components.MirahGlassCard
 import org.nayagram.mirahai.ui.components.MirahSectionHeader
@@ -83,7 +84,7 @@ fun AssistantPickerScreen(
                             PersonaAvatarBadge(persona = persona, size = 56.dp)
                             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                 Text(
-                                    text = persona.displayName,
+                                    text = BrandTypography.formatDisplayName(persona.displayName),
                                     style = JarvisTypography.titleLight.copy(fontSize = 20.sp),
                                     color = palette.primary
                                 )

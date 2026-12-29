@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -30,6 +31,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import org.nayagram.mirahai.audio.SpeechSpeedPolicy
+import org.nayagram.mirahai.data.BrandTypography
 import org.nayagram.mirahai.data.JarvisConstants
 import org.nayagram.mirahai.data.JarvisPreferences
 import org.nayagram.mirahai.live.VoicePreviewPlayer
@@ -50,6 +53,7 @@ fun VoicePickerScreen(
     val context = LocalContext.current
     val previewPlayer = remember { VoicePreviewPlayer(context, prefs) }
 
+    val speechRate by prefs.speechRateFlow.collectAsState()
     var playingVoice by remember { mutableStateOf<String?>(null) }
     var previewError by remember { mutableStateOf<String?>(null) }
 
@@ -69,9 +73,58 @@ fun VoicePickerScreen(
         Column(modifier = Modifier.fillMaxWidth().background(palette.surface, RoundedCornerShape(20.dp)).border(1.dp, palette.divider, RoundedCornerShape(20.dp)).padding(16.dp)) {
             Text("VOICE STUDIO", style = JarvisTypography.statusMono.copy(fontSize = 11.sp), color = palette.cyan)
             Spacer(modifier = Modifier.height(7.dp))
-            Text("Choose how ${prefs.getPersona().displayName} sounds.", style = JarvisTypography.titleLight, color = palette.primary)
+            Text("Choose how ${BrandTypography.formatDisplayName(prefs.getPersona().displayName)} sounds.", style = JarvisTypography.titleLight, color = palette.primary)
             Spacer(modifier = Modifier.height(5.dp))
             Text("Current character: ${prefs.getPersona().roleLabel.lowercase()}. Select a voice or play a short preview. Your choice is saved for Live Voice.", style = JarvisTypography.bodyLight.copy(fontSize = 13.sp), color = palette.secondary)
+        }
+        Spacer(modifier = Modifier.height(12.dp))
+        // Compact Speech Speed selector (default 0.95x natural pitch-preserving pace)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(palette.surface, RoundedCornerShape(16.dp))
+                .border(1.dp, palette.divider, RoundedCornerShape(16.dp))
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("SPEECH SPEED", style = JarvisTypography.statusMono.copy(fontSize = 11.sp), color = palette.cyan)
+                Text(SpeechSpeedPolicy.labelFor(speechRate), style = JarvisTypography.statusMono.copy(fontSize = 11.sp), color = palette.emerald)
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                SpeechSpeedPolicy.PRESETS.forEach { preset ->
+                    val selected = kotlin.math.abs(speechRate - preset) < 0.01f
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .background(
+                                if (selected) palette.accent.copy(alpha = if (palette.isDark) 0.24f else 0.12f) else palette.background,
+                                RoundedCornerShape(12.dp)
+                            )
+                            .border(
+                                1.dp,
+                                if (selected) palette.accent else palette.divider,
+                                RoundedCornerShape(12.dp)
+                            )
+                            .clickable { prefs.setSpeechRate(preset) }
+                            .padding(vertical = 8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            text = SpeechSpeedPolicy.formatRate(preset),
+                            style = JarvisTypography.statusMono.copy(fontSize = 12.sp),
+                            color = if (selected) palette.accent else palette.secondary
+                        )
+                    }
+                }
+            }
         }
         Spacer(modifier = Modifier.height(12.dp))
         Text("AVAILABLE VOICES", style = JarvisTypography.statusMono.copy(fontSize = 11.sp), color = palette.cyan)

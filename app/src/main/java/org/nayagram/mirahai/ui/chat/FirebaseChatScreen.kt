@@ -113,6 +113,8 @@ import org.nayagram.mirahai.firebase.FirebaseChatSession
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import org.nayagram.mirahai.firebase.FirebaseGeminiClient
 import org.nayagram.mirahai.ui.components.MirahGlassBackground
+import org.nayagram.mirahai.data.BrandTypography
+import org.nayagram.mirahai.ui.components.MirahBrandTitle
 import org.nayagram.mirahai.ui.components.MirahGlassCard
 import org.nayagram.mirahai.ui.components.MirahIconCircleButton
 import org.nayagram.mirahai.ui.components.MirahPrimaryButton
@@ -645,12 +647,10 @@ fun FirebaseChatScreen(
                             modifier = Modifier.weight(1f),
                             verticalArrangement = Arrangement.spacedBy(1.dp)
                         ) {
-                            Text(
-                                text = selectedPersona.displayName,
-                                style = JarvisTypography.titleLight.copy(fontSize = 18.sp),
-                                color = palette.primary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                            MirahBrandTitle(
+                                rawName = selectedPersona.displayName,
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.Bold
                             )
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -830,9 +830,9 @@ fun FirebaseChatScreen(
                                 }
                                 Text(
                                     text = if (isBangla) {
-                                        "${selectedPersona.displayName} আপনার জন্য প্রস্তুত"
+                                        "${BrandTypography.formatDisplayName(selectedPersona.displayName)} আপনার জন্য প্রস্তুত"
                                     } else {
-                                        "Hi, I'm ${selectedPersona.displayName}"
+                                        "Hi, I'm ${BrandTypography.formatDisplayName(selectedPersona.displayName)}"
                                     },
                                     style = JarvisTypography.titleLight.copy(fontSize = 22.sp),
                                     color = palette.primary,
@@ -933,8 +933,8 @@ fun FirebaseChatScreen(
                                     color = if (item.isUser) Color.White.copy(alpha = 0.35f) else palette.glassBorder,
                                     shape = if (item.isUser) userBubbleShape else aiBubbleShape
                                 )
-                                .padding(horizontal = 15.dp, vertical = 12.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                                .padding(horizontal = 14.dp, vertical = 9.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             if (!prevSameSender || (!item.isUser && !item.sourceLabel.isNullOrBlank())) {
                                 Row(
@@ -943,7 +943,7 @@ fun FirebaseChatScreen(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
-                                        text = if (item.isUser) (if (isBangla) "আপনি" else "You") else selectedPersona.displayName,
+                                        text = if (item.isUser) (if (isBangla) "আপনি" else "You") else BrandTypography.formatDisplayName(selectedPersona.displayName),
                                         style = JarvisTypography.caption.copy(fontWeight = FontWeight.SemiBold),
                                         color = if (item.isUser) Color.White.copy(alpha = 0.88f) else palette.accent
                                     )
@@ -1476,8 +1476,8 @@ private fun ChatActionChip(
 ) {
     TextButton(
         onClick = onClick,
-        modifier = Modifier.heightIn(min = 38.dp),
-        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+        modifier = Modifier.heightIn(min = 28.dp),
+        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
     ) {
         Text(
             text = label,

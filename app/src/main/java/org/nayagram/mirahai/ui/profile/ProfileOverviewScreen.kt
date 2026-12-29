@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.sp
 import org.nayagram.mirahai.R
 import org.nayagram.mirahai.data.AssistantIdentity
 import org.nayagram.mirahai.data.AssistantPersona
+import org.nayagram.mirahai.data.BrandTypography
 import org.nayagram.mirahai.data.MemoryPolicy
 import org.nayagram.mirahai.data.MirahSceneTheme
 import org.nayagram.mirahai.ui.components.MirahGlassBackground
@@ -172,7 +173,7 @@ fun ProfileOverviewScreen(
                     }
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Text(
-                            text = draftAlias.ifBlank { selectedPersona.displayName },
+                            text = draftAlias.ifBlank { BrandTypography.formatDisplayName(selectedPersona.displayName) },
                             style = JarvisTypography.titleLight.copy(fontSize = 22.sp),
                             color = palette.primary,
                             maxLines = 1,
@@ -187,7 +188,7 @@ fun ProfileOverviewScreen(
                             )
                         }
                         Text(
-                            text = "${selectedPersona.displayName} · ${AssistantIdentity.DEFAULT.brandName}",
+                            text = "${BrandTypography.formatDisplayName(selectedPersona.displayName)} · ${AssistantIdentity.DEFAULT.brandName}",
                             color = palette.accent,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Medium

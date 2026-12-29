@@ -400,8 +400,15 @@ class ToolDispatcher(
         }
         if (tool != "wait" || actStatus == ActivityStatus.FAILED) {
             val detail = when {
-                actStatus == ActivityStatus.FAILED && errCode.isNotBlank() -> errCode.replace('_', ' ')
-                status == TaskExecutionStatus.VERIFICATION_REQUIRED -> "dispatched — check screen"
+                errCode == "approval_required" -> "Requires confirmation"
+                errCode == "permission_denied" || errCode == "accessibility_disabled" -> "Requires permission"
+                errCode == "unknown_tool" -> "Unsupported operation"
+                errCode == "cancelled" -> "Cancelled"
+                actStatus == ActivityStatus.FAILED && errCode.isNotBlank() -> "Failed · ${errCode.replace('_', ' ')}"
+                status == TaskExecutionStatus.SUCCESS -> "Completed"
+                status == TaskExecutionStatus.VERIFICATION_REQUIRED -> "Dispatched — check screen"
+                status == TaskExecutionStatus.NEEDS_USER_INPUT -> "Requires confirmation"
+                status == TaskExecutionStatus.BLOCKED -> "Blocked by safety policy"
                 else -> status.name.lowercase().replace('_', ' ')
             }
             onActivityEvent?.invoke(ActivityCategory.ACTION, actStatus, formatToolTitle(tool), detail)
