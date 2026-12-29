@@ -1557,31 +1557,58 @@ private fun MarkdownMessageContent(rawText: String) {
                     lineHeight = 24.sp,
                     color = palette.primary
                 )
-                is MarkdownBlock.CodeBlock -> Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(if (palette.isDark) Color(0xFF07162E) else Color(0xFF0F1E36))
-                        .border(1.dp, palette.cyan.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
-                        .padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    if (block.language.isNotBlank()) {
+                is MarkdownBlock.CodeBlock -> {
+                    val codeClipboard = LocalClipboardManager.current
+                    var codeCopied by remember(block.code) { mutableStateOf(false) }
+                    LaunchedEffect(codeCopied) {
+                        if (codeCopied) {
+                            kotlinx.coroutines.delay(1_800L)
+                            codeCopied = false
+                        }
+                    }
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (palette.isDark) Color(0xFF07162E) else Color(0xFF0F1E36))
+                            .border(1.dp, palette.cyan.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = block.language.ifBlank { "code" },
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = palette.cyan
+                            )
+                            Text(
+                                text = if (codeCopied) "Copied ✓" else "Copy",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (codeCopied) palette.emerald else Color(0xFFBAE6FD),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable(role = Role.Button) {
+                                        codeClipboard.setText(AnnotatedString(block.code))
+                                        codeCopied = true
+                                    }
+                                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                            )
+                        }
                         Text(
-                            text = block.language,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = palette.cyan
+                            text = block.code,
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 13.sp,
+                            lineHeight = 19.sp,
+                            color = Color(0xFFE0F2FE),
+                            modifier = Modifier.horizontalScroll(rememberScrollState())
                         )
                     }
-                    Text(
-                        text = block.code,
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 13.sp,
-                        lineHeight = 19.sp,
-                        color = Color(0xFFE0F2FE),
-                        modifier = Modifier.horizontalScroll(rememberScrollState())
-                    )
                 }
             }
         }

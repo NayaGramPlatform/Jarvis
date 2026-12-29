@@ -20,3 +20,12 @@ Current version: `1.5.0` (`versionCode = 16`)
 2. Play Console Accessibility & User Data disclosure verification prior to any store rollout.
 3. Optional character logo artwork for `AZIR AI` and `MAYA AI` when provided.
 4. Official least-privilege OAuth adapters if Telegram / YouTube / GitHub account actions are requested later.
+
+## Phase 7 — Complete Platform Audit, Light-Mode Redesign & Security Hardening (`v1.6.0`, `versionCode = 17`)
+- **Sensitive Screen Hardening (`FLAG_SECURE`)**: `MainActivity.kt` dynamically enables `WindowManager.LayoutParams.FLAG_SECURE` whenever `API_VAULT`, `API_KEY`, `SECURITY_CENTER`, or an active lock overlay is shown, blocking screenshots and Recents thumbnail leaks.
+- **Widget Lock Guard**: Launching Voice via the Home Screen Widget or Quick Settings Tile no longer starts a live session while App Lock is active.
+- **PIN Brute-Force Cooldown**: `AppLockOverlay.kt` enforces a 30-second cooldown after 5 consecutive failed PIN attempts.
+- **Light-Mode Redesign Completed Across All 4 Remaining Dark Screens**: Rebuilt `ApiVaultScreen.kt`, `SecurityCenterScreen.kt`, `AppLockOverlay.kt`, and `DashboardCustomizeScreen.kt` on `LocalJarvisPalette` + `MirahGlassBackground` + `MirahGlassCard` + `MirahSwitch` so default Light Mode has zero unintended dark slabs.
+- **Light-Mode Splash System Bars**: Fixed `forceDarkSystemBars = false` in `MainActivity.kt` so status bar icons remain dark and legible on the bright Light-Mode splash overlay.
+- **Typography Floor (`>= 11.sp`)**: Eliminated every `9.sp`/`10.sp` label across `IntegrationManagerScreen.kt`, `RecentActivityScreen.kt`, `VoicePickerScreen.kt`, `NeuralBrainScreen.kt`, and `Jarvis3DButton.kt`.
+- **Chat Code Block Copy**: Added a working **Copy** button with `"Copied ✓"` feedback on every `MarkdownBlock.CodeBlock` in `FirebaseChatScreen.kt`.

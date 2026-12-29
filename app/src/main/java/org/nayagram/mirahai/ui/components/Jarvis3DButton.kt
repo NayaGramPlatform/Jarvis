@@ -265,7 +265,7 @@ fun Jarvis3DButton(
                         Text(
                             text = subtitle,
                             color = if (enabled) style.subtitleColor else Color(0xFF64748B),
-                            fontSize = 10.sp,
+                            fontSize = 11.sp,
                             fontWeight = FontWeight.Medium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis

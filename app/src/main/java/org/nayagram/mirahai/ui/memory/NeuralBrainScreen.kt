@@ -589,7 +589,7 @@ fun NeuralBrainScreen(
                             Text(
                                 text = "Live visual activity indicator · not literal model thoughts",
                                 color = palette.muted,
-                                fontSize = 10.sp,
+                                fontSize = 11.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )

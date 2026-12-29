@@ -156,7 +156,7 @@ fun IntegrationManagerScreen(
             ) {
                 Text(
                     text = "EXTERNAL INTEGRATIONS",
-                    style = JarvisTypography.statusMono.copy(fontSize = 9.sp),
+                    style = JarvisTypography.statusMono.copy(fontSize = 11.sp),
                     color = palette.cyan,
                 )
                 Box(
@@ -174,7 +174,7 @@ fun IntegrationManagerScreen(
                 ) {
                     Text(
                         text = if (isRefreshing) "checking..." else "refresh",
-                        style = JarvisTypography.statusMono.copy(fontSize = 10.sp),
+                        style = JarvisTypography.statusMono.copy(fontSize = 11.sp),
                         color = palette.accent,
                     )
                 }
@@ -236,7 +236,7 @@ fun IntegrationManagerScreen(
                 )
                 Text(
                     text = "dismiss",
-                    style = JarvisTypography.statusMono.copy(fontSize = 10.sp),
+                    style = JarvisTypography.statusMono.copy(fontSize = 11.sp),
                     color = palette.cyan,
                     modifier = Modifier
                         .clickable(role = Role.Button) { actionFeedback = null }
@@ -276,7 +276,7 @@ fun IntegrationManagerScreen(
                 ) {
                     Text(
                         text = filter.label,
-                        style = JarvisTypography.statusMono.copy(fontSize = 10.sp),
+                        style = JarvisTypography.statusMono.copy(fontSize = 11.sp),
                         color = if (isSelected) palette.primary else palette.secondary,
                     )
                 }
@@ -395,7 +395,7 @@ private fun SummaryStatBox(
         Spacer(modifier = Modifier.height(2.dp))
         Text(
             text = label,
-            style = JarvisTypography.statusMono.copy(fontSize = 9.sp, letterSpacing = 0.6.sp),
+            style = JarvisTypography.statusMono.copy(fontSize = 11.sp, letterSpacing = 0.6.sp),
             color = palette.secondary,
         )
     }
@@ -459,7 +459,7 @@ private fun ProviderCard(
                 Spacer(modifier = Modifier.height(3.dp))
                 Text(
                     text = item.statusLabel,
-                    style = JarvisTypography.statusMono.copy(fontSize = 9.sp, letterSpacing = 1.sp),
+                    style = JarvisTypography.statusMono.copy(fontSize = 11.sp, letterSpacing = 1.sp),
                     color = stateAccent,
                 )
             }
@@ -481,7 +481,7 @@ private fun ProviderCard(
         // Authorization method
         Text(
             text = "AUTHORIZATION METHOD",
-            style = JarvisTypography.statusMono.copy(fontSize = 9.sp),
+            style = JarvisTypography.statusMono.copy(fontSize = 11.sp),
             color = palette.cyan,
         )
         Spacer(modifier = Modifier.height(3.dp))
@@ -496,7 +496,7 @@ private fun ProviderCard(
         // Capabilities derived directly from descriptor.capabilities
         Text(
             text = "CAPABILITIES",
-            style = JarvisTypography.statusMono.copy(fontSize = 9.sp),
+            style = JarvisTypography.statusMono.copy(fontSize = 11.sp),
             color = palette.cyan,
         )
         Spacer(modifier = Modifier.height(6.dp))
@@ -529,7 +529,7 @@ private fun ProviderCard(
             ) {
                 Text(
                     text = "REQUIREMENTS",
-                    style = JarvisTypography.statusMono.copy(fontSize = 9.sp),
+                    style = JarvisTypography.statusMono.copy(fontSize = 11.sp),
                     color = palette.cyan,
                 )
                 Spacer(modifier = Modifier.height(6.dp))
@@ -587,7 +587,7 @@ private fun ProviderCard(
             Spacer(modifier = Modifier.height(8.dp))
             Text(
                 text = "Local app not installed on this device.",
-                style = JarvisTypography.statusMono.copy(fontSize = 10.sp, letterSpacing = 0.6.sp),
+                style = JarvisTypography.statusMono.copy(fontSize = 11.sp, letterSpacing = 0.6.sp),
                 color = palette.secondary,
             )
         }
@@ -610,7 +610,7 @@ private fun CapabilityStatusLine(item: IntegrationCapabilityItem) {
         )
         Text(
             text = item.availabilityText,
-            style = JarvisTypography.statusMono.copy(fontSize = 9.sp, letterSpacing = 0.4.sp),
+            style = JarvisTypography.statusMono.copy(fontSize = 11.sp, letterSpacing = 0.4.sp),
             color = if (item.availableNow) palette.cyan else palette.secondary,
         )
     }
@@ -642,7 +642,7 @@ private fun ActionButton(
     ) {
         Text(
             text = label,
-            style = JarvisTypography.statusMono.copy(fontSize = 10.sp, letterSpacing = 0.8.sp),
+            style = JarvisTypography.statusMono.copy(fontSize = 11.sp, letterSpacing = 0.8.sp),
             color = if (emphasized) palette.onAccent else palette.primary,
         )
     }

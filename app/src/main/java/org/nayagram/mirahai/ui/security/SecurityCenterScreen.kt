@@ -20,7 +20,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -30,7 +29,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -41,6 +39,15 @@ import androidx.compose.ui.unit.sp
 import org.nayagram.mirahai.data.JarvisPreferences
 import org.nayagram.mirahai.security.BiometricHelper
 import org.nayagram.mirahai.security.PinHasher
+import org.nayagram.mirahai.ui.components.MirahGlassBackground
+import org.nayagram.mirahai.ui.components.MirahGlassCard
+import org.nayagram.mirahai.ui.components.MirahPrimaryButton
+import org.nayagram.mirahai.ui.components.MirahSecondaryButton
+import org.nayagram.mirahai.ui.components.MirahSectionHeader
+import org.nayagram.mirahai.ui.components.MirahSwitch
+import org.nayagram.mirahai.ui.theme.JarvisRadii
+import org.nayagram.mirahai.ui.theme.JarvisTypography
+import org.nayagram.mirahai.ui.theme.LocalJarvisPalette
 
 @Composable
 fun SecurityCenterScreen(
@@ -55,226 +62,257 @@ fun SecurityCenterScreen(
     confirmRoutineActions: Boolean,
     onBack: () -> Unit
 ) {
+    val palette = LocalJarvisPalette.current
     val context = LocalContext.current
     val bioCap = remember(context) { BiometricHelper.checkCapability(context) }
-
     var pinDraft by remember { mutableStateOf("") }
     var pinConfirm by remember { mutableStateOf("") }
     var pinMessage by remember { mutableStateOf<String?>(null) }
     var pinIsError by remember { mutableStateOf(false) }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(Color(0xFF06152B), Color(0xFF030B18))))
-            .safeDrawingPadding()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 18.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Box(
-                modifier = Modifier
-                    .heightIn(min = 48.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(Color(0xFF0D2548))
-                    .border(1.dp, Color(0xFF22D3EE).copy(alpha = 0.4f), RoundedCornerShape(14.dp))
-                    .clickable { onBack() }
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text("← Back", color = Color(0xFFE0F2FE), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-            }
-            Text("SECURITY CENTER", color = Color(0xFF6EE7B7), fontSize = 14.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
-            Spacer(Modifier.padding(horizontal = 24.dp))
-        }
+    val authReady = hasPin || (biometricLockEnabled && bioCap.isUsable)
+    val warningColor = if (palette.isDark) Color(0xFFF59E0B) else Color(0xFFD97706)
+    val textFieldColors = OutlinedTextFieldDefaults.colors(
+        focusedBorderColor = palette.accent,
+        unfocusedBorderColor = palette.divider,
+        focusedTextColor = palette.primary,
+        unfocusedTextColor = palette.primary,
+        focusedLabelColor = palette.accent,
+        unfocusedLabelColor = palette.muted,
+        cursorColor = palette.accent
+    )
 
+    MirahGlassBackground(modifier = Modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(20.dp))
-                .background(Color(0xFF071A34))
-                .border(1.dp, Color(0xFF10B981).copy(alpha = 0.4f), RoundedCornerShape(20.dp))
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+                .fillMaxSize()
+                .safeDrawingPadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            Text(if (hasPin) "Change Salted Security PIN" else "Set Security PIN (4–6 digits)", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-            Text("Stored with PBKDF2-HMAC-SHA256 + unique 16-byte random salt inside Android Keystore.", color = Color(0xFF94A3B8), fontSize = 12.sp)
-            OutlinedTextField(
-                value = pinDraft,
-                onValueChange = { if (it.length <= 6 && it.all(Char::isDigit)) pinDraft = it },
-                label = { Text("New PIN (4–6 digits)") },
-                visualTransformation = PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                singleLine = true,
+            Row(
                 modifier = Modifier.fillMaxWidth(),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = Color(0xFF10B981),
-                    unfocusedBorderColor = Color(0xFF334155),
-                    focusedTextColor = Color.White,
-                    unfocusedTextColor = Color.White
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                MirahSecondaryButton(text = "← Back", onClick = onBack)
+                Text(
+                    text = "Security Center",
+                    style = JarvisTypography.titleLight.copy(fontSize = 18.sp),
+                    color = palette.primary
                 )
-            )
-            OutlinedTextField(
-                value = pinConfirm,
-                onValueChange = { if (it.length <= 6 && it.all(Char::isDigit)) pinConfirm = it },
-                label = { Text("Confirm PIN") },
-                visualTransformation = PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                singleLine = true,
+                Spacer(Modifier.height(1.dp))
+            }
+
+            MirahGlassCard(
                 modifier = Modifier.fillMaxWidth(),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = Color(0xFF10B981),
-                    unfocusedBorderColor = Color(0xFF334155),
-                    focusedTextColor = Color.White,
-                    unfocusedTextColor = Color.White
-                )
-            )
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 50.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(Brush.horizontalGradient(listOf(Color(0xFF059669), Color(0xFF10B981))))
-                        .clickable {
-                            when {
-                                !PinHasher.isValidPinFormat(pinDraft) -> {
-                                    pinMessage = "PIN must be 4 to 6 numeric digits."
-                                    pinIsError = true
-                                }
-                                pinDraft != pinConfirm -> {
-                                    pinMessage = "PIN entries do not match."
-                                    pinIsError = true
-                                }
-                                else -> {
-                                    prefs.setPin(pinDraft)
-                                    pinDraft = ""
-                                    pinConfirm = ""
-                                    pinMessage = "Salted PIN saved securely."
-                                    pinIsError = false
+                shape = RoundedCornerShape(JarvisRadii.xl),
+                contentPadding = 18.dp
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = if (authReady) "Protection Ready" else "Set Up a Lock Method",
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (authReady) palette.emerald else warningColor
+                    )
+                    Text(
+                        text = "PINs are hashed with salted PBKDF2-HMAC-SHA256 inside Keystore-backed storage. Screenshots are blocked on this screen and in the API Vault.",
+                        style = JarvisTypography.bodyMuted.copy(fontSize = 13.sp, lineHeight = 19.sp),
+                        color = palette.secondary
+                    )
+                }
+            }
+
+            MirahSectionHeader(title = if (hasPin) "Change App PIN" else "Create App PIN")
+            MirahGlassCard(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(JarvisRadii.xl),
+                contentPadding = 18.dp
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = pinDraft,
+                        onValueChange = { if (it.length <= 6 && it.all(Char::isDigit)) pinDraft = it; pinMessage = null },
+                        label = { Text("New PIN (4–6 digits)", fontSize = 13.sp) },
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = textFieldColors
+                    )
+                    OutlinedTextField(
+                        value = pinConfirm,
+                        onValueChange = { if (it.length <= 6 && it.all(Char::isDigit)) pinConfirm = it; pinMessage = null },
+                        label = { Text("Confirm PIN", fontSize = 13.sp) },
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = textFieldColors
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        MirahPrimaryButton(
+                            text = if (hasPin) "Update PIN" else "Save PIN",
+                            modifier = Modifier.weight(1f),
+                            accentStart = palette.emerald,
+                            accentEnd = Color(0xFF059669),
+                            onClick = {
+                                when {
+                                    !PinHasher.isValidPinFormat(pinDraft) -> {
+                                        pinMessage = "PIN must be 4 to 6 numeric digits."
+                                        pinIsError = true
+                                    }
+                                    pinDraft != pinConfirm -> {
+                                        pinMessage = "PIN entries do not match."
+                                        pinIsError = true
+                                    }
+                                    else -> {
+                                        prefs.setPin(pinDraft)
+                                        pinDraft = ""
+                                        pinConfirm = ""
+                                        pinMessage = "Salted PIN saved securely."
+                                        pinIsError = false
+                                    }
                                 }
                             }
-                        },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(if (hasPin) "Update PIN" else "Save PIN", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                }
-                if (hasPin) {
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 50.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(Color(0xFF3F1D2B))
-                            .border(1.dp, Color(0xFFF87171).copy(alpha = 0.5f), RoundedCornerShape(14.dp))
-                            .clickable {
-                                prefs.clearPin()
-                                prefs.setAppLockEnabled(false)
-                                prefs.setVaultLockEnabled(false)
-                                prefs.setMirahSectionLocked(false)
-                                pinMessage = "PIN removed and locks disabled."
-                                pinIsError = false
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text("Remove PIN", color = Color(0xFFFCA5A5), fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        )
+                        if (hasPin) {
+                            MirahSecondaryButton(
+                                text = "Remove PIN",
+                                textColor = palette.error,
+                                borderColor = palette.error.copy(alpha = 0.45f),
+                                modifier = Modifier.weight(1f),
+                                onClick = {
+                                    prefs.clearPin()
+                                    prefs.setAppLockEnabled(false)
+                                    prefs.setVaultLockEnabled(false)
+                                    prefs.setMirahSectionLocked(false)
+                                    pinMessage = "PIN removed and locks disabled."
+                                    pinIsError = false
+                                }
+                            )
+                        }
+                    }
+                    if (pinMessage != null) {
+                        val tone = if (pinIsError) palette.error else palette.emerald
+                        Text(
+                            text = pinMessage.orEmpty(),
+                            color = tone,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium
+                        )
                     }
                 }
             }
-            if (pinMessage != null) {
-                Text(pinMessage.orEmpty(), color = if (pinIsError) Color(0xFFFCA5A5) else Color(0xFF34D399), fontSize = 12.sp)
-            }
-        }
 
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(20.dp))
-                .background(Color(0xFF071A34))
-                .border(1.dp, Color(0xFF1E3A5F), RoundedCornerShape(20.dp))
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Text("Protection Controls", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-            SecurityToggleRow(
-                title = "App Lock",
-                subtitle = if (hasPin || (biometricLockEnabled && bioCap.isUsable)) "Require authentication on launch / resume" else "Set a PIN or enable biometrics first",
-                checked = appLockEnabled,
-                enabled = hasPin || (biometricLockEnabled && bioCap.isUsable),
-                onCheckedChange = { prefs.setAppLockEnabled(it) }
-            )
-            SecurityToggleRow(
-                title = "Biometric Unlock",
-                subtitle = bioCap.label,
-                checked = biometricLockEnabled,
-                enabled = bioCap.isUsable,
-                onCheckedChange = { prefs.setBiometricLockEnabled(it) }
-            )
-            SecurityToggleRow(
-                title = "API Vault Lock",
-                subtitle = "Extra verification before viewing API Vault",
-                checked = vaultLockEnabled,
-                enabled = hasPin || (biometricLockEnabled && bioCap.isUsable),
-                onCheckedChange = { prefs.setVaultLockEnabled(it) }
-            )
-            SecurityToggleRow(
-                title = "Mirah AI Section Lock",
-                subtitle = "Locks the integrated Mirah AI Chat section inside this app only (cannot lock separate external Android apps)",
-                checked = mirahSectionLocked,
-                enabled = hasPin || (biometricLockEnabled && bioCap.isUsable),
-                onCheckedChange = { prefs.setMirahSectionLocked(it) }
-            )
-            Text("Auto-Relock Timeout", color = Color(0xFFBAE6FD), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(0 to "Now", 30 to "30s", 60 to "1m", 300 to "5m").forEach { (sec, label) ->
-                    val selected = lockTimeoutSeconds == sec
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 48.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(if (selected) Color(0xFF0C3B66) else Color(0xFF0D203D))
-                            .border(1.dp, if (selected) Color(0xFF22D3EE) else Color(0xFF334155), RoundedCornerShape(12.dp))
-                            .clickable { prefs.setLockTimeoutSeconds(sec) },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(label, color = if (selected) Color.White else Color(0xFF94A3B8), fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            MirahSectionHeader(title = "Protection Controls")
+            MirahGlassCard(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(JarvisRadii.xl),
+                contentPadding = 16.dp
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    SecurityToggleRow(
+                        title = "App Lock",
+                        subtitle = if (authReady) "Require authentication on launch and resume" else "Set a PIN or enable biometrics first",
+                        checked = appLockEnabled,
+                        enabled = authReady,
+                        onCheckedChange = { prefs.setAppLockEnabled(it) }
+                    )
+                    SecurityToggleRow(
+                        title = "Biometric Unlock",
+                        subtitle = bioCap.label,
+                        checked = biometricLockEnabled,
+                        enabled = bioCap.isUsable,
+                        onCheckedChange = { prefs.setBiometricLockEnabled(it) }
+                    )
+                    SecurityToggleRow(
+                        title = "API Vault Lock",
+                        subtitle = "Extra verification before opening API Vault",
+                        checked = vaultLockEnabled,
+                        enabled = authReady,
+                        onCheckedChange = { prefs.setVaultLockEnabled(it) }
+                    )
+                    SecurityToggleRow(
+                        title = "Mirah AI Section Lock",
+                        subtitle = "Locks Chat inside this app only (cannot lock separate external Android apps)",
+                        checked = mirahSectionLocked,
+                        enabled = authReady,
+                        onCheckedChange = { prefs.setMirahSectionLocked(it) }
+                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = "Auto-Relock Timeout",
+                            color = palette.primary,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            listOf(0 to "Now", 30 to "30s", 60 to "1m", 300 to "5m").forEach { (sec, label) ->
+                                val selected = lockTimeoutSeconds == sec
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 48.dp)
+                                        .clip(RoundedCornerShape(JarvisRadii.sm))
+                                        .background(if (selected) palette.accent.copy(alpha = if (palette.isDark) 0.24f else 0.14f) else palette.surfaceElevated)
+                                        .border(
+                                            width = if (selected) 1.5.dp else 1.dp,
+                                            color = if (selected) palette.accent else palette.divider,
+                                            shape = RoundedCornerShape(JarvisRadii.sm)
+                                        )
+                                        .clickable { prefs.setLockTimeoutSeconds(sec) },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = label,
+                                        color = if (selected) palette.accent else palette.secondary,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
-        }
 
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(20.dp))
-                .background(Color(0xFF071A34))
-                .border(1.dp, Color(0xFF22D3EE).copy(alpha = 0.35f), RoundedCornerShape(20.dp))
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Text("Voice Action Approval Policy", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-            SecurityToggleRow(
-                title = "Hands-Free Voice Send",
-                subtitle = "Run spoken routine Send/Submit taps directly without repeated pop-ups. Payments, transfers, deletes, orders & calls always stay protected.",
-                checked = handsFreeSendEnabled,
-                enabled = !confirmRoutineActions,
-                onCheckedChange = { prefs.setHandsFreeSendEnabled(it) }
+            MirahSectionHeader(
+                title = "Voice Action Approval Policy",
+                subtitle = "Control confirmation friction without weakening safety."
             )
-            SecurityToggleRow(
-                title = "Strict Mode (Confirm Every Action)",
-                subtitle = "Ask confirmation before all phone-changing actions including Send taps.",
-                checked = confirmRoutineActions,
-                enabled = true,
-                onCheckedChange = { prefs.setConfirmRoutineActionsEnabled(it) }
-            )
+            MirahGlassCard(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(JarvisRadii.xl),
+                contentPadding = 16.dp
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    SecurityToggleRow(
+                        title = "Hands-Free Voice Send",
+                        subtitle = "Run spoken routine Send/Submit taps directly. Payments, transfers, deletes, orders, messages, comments & calls always stay protected.",
+                        checked = handsFreeSendEnabled,
+                        enabled = !confirmRoutineActions,
+                        onCheckedChange = { prefs.setHandsFreeSendEnabled(it) }
+                    )
+                    SecurityToggleRow(
+                        title = "Strict Mode (Confirm Every Action)",
+                        subtitle = "Ask confirmation before all phone-changing actions including Send taps.",
+                        checked = confirmRoutineActions,
+                        enabled = true,
+                        onCheckedChange = { prefs.setConfirmRoutineActionsEnabled(it) }
+                    )
+                }
+            }
+            Spacer(Modifier.height(20.dp))
         }
-        Spacer(Modifier.height(16.dp))
     }
 }
 
@@ -286,15 +324,32 @@ private fun SecurityToggleRow(
     enabled: Boolean,
     onCheckedChange: (Boolean) -> Unit
 ) {
+    val palette = LocalJarvisPalette.current
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Column(modifier = Modifier.weight(1f).padding(end = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(title, color = if (enabled) Color.White else Color(0xFF64748B), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-            Text(subtitle, color = Color(0xFF94A3B8), fontSize = 12.sp)
+        Column(
+            modifier = Modifier.weight(1f).padding(end = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                text = title,
+                color = if (enabled) palette.primary else palette.muted,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+            Text(
+                text = subtitle,
+                color = palette.secondary,
+                fontSize = 12.sp,
+                lineHeight = 17.sp
+            )
         }
-        Switch(checked = checked, onCheckedChange = onCheckedChange, enabled = enabled)
+        MirahSwitch(
+            checked = checked,
+            onCheckedChange = { if (enabled) onCheckedChange(it) }
+        )
     }
 }

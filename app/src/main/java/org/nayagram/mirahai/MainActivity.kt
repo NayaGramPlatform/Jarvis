@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.view.WindowManager
 import android.os.PowerManager
 import android.provider.Settings
 import androidx.fragment.app.FragmentActivity
@@ -176,6 +177,7 @@ class MainActivity : FragmentActivity() {
             val bioUsable = remember(this@MainActivity) {
                 BiometricHelper.checkCapability(this@MainActivity).isUsable
             }
+            val isAppLocked = appLockEnabled && !appUnlocked && (hasPin || (biometricLockEnabled && bioUsable))
             var route by remember { mutableStateOf(Route.HOME) }
             val openRouteWithLock: (Route) -> Unit = { target ->
                 val needsVaultAuth = (target == Route.API_VAULT && vaultLockEnabled && !vaultUnlocked) ||
@@ -193,7 +195,9 @@ class MainActivity : FragmentActivity() {
                     JarvisWidgetProvider.LAUNCH_CHAT -> openRouteWithLock(Route.CHAT)
                     JarvisWidgetProvider.LAUNCH_VOICE -> {
                         route = Route.HOME
-                        controller.toggleManualSession()
+                        if (!isAppLocked) {
+                            controller.toggleManualSession()
+                        }
                     }
                 }
             }
@@ -220,7 +224,23 @@ class MainActivity : FragmentActivity() {
                 }
             }
 
-            JarvisTheme(isDark = isDark, forceDarkSystemBars = showSplash) {
+            val protectSensitiveScreen = isAppLocked ||
+                pendingProtectedRoute != null ||
+                route == Route.API_VAULT ||
+                route == Route.API_KEY ||
+                route == Route.SECURITY_CENTER
+            androidx.compose.runtime.DisposableEffect(protectSensitiveScreen) {
+                if (protectSensitiveScreen) {
+                    window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                } else {
+                    window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                }
+                onDispose {
+                    window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                }
+            }
+
+            JarvisTheme(isDark = isDark, forceDarkSystemBars = false) {
                 Box(modifier = Modifier.fillMaxSize()) {
                     AnimatedContent(
                         targetState = route,
@@ -536,7 +556,7 @@ class MainActivity : FragmentActivity() {
                             },
                             onCancel = { pendingProtectedRoute = null }
                         )
-                    } else if (appLockEnabled && !appUnlocked && (hasPin || (biometricLockEnabled && bioUsable))) {
+                    } else if (isAppLocked) {
                         AppLockOverlay(
                             title = "Mirah AI Locked",
                             subtitle = "Unlock to access your assistant",

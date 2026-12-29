@@ -66,14 +66,14 @@ fun RecentActivityScreen(
                 Column(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text(entry.tool.replace('_', ' '), style = JarvisTypography.bodyLight, color = palette.primary)
-                        Text(entry.status, style = JarvisTypography.statusMono.copy(fontSize = 10.sp),
+                        Text(entry.status, style = JarvisTypography.statusMono.copy(fontSize = 11.sp),
                             color = if (entry.ok && entry.status != "verification required") palette.accent else palette.secondary)
                     }
                     Spacer(Modifier.height(4.dp))
-                    Text(formatter.format(Date(entry.timestampMs)), style = JarvisTypography.statusMono.copy(fontSize = 10.sp),
+                    Text(formatter.format(Date(entry.timestampMs)), style = JarvisTypography.statusMono.copy(fontSize = 11.sp),
                         color = palette.secondary)
                     Text("This records the tool response only; it does not independently verify the requested outcome.",
-                        style = JarvisTypography.bodyLight.copy(fontSize = 10.sp), color = palette.secondary)
+                        style = JarvisTypography.bodyLight.copy(fontSize = 11.sp), color = palette.secondary)
                     Spacer(Modifier.height(8.dp))
                     HairlineDivider()
                 }
