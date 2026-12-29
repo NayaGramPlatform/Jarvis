@@ -133,12 +133,6 @@ class MainActivity : FragmentActivity() {
             val orbState by controller.orbState.collectAsState()
             val liveVoiceState by controller.liveVoiceState.collectAsState()
             val phoneTaskRunning by controller.phoneTaskRunning.collectAsState()
-            val openRecentActivitySignal by controller.openRecentActivitySignal.collectAsState()
-            androidx.compose.runtime.LaunchedEffect(openRecentActivitySignal) {
-                if (openRecentActivitySignal > 0L) {
-                    route = Route.RECENT_ACTIVITY
-                }
-            }
             val recoveryStatus by controller.recoveryStatus.collectAsState()
             val neuralCoreState by controller.neuralCoreState.collectAsState()
             val activityEvents by controller.activityStore.eventsFlow.collectAsState()
@@ -179,6 +173,12 @@ class MainActivity : FragmentActivity() {
             }
             val isAppLocked = appLockEnabled && !appUnlocked && (hasPin || (biometricLockEnabled && bioUsable))
             var route by remember { mutableStateOf(Route.HOME) }
+            val openRecentActivitySignal by controller.openRecentActivitySignal.collectAsState()
+            androidx.compose.runtime.LaunchedEffect(openRecentActivitySignal) {
+                if (openRecentActivitySignal > 0L) {
+                    route = Route.RECENT_ACTIVITY
+                }
+            }
             val openRouteWithLock: (Route) -> Unit = { target ->
                 val needsVaultAuth = (target == Route.API_VAULT && vaultLockEnabled && !vaultUnlocked) ||
                     (target == Route.CHAT && mirahSectionLocked && !mirahSectionUnlocked)
