@@ -102,30 +102,40 @@ fun MemoryPrivacyScreen(
                     )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            MemoryPolicy.SUPPORTED_LANGUAGES.forEach { code ->
-                                val selected = currentLanguage == code
-                                if (selected) {
-                                    Button(onClick = { prefs.setLanguage(code) }) {
-                                        Text(MemoryPolicy.languageDisplayLabel(code))
-                                    }
-                                } else {
-                                    OutlinedButton(onClick = { prefs.setLanguage(code) }) {
-                                        Text(MemoryPolicy.languageDisplayLabel(code))
-                                    }
+                        MemoryPolicy.SUPPORTED_LANGUAGES.forEach { code ->
+                            val selected = currentLanguage == code
+                            val label = MemoryPolicy.languageDisplayLabel(code)
+                            if (selected) {
+                                Button(
+                                    onClick = { prefs.setLanguage(code) },
+                                    modifier = Modifier.weight(1f),
+                                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 10.dp)
+                                ) {
+                                    Text(label, maxLines = 1, softWrap = false)
+                                }
+                            } else {
+                                OutlinedButton(
+                                    onClick = { prefs.setLanguage(code) },
+                                    modifier = Modifier.weight(1f),
+                                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 10.dp)
+                                ) {
+                                    Text(label, maxLines = 1, softWrap = false)
                                 }
                             }
                         }
-                        TextButton(onClick = {
+                    }
+                    Button(
+                        onClick = {
                             prefs.setUserName(nameDraft)
                             statusMessage = "Profile saved locally."
                             errorMessage = null
-                        }) {
-                            Text("Save")
-                        }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Save profile", maxLines = 1, softWrap = false)
                     }
                 }
             }

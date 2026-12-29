@@ -82,6 +82,8 @@ class JarvisController private constructor(context: Context) {
 
     @Volatile
     private var activeSession: LiveVoiceSession? = null
+    @Volatile
+    private var wakeModelUnavailable = false
     private var errorClearJob: Job? = null
 
     fun getRecentToolActivity(): List<ToolDispatcher.AuditEntry> = toolDispatcher.getAuditSnapshot().asReversed()
@@ -89,9 +91,10 @@ class JarvisController private constructor(context: Context) {
     fun syncWakeWordServiceState() {
         val shouldRun = prefs.isWakeWordEnabled() && hasRecordAudioPermission()
         if (shouldRun) {
+            wakeModelUnavailable = false
             val intent = Intent(appContext, JarvisForegroundService::class.java)
             ContextCompat.startForegroundService(appContext, intent)
-            ensureWakeListeningIfStandby()
+            ensureWakeListeningIfStandby(showError = true)
         } else {
             stopWakeWordOnly()
             if (activeSession == null) {
@@ -100,18 +103,23 @@ class JarvisController private constructor(context: Context) {
         }
     }
 
-    fun ensureWakeListeningIfStandby() {
+    fun ensureWakeListeningIfStandby(showError: Boolean = false) {
         micExecutor.execute {
             if (activeSession != null) return@execute
             if (!prefs.isWakeWordEnabled() || !hasRecordAudioPermission()) {
                 wakeWordEngine.stopSync()
                 return@execute
             }
+            if (!showError && wakeModelUnavailable) return@execute
             if (!wakeWordEngine.isRunning()) {
-                wakeWordEngine.start(
+                val started = wakeWordEngine.start(
                     onWakeDetected = { onWakePhraseDetected() },
-                    onError = { err -> showTransientError(err) }
+                    onError = { err ->
+                        wakeModelUnavailable = err.contains("model", ignoreCase = true) || err.contains("init", ignoreCase = true)
+                        if (showError) showTransientError(err)
+                    }
                 )
+                if (started) wakeModelUnavailable = false
             }
         }
     }
@@ -356,11 +364,13 @@ class JarvisController private constructor(context: Context) {
             }
             _audioLevel.value = 0f
             _phoneTaskRunning.value = false
-            if (prefs.isWakeWordEnabled() && hasRecordAudioPermission()) {
+            if (prefs.isWakeWordEnabled() && hasRecordAudioPermission() && !wakeModelUnavailable) {
                 JarvisForegroundService.updateNotificationState(appContext, taskRunning = false)
                 wakeWordEngine.start(
                     onWakeDetected = { onWakePhraseDetected() },
-                    onError = { err -> showTransientError(err) }
+                    onError = { err ->
+                        wakeModelUnavailable = err.contains("model", ignoreCase = true) || err.contains("init", ignoreCase = true)
+                    }
                 )
             }
         }

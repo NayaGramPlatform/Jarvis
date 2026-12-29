@@ -75,6 +75,8 @@ class LiveVoiceSession(
     private var reconnectCount = 0
     @Volatile
     private var setupCompleted = false
+    @Volatile
+    private var fellBackToWebSocket = false
 
     // Serializes client replacement/teardown with callbacks that enqueue audio.
     // This prevents an old socket callback from feeding the replacement session.
@@ -90,6 +92,7 @@ class LiveVoiceSession(
 
     fun start() {
         if (!active.compareAndSet(false, true)) return
+        fellBackToWebSocket = false
         val useFirebaseLive = prefs.useFirebaseLiveVoice()
         val apiKey = if (useFirebaseLive) null else prefs.getApiKey()
         sessionHadError = false
@@ -280,6 +283,10 @@ class LiveVoiceSession(
                 override fun onFailure(errorSummary: String, isTransient: Boolean) {
                     if (client !== newClient) return
                     if (!active.get()) return
+                    if (shouldFallbackToWebSocket(useFirebaseLive, errorSummary)) {
+                        fallbackToWebSocket(newClient)
+                        return
+                    }
                     if (isTransient) {
                         scheduleTransientReconnect(newClient, errorSummary)
                     } else {
@@ -346,6 +353,30 @@ class LiveVoiceSession(
         }
     }
 
+    private fun shouldFallbackToWebSocket(useFirebaseLive: Boolean, errorSummary: String): Boolean {
+        if (!useFirebaseLive || fellBackToWebSocket) return false
+        val savedKey = prefs.getApiKey()
+        if (savedKey.isNullOrBlank()) return false
+        val lower = errorSummary.lowercase()
+        val offline = lower.contains("no internet") || lower.contains("unable to resolve host") || lower.contains("unknownhost")
+        return !offline
+    }
+
+    private fun fallbackToWebSocket(sourceClient: LiveTransportClient) {
+        val savedKey = prefs.getApiKey()
+        if (savedKey.isNullOrBlank() || !active.get() || client !== sourceClient) return
+        fellBackToWebSocket = true
+        val previous = synchronized(clientLock) {
+            if (client !== sourceClient) return
+            client = null
+            sourceClient
+        }
+        previous.close(1000, "fallback_ws")
+        reconnectCount = 0
+        updateLiveState(LiveVoiceState.CONNECTING)
+        connectSocket(savedKey, useFirebaseLive = false)
+    }
+
     private fun scheduleTransientReconnect(sourceClient: LiveTransportClient, reason: String) {
         if (!active.get() || client !== sourceClient) return
         if (reconnectCount >= MAX_RECONNECTS) {
@@ -364,7 +395,7 @@ class LiveVoiceSession(
     @Synchronized
     private fun reconnectQuietly() {
         if (!active.get()) return
-        val useFirebaseLive = prefs.useFirebaseLiveVoice()
+        val useFirebaseLive = prefs.useFirebaseLiveVoice() && !fellBackToWebSocket
         val apiKey = if (useFirebaseLive) null else prefs.getApiKey()
         if (!LiveTransportConfig.isVoiceReady(useFirebaseLive, apiKey)) {
             failAndStop("add your api key in settings")

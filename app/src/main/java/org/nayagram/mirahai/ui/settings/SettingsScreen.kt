@@ -48,6 +48,7 @@ fun SettingsScreen(
     selectedLanguage: String,
     memoryEnabled: Boolean,
     useFirebaseLiveVoice: Boolean,
+    confirmRoutineActions: Boolean,
     wakeWordEnabled: Boolean,
     isDarkTheme: Boolean,
     onBack: () -> Unit,
@@ -57,6 +58,7 @@ fun SettingsScreen(
     onOpenPersonaPicker: () -> Unit,
     onCycleLanguage: () -> Unit,
     onOpenMemoryPrivacy: () -> Unit,
+    onToggleConfirmRoutineActions: (Boolean) -> Unit,
     onToggleWakeWord: (Boolean) -> Unit,
     onToggleTheme: (Boolean) -> Unit,
     onOpenPhoneControlExplainer: () -> Unit,
@@ -131,7 +133,7 @@ fun SettingsScreen(
                     color = palette.primary
                 )
                 Text(
-                    text = if (useFirebaseLiveVoice) "gemini-4-live via App Check · off = WebSocket" else "off · using standard WebSocket fallback",
+                    text = if (useFirebaseLiveVoice) "beta · auto-falls back to API key if unavailable" else "off (recommended) · uses your saved API key",
                     style = JarvisTypography.statusMono.copy(fontSize = 10.sp),
                     color = palette.secondary
                 )
@@ -200,6 +202,35 @@ fun SettingsScreen(
             value = if (accessibilityOn) "on" else "off",
             onClick = onOpenPhoneControlExplainer
         )
+        HairlineDivider()
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null
+                ) { onToggleConfirmRoutineActions(!confirmRoutineActions) }
+                .padding(vertical = 18.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                Text(
+                    text = "always confirm actions",
+                    style = JarvisTypography.bodyLight,
+                    color = palette.primary
+                )
+                Text(
+                    text = if (confirmRoutineActions) "on · asks before every tap, open & scroll" else "off (smart) · confirms only calls & risky taps",
+                    style = JarvisTypography.statusMono.copy(fontSize = 10.sp),
+                    color = palette.secondary
+                )
+            }
+            MonochromeSwitch(
+                checked = confirmRoutineActions,
+                onCheckedChange = onToggleConfirmRoutineActions
+            )
+        }
         HairlineDivider()
         val integrationSummary = remember {
             ExternalIntegrationManager.statusSummary(ExternalIntegrationCatalog.all())

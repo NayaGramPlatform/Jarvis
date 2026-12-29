@@ -25,4 +25,36 @@ object ToolRiskClassifier {
         val risk = riskFor(toolName) ?: return true
         return AgentAuthorizationPolicy.requiresUserConfirmation(risk)
     }
+
+    /**
+     * Evaluates whether a tool call requires an interactive confirmation dialog.
+     *
+     * When [confirmRoutineActions] is false (Smart Mode), routine user-requested
+     * actions execute directly without repetitive pop-ups, while external calls
+     * (call_contact), risky UI labels (Pay/Send/Delete/etc.), and unknown tools
+     * still require explicit confirmation.
+     */
+    fun requiresTrustedApproval(
+        toolName: String,
+        arguments: Map<String, String>,
+        confirmRoutineActions: Boolean
+    ): Boolean {
+        val risk = riskFor(toolName) ?: return true
+        if (confirmRoutineActions) {
+            return AgentAuthorizationPolicy.requiresUserConfirmation(risk)
+        }
+        return when (risk) {
+            AgentActionRisk.READ_ONLY_LOCAL -> false
+            AgentActionRisk.EXTERNAL_COMMUNICATION,
+            AgentActionRisk.DATA_DISCLOSURE,
+            AgentActionRisk.FINANCIAL_OR_ACCOUNT_ACTION -> true
+            AgentActionRisk.DEVICE_CHANGE -> {
+                if (toolName == "tap") {
+                    org.nayagram.mirahai.tools.BlockedApps.isRiskyTapLabel(arguments["label"].orEmpty())
+                } else {
+                    false
+                }
+            }
+        }
+    }
 }

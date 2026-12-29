@@ -26,7 +26,7 @@ object VoskModelLoader {
             val destDir = File(appContext.filesDir, DEST_MODEL_DIR)
             val marker = File(destDir, MARKER_FILE)
 
-            if (!marker.exists()) {
+            if (!isModelDirValid(destDir, marker)) {
                 if (destDir.exists()) {
                     destDir.deleteRecursively()
                 }
@@ -34,10 +34,24 @@ object VoskModelLoader {
                 marker.createNewFile()
             }
 
-            val model = Model(destDir.absolutePath)
+            val model = try {
+                Model(destDir.absolutePath)
+            } catch (_: Throwable) {
+                destDir.deleteRecursively()
+                copyAssetDir(appContext.assets, ASSET_MODEL_DIR, destDir)
+                marker.createNewFile()
+                Model(destDir.absolutePath)
+            }
             cachedModel = model
             return model
         }
+    }
+
+    private fun isModelDirValid(destDir: File, marker: File): Boolean {
+        if (!marker.exists()) return false
+        val finalMdl = File(destDir, "am/final.mdl")
+        val grFst = File(destDir, "graph/Gr.fst")
+        return finalMdl.isFile && finalMdl.length() > 0L && grFst.isFile && grFst.length() > 0L
     }
 
     @Throws(IOException::class)

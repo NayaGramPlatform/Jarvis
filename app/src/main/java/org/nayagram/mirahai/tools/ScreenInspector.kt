@@ -82,11 +82,29 @@ class ScreenInspector(private val context: Context) {
     @Volatile
     private var lastSnapshot: ScreenSnapshot? = null
 
+    /** Picks the active foreground app root, falling back to service.windows when overlays hide rootInActiveWindow. */
+    private fun findActiveAppRoot(service: JarvisAccessibilityService): AccessibilityNodeInfo? {
+        val direct = runCatching { service.rootInActiveWindow }.getOrNull()
+        val directPkg = direct?.packageName?.toString().orEmpty()
+        if (direct != null && directPkg.isNotBlank() && directPkg != "com.android.systemui") {
+            return direct
+        }
+        val windows = runCatching { service.windows }.getOrNull().orEmpty()
+        val appRoots = windows
+            .filter { it.type == AccessibilityWindowInfo.TYPE_APPLICATION }
+            .sortedByDescending { it.layer }
+            .mapNotNull { w -> runCatching { w.root }.getOrNull() }
+            .filter { r -> !r.packageName?.toString().isNullOrBlank() && r.packageName?.toString() != "com.android.systemui" }
+        return appRoots.firstOrNull { it.packageName?.toString() != context.packageName }
+            ?: appRoots.firstOrNull()
+            ?: direct
+    }
+
     /** Best-effort read-only check of the active window package name. */
     fun captureCurrentPackage(): String? {
         val service = JarvisAccessibilityService.instance ?: return null
         return runOnServiceThread(service) {
-            service.rootInActiveWindow?.packageName?.toString()?.takeIf { it.isNotBlank() }
+            findActiveAppRoot(service)?.packageName?.toString()?.takeIf { it.isNotBlank() }
         }
     }
 
@@ -95,7 +113,15 @@ class ScreenInspector(private val context: Context) {
 
     fun inspect(): JsonObject {
         val service = JarvisAccessibilityService.instance
-            ?: return errorJson("inspect_screen", "accessibility_disabled", "Enable phone control in Settings.")
+            ?: return errorJson(
+                "inspect_screen",
+                "accessibility_disabled",
+                if (JarvisAccessibilityService.isEnabled(context)) {
+                    "Phone control service is reconnecting. Toggle Mirah AI off and back on in Android Accessibility Settings."
+                } else {
+                    "Enable phone control in Settings."
+                }
+            )
 
         val snap = runOnServiceThread(service) { captureSnapshot(service) }
             ?: return errorJson("inspect_screen", "no_screen", "Could not read active window.")
@@ -151,7 +177,7 @@ class ScreenInspector(private val context: Context) {
             return errorJson(
                 "tap",
                 "needs_confirmation",
-                "This action is blocked until trusted in-app confirmation is integrated."
+                "Tapping '${target.label}' requires your confirmation in the Mirah AI approval dialog."
             )
         }
 
@@ -488,7 +514,7 @@ class ScreenInspector(private val context: Context) {
     }
 
     private fun captureSnapshot(service: JarvisAccessibilityService): ScreenSnapshot? {
-        val root = service.rootInActiveWindow ?: return null
+        val root = findActiveAppRoot(service) ?: return null
         val pkg = root.packageName?.toString().orEmpty()
         val appName = resolveAppLabel(pkg)
         val metrics = context.resources.displayMetrics

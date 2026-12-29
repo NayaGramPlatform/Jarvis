@@ -112,6 +112,7 @@ class MainActivity : ComponentActivity() {
             val maskedKey by controller.prefs.maskedApiKeyFlow.collectAsState()
             val selectedVoice by controller.prefs.voiceFlow.collectAsState()
             val selectedPersona by controller.prefs.personaFlow.collectAsState()
+            val confirmRoutineActions by controller.prefs.confirmRoutineActionsFlow.collectAsState()
             val wakeWordEnabled by controller.prefs.wakeWordEnabledFlow.collectAsState()
             val selectedLanguage by controller.prefs.languageFlow.collectAsState()
             val memoryStore = remember { MirahMemoryStore(applicationContext) }
@@ -172,6 +173,7 @@ class MainActivity : ComponentActivity() {
                                 selectedLanguage = selectedLanguage,
                                 memoryEnabled = memoryEnabled,
                                 useFirebaseLiveVoice = useFirebaseLiveVoice,
+                                confirmRoutineActions = confirmRoutineActions,
                                 wakeWordEnabled = wakeWordEnabled,
                                 isDarkTheme = isDark,
                                 onBack = { route = Route.HOME },
@@ -187,6 +189,9 @@ class MainActivity : ComponentActivity() {
                                     controller.prefs.setLanguage(next)
                                 },
                                 onOpenMemoryPrivacy = { route = Route.MEMORY_PRIVACY },
+                                onToggleConfirmRoutineActions = { enabled ->
+                                    controller.prefs.setConfirmRoutineActionsEnabled(enabled)
+                                },
                                 onToggleWakeWord = { enabled ->
                                     controller.prefs.setWakeWordEnabled(enabled)
                                     controller.syncWakeWordServiceState()

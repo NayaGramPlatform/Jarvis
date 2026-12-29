@@ -35,12 +35,16 @@ class WakeWordEngine(private val context: Context) {
                 return false
             }
 
-            val grammar = """["hey mirah","ok mirah","mirah","[unk]"]"""
+            val primaryGrammar = """["hey mirah","ok mirah","mirah","hey mira","ok mira","mira","[unk]"]"""
             val rec = try {
-                Recognizer(model, SAMPLE_RATE.toFloat(), grammar)
+                Recognizer(model, SAMPLE_RATE.toFloat(), primaryGrammar)
             } catch (_: Throwable) {
-                onError("wake init failed")
-                return false
+                try {
+                    Recognizer(model, SAMPLE_RATE.toFloat(), """["hey mira","ok mira","mira","[unk]"]""")
+                } catch (_: Throwable) {
+                    onError("wake init failed")
+                    return false
+                }
             }
 
             val minBuf = AudioRecord.getMinBufferSize(
@@ -80,7 +84,7 @@ class WakeWordEngine(private val context: Context) {
                         // Ignore partialResult completely; only fire on finalized exact matches.
                         if (rec.acceptWaveForm(buffer, read)) {
                             val text = extractText(rec.result)
-                            if (text in JarvisConstants.WAKE_PHRASES &&
+                            if ((text in JarvisConstants.WAKE_PHRASES || text in PHONETIC_MIRAH_ALIASES) &&
                                 running.compareAndSet(true, false)
                             ) {
                                 // Release the wake-word recorder and recognizer on this worker
@@ -180,5 +184,6 @@ class WakeWordEngine(private val context: Context) {
     companion object {
         private const val SAMPLE_RATE = 16_000
         private const val READ_BYTES = 3200 // 100 ms @ 16 kHz mono 16-bit
+        private val PHONETIC_MIRAH_ALIASES = setOf("hey mira", "ok mira", "mira")
     }
 }

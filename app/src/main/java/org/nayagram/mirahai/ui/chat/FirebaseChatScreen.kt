@@ -16,8 +16,12 @@ import android.speech.tts.UtteranceProgressListener
 import java.io.ByteArrayOutputStream
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import org.nayagram.mirahai.R
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -519,13 +523,14 @@ fun FirebaseChatScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Box(
-                        modifier = Modifier.size(38.dp).clip(RoundedCornerShape(13.dp))
-                            .background(Brush.linearGradient(listOf(palette.accent, palette.cyan))),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text("M", color = palette.onAccent, fontWeight = FontWeight.Bold)
-                    }
+                    Image(
+                        painter = painterResource(id = R.drawable.mirah_logo),
+                        contentDescription = "Mirah AI logo",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(androidx.compose.foundation.shape.CircleShape)
+                    )
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text("${selectedPersona.displayName}", style = JarvisTypography.titleLight, color = palette.primary)
                         Text("MIRAH AI  ·  CHAT", style = JarvisTypography.statusMono.copy(fontSize = 9.sp), color = palette.cyan)

@@ -98,23 +98,25 @@ class ToolDispatcher(
         val argMap = args.entrySet().associate { (k, v) ->
             k to (if (v.isJsonNull) "" else runCatching { v.asString }.getOrDefault(v.toString()))
         }
-        val requiresApproval = ToolRiskClassifier.requiresTrustedApproval(name)
-        when (val decision = ToolDispatchGuard.evaluate(name, argMap, cancelled.get(), trustedApprovalVerifier)) {
+        val confirmRoutine = prefs.isConfirmRoutineActionsEnabled()
+        val isConsequential = ToolRiskClassifier.requiresTrustedApproval(name)
+        val requiresApproval = ToolRiskClassifier.requiresTrustedApproval(name, argMap, confirmRoutine)
+        when (val decision = ToolDispatchGuard.evaluate(name, argMap, cancelled.get(), trustedApprovalVerifier, confirmRoutine)) {
             is ToolDispatchGuard.Decision.Denied -> {
-                return recordAndReturn(name, fail(name, decision.error, decision.hint), trackOutcome = requiresApproval)
+                return recordAndReturn(name, fail(name, decision.error, decision.hint), trackOutcome = isConsequential)
             }
             ToolDispatchGuard.Decision.Allowed -> Unit
         }
         // Re-check cancellation after waiting on the user confirmation dialog.
         if (cancelled.get()) {
-            return recordAndReturn(name, fail(name, "cancelled", "Stopped by user."), trackOutcome = requiresApproval)
+            return recordAndReturn(name, fail(name, "cancelled", "Stopped by user."), trackOutcome = isConsequential)
         }
 
         if (name != "task_done" && stepsUsed >= MAX_STEPS) {
             return recordAndReturn(
                 name,
                 fail(name, "step_limit", "Reached the 25-step task budget. Tell the user where you stopped."),
-                trackOutcome = requiresApproval,
+                trackOutcome = isConsequential,
             )
         }
 
@@ -129,7 +131,7 @@ class ToolDispatcher(
                     "duplicate_blocked",
                     "Blocked duplicate '$name' after prior attempt (${priorDuplicate.status.name}). Verify the current state instead of retrying."
                 ),
-                trackOutcome = requiresApproval,
+                trackOutcome = isConsequential,
             )
         }
 
@@ -141,7 +143,7 @@ class ToolDispatcher(
                     return recordAndReturn(
                         name,
                         fail(name, "stuck", "Repeated the same action 3 times. Try something else or ask the user."),
-                        trackOutcome = requiresApproval,
+                        trackOutcome = isConsequential,
                     )
                 }
             } else {
@@ -199,7 +201,7 @@ class ToolDispatcher(
             dedupLedger.record(dedupDigest, name, dispatched = true, status = status)
         }
 
-        return recordAndReturn(name, result, trackOutcome = name != "task_done" && requiresApproval)
+        return recordAndReturn(name, result, trackOutcome = name != "task_done" && isConsequential)
     }
 
     fun getAuditSnapshot(): List<AuditEntry> = synchronized(auditLog) { auditLog.toList() }

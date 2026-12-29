@@ -45,7 +45,24 @@ class VoicePreviewPlayer(
         }
         prefs.setVoice(resolvedVoice)
 
-        val useFirebaseLive = prefs.useFirebaseLiveVoice()
+        startPreviewWithTransport(
+            resolvedVoice = resolvedVoice,
+            useFirebaseLive = prefs.useFirebaseLiveVoice(),
+            allowFallback = true,
+            previewGeneration = previewGeneration,
+            onState = onState,
+            onError = onError
+        )
+    }
+
+    private fun startPreviewWithTransport(
+        resolvedVoice: String,
+        useFirebaseLive: Boolean,
+        allowFallback: Boolean,
+        previewGeneration: Long,
+        onState: (playingVoice: String?) -> Unit,
+        onError: (String) -> Unit
+    ) {
         val apiKey = if (useFirebaseLive) null else prefs.getApiKey()
         if (!LiveTransportConfig.isVoiceReady(useFirebaseLive, apiKey)) {
             onError("add your api key in settings")
@@ -122,6 +139,31 @@ class VoicePreviewPlayer(
 
                 override fun onFailure(errorSummary: String, isTransient: Boolean) {
                     if (!isCurrent(previewGeneration, client)) return
+                    val savedKey = prefs.getApiKey()
+                    val lower = errorSummary.lowercase()
+                    val offline = lower.contains("no internet") || lower.contains("unable to resolve host") || lower.contains("unknownhost")
+                    if (allowFallback && useFirebaseLive && !savedKey.isNullOrBlank() && !offline) {
+                        val nextGen = generation.incrementAndGet()
+                        val oldClient = currentClient
+                        val oldPlayer = currentPlayer
+                        val oldRouter = currentRouter
+                        currentClient = null
+                        currentPlayer = null
+                        currentRouter = null
+                        timeoutJob?.cancel()
+                        runCatching { oldClient?.close(1000, "preview_fallback") }
+                        runCatching { oldPlayer?.stop() }
+                        runCatching { oldRouter?.release() }
+                        startPreviewWithTransport(
+                            resolvedVoice = resolvedVoice,
+                            useFirebaseLive = false,
+                            allowFallback = false,
+                            previewGeneration = nextGen,
+                            onState = onState,
+                            onError = onError
+                        )
+                        return
+                    }
                     stop()
                     onError(errorSummary)
                     onState(null)

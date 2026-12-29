@@ -69,6 +69,9 @@ class JarvisPreferences(context: Context) {
     private val _useFirebaseLiveVoiceFlow = MutableStateFlow(useFirebaseLiveVoice())
     val useFirebaseLiveVoiceFlow: StateFlow<Boolean> = _useFirebaseLiveVoiceFlow.asStateFlow()
 
+    private val _confirmRoutineActionsFlow = MutableStateFlow(isConfirmRoutineActionsEnabled())
+    val confirmRoutineActionsFlow: StateFlow<Boolean> = _confirmRoutineActionsFlow.asStateFlow()
+
     fun getApiKey(): String? = securePrefs.getString(KEY_API_KEY, null)?.trim()?.ifBlank { null }
 
     fun setApiKey(rawKey: String) {
@@ -159,6 +162,13 @@ class JarvisPreferences(context: Context) {
             apiKey = getApiKey()
         )
 
+    fun isConfirmRoutineActionsEnabled(): Boolean = prefs.getBoolean(KEY_CONFIRM_ROUTINE_ACTIONS, false)
+
+    fun setConfirmRoutineActionsEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_CONFIRM_ROUTINE_ACTIONS, enabled).apply()
+        _confirmRoutineActionsFlow.value = enabled
+    }
+
     fun hasShownBatteryPrompt(): Boolean = prefs.getBoolean(KEY_BATTERY_PROMPT_SHOWN, false)
 
     fun markBatteryPromptShown() {
@@ -190,6 +200,7 @@ class JarvisPreferences(context: Context) {
         private const val KEY_USER_NAME = "user_name"
         private const val KEY_LANGUAGE = "language"
         private const val KEY_USE_FIREBASE_LIVE_VOICE = "use_firebase_live_voice"
+        private const val KEY_CONFIRM_ROUTINE_ACTIONS = "confirm_routine_actions"
         private const val KEY_BATTERY_PROMPT_SHOWN = "battery_prompt_shown"
     }
 }

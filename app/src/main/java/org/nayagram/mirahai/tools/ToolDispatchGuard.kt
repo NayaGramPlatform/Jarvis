@@ -16,7 +16,8 @@ object ToolDispatchGuard {
         toolName: String,
         arguments: Map<String, String>,
         cancelled: Boolean,
-        trustedApprovalVerifier: ((toolName: String, args: Map<String, String>) -> Boolean)? = null
+        trustedApprovalVerifier: ((toolName: String, args: Map<String, String>) -> Boolean)? = null,
+        confirmRoutineActions: Boolean = true
     ): Decision {
         if (cancelled) {
             return Decision.Denied("cancelled", "Stopped by user.")
@@ -25,7 +26,7 @@ object ToolDispatchGuard {
         if (normalizedTool.isEmpty() || ToolRiskClassifier.riskFor(normalizedTool) == null) {
             return Decision.Denied("unknown_tool", "This tool is not registered.")
         }
-        if (ToolRiskClassifier.requiresTrustedApproval(normalizedTool)) {
+        if (ToolRiskClassifier.requiresTrustedApproval(normalizedTool, arguments, confirmRoutineActions)) {
             // A broken UI/gate callback must never turn into permission to execute.
             // Treat both a missing verifier and any verifier exception as denial.
             val approved = runCatching {

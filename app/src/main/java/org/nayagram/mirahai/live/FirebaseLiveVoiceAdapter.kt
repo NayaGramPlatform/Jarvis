@@ -414,7 +414,20 @@ class FirebaseLiveVoiceAdapter(
     }
 
     private fun formatError(t: Throwable, fallback: String): String {
-        return t.message?.take(32)?.lowercase()?.ifBlank { fallback } ?: fallback
+        val raw = t.message?.trim().orEmpty()
+        val lower = raw.lowercase()
+        return when {
+            lower.contains("unable to resolve host") || lower.contains("unknownhost") || lower.contains("no address associated") ->
+                "No internet connection. Check your network and try again."
+            lower.contains("app check") || lower.contains("integrity") || lower.contains("403") ->
+                "Firebase App Check denied. Turn off Firebase Live (beta) in Settings to use your API key."
+            lower.contains("channel was closed") ->
+                "Live server closed the connection. Turn off Firebase Live (beta) in Settings to use your API key."
+            lower.contains("timeout") ->
+                "Connection timed out. Please check your internet and try again."
+            raw.isNotBlank() -> raw.take(120)
+            else -> fallback
+        }
     }
 
     private fun isTransientError(t: Throwable): Boolean {
