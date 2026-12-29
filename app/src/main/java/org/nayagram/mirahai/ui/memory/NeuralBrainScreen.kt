@@ -121,9 +121,9 @@ fun NeuralBrainScreen(
         targetFps = if (isDragging) 60 else 36
     )
 
-    val primaryColor = Color(neuralCoreState.primaryColorHex)
-    val secondaryColor = Color(neuralCoreState.secondaryColorHex)
-    val speedFactor = neuralCoreState.rotationSpeed
+    val primaryColor = Color(neuralCoreState.primaryHex)
+    val secondaryColor = Color(neuralCoreState.secondaryHex)
+    val speedFactor = neuralCoreState.pulseSpeed
     val safeAudio = audioLevel.coerceIn(0f, 1f)
     val isActiveWork = neuralCoreState == NeuralCoreState.EXECUTING || neuralCoreState == NeuralCoreState.RECOVERING
 
