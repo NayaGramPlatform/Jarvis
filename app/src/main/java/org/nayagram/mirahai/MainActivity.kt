@@ -51,6 +51,7 @@ import org.nayagram.mirahai.firebase.MirahFirebase
 import org.nayagram.mirahai.ui.chat.FirebaseChatScreen
 import org.nayagram.mirahai.service.JarvisController
 import org.nayagram.mirahai.ui.home.HomeScreen
+import org.nayagram.mirahai.ui.home.MirahSplashOverlay
 import org.nayagram.mirahai.ui.settings.AccessibilityExplainerView
 import org.nayagram.mirahai.ui.settings.CapabilityDashboardScreen
 import org.nayagram.mirahai.ui.settings.IntegrationManagerScreen
@@ -63,6 +64,7 @@ import org.nayagram.mirahai.data.MemoryPolicy
 import org.nayagram.mirahai.data.MirahMemoryStore
 import org.nayagram.mirahai.ui.settings.MemoryPrivacyScreen
 import org.nayagram.mirahai.ui.settings.SettingsScreen
+import org.nayagram.mirahai.ui.settings.ThemePickerScreen
 import org.nayagram.mirahai.ui.settings.VoicePickerScreen
 import org.nayagram.mirahai.ui.theme.JarvisTheme
 import org.nayagram.mirahai.ui.theme.JarvisTypography
@@ -77,6 +79,7 @@ class MainActivity : ComponentActivity() {
         API_KEY,
         VOICE_PICKER,
         ASSISTANT_PICKER,
+        THEME_PICKER,
         MEMORY_PRIVACY,
         ACCESSIBILITY_EXPLAINER,
         CAPABILITY_DASHBOARD,
@@ -104,6 +107,7 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             val isDark by controller.prefs.isDarkThemeFlow.collectAsState()
+            val sceneTheme by controller.prefs.sceneThemeFlow.collectAsState()
             val orbState by controller.orbState.collectAsState()
             val liveVoiceState by controller.liveVoiceState.collectAsState()
             val audioLevel by controller.audioLevel.collectAsState()
@@ -122,16 +126,17 @@ class MainActivity : ComponentActivity() {
             val pendingActionApproval by controller.pendingActionApproval.collectAsState()
 
             var route by remember { mutableStateOf(Route.HOME) }
+            var showSplash by remember { mutableStateOf(true) }
 
             BackHandler(enabled = route != Route.HOME) {
                 route = when (route) {
                     Route.API_KEY, Route.VOICE_PICKER, Route.ASSISTANT_PICKER, Route.MEMORY_PRIVACY, Route.ACCESSIBILITY_EXPLAINER, Route.CAPABILITY_DASHBOARD, Route.INTEGRATION_MANAGER, Route.RECENT_ACTIVITY -> Route.SETTINGS
-                    Route.CHAT, Route.SETTINGS -> Route.HOME
+                    Route.CHAT, Route.SETTINGS, Route.THEME_PICKER -> Route.HOME
                     Route.HOME -> Route.HOME
                 }
             }
 
-            JarvisTheme(isDark = isDark) {
+            JarvisTheme(isDark = isDark, forceDarkSystemBars = showSplash || route == Route.HOME || route == Route.THEME_PICKER) {
                 Box(modifier = Modifier.fillMaxSize()) {
                     AnimatedContent(
                         targetState = route,
@@ -160,10 +165,12 @@ class MainActivity : ComponentActivity() {
                                 liveVoiceState = liveVoiceState,
                                 selectedPersonaName = selectedPersona.displayName,
                                 selectedVoice = selectedVoice,
+                                sceneTheme = sceneTheme,
                                 onStopSpeaking = { controller.stopSpeaking() },
                                 onOpenVoicePicker = { route = Route.VOICE_PICKER },
                                 onOpenPersonaPicker = { route = Route.ASSISTANT_PICKER },
-                                onOpenIntegrations = { route = Route.INTEGRATION_MANAGER }
+                                onOpenIntegrations = { route = Route.INTEGRATION_MANAGER },
+                                onOpenThemePicker = { route = Route.THEME_PICKER }
                             )
 
                             Route.SETTINGS -> SettingsScreen(
@@ -176,6 +183,7 @@ class MainActivity : ComponentActivity() {
                                 confirmRoutineActions = confirmRoutineActions,
                                 wakeWordEnabled = wakeWordEnabled,
                                 isDarkTheme = isDark,
+                                sceneThemeTitle = sceneTheme.title,
                                 onBack = { route = Route.HOME },
                                 onOpenApiKey = { route = Route.API_KEY },
                                 onToggleFirebaseLiveVoice = { enabled ->
@@ -199,6 +207,7 @@ class MainActivity : ComponentActivity() {
                                 onToggleTheme = { dark ->
                                     controller.prefs.setDarkTheme(dark)
                                 },
+                                onOpenThemePicker = { route = Route.THEME_PICKER },
                                 onOpenPhoneControlExplainer = {
                                     route = Route.ACCESSIBILITY_EXPLAINER
                                 },
@@ -229,6 +238,14 @@ class MainActivity : ComponentActivity() {
                                 selectedPersona = selectedPersona,
                                 onSelectPersona = { controller.selectAssistantPersona(it) },
                                 onBack = { route = Route.SETTINGS }
+                            )
+
+                            Route.THEME_PICKER -> ThemePickerScreen(
+                                selectedTheme = sceneTheme,
+                                isDarkTheme = isDark,
+                                onSelectTheme = { picked -> controller.prefs.setSceneTheme(picked) },
+                                onToggleDarkMode = { dark -> controller.prefs.setDarkTheme(dark) },
+                                onBack = { route = Route.HOME }
                             )
 
                             Route.VOICE_PICKER -> VoicePickerScreen(
@@ -277,6 +294,11 @@ class MainActivity : ComponentActivity() {
                             }
                         )
                     }
+
+                    MirahSplashOverlay(
+                        visible = showSplash,
+                        onFinished = { showSplash = false }
+                    )
                 }
             }
         }

@@ -2,7 +2,7 @@
 
 Last reviewed: 2026-12-28  
 Active branch: `JMasterT`  
-Current source version: `1.0.6` (`versionCode = 8`)  
+Current source version: `1.0.7` (`versionCode = 9`)  
 Package: `org.nayagram.mirahai`
 
 ## Latest source and CI evidence

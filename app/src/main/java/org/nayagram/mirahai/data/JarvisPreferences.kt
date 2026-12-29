@@ -60,6 +60,9 @@ class JarvisPreferences(context: Context) {
     private val _isDarkThemeFlow = MutableStateFlow(isDarkTheme())
     val isDarkThemeFlow: StateFlow<Boolean> = _isDarkThemeFlow.asStateFlow()
 
+    private val _sceneThemeFlow = MutableStateFlow(getSceneTheme())
+    val sceneThemeFlow: StateFlow<MirahSceneTheme> = _sceneThemeFlow.asStateFlow()
+
     private val _userNameFlow = MutableStateFlow(getUserName())
     val userNameFlow: StateFlow<String> = _userNameFlow.asStateFlow()
 
@@ -125,6 +128,14 @@ class JarvisPreferences(context: Context) {
     fun setDarkTheme(isDark: Boolean) {
         prefs.edit().putBoolean(KEY_DARK_THEME, isDark).apply()
         _isDarkThemeFlow.value = isDark
+    }
+
+    fun getSceneTheme(): MirahSceneTheme =
+        MirahSceneTheme.fromId(prefs.getString(KEY_SCENE_THEME, MirahSceneTheme.DEFAULT.id))
+
+    fun setSceneTheme(theme: MirahSceneTheme) {
+        prefs.edit().putString(KEY_SCENE_THEME, theme.id).apply()
+        _sceneThemeFlow.value = theme
     }
 
     fun getUserName(): String =
@@ -197,6 +208,7 @@ class JarvisPreferences(context: Context) {
         private const val KEY_PERSONA = "selected_assistant_persona"
         private const val KEY_WAKE_WORD = "wake_word_enabled"
         private const val KEY_DARK_THEME = "dark_theme"
+        private const val KEY_SCENE_THEME = "selected_scene_theme"
         private const val KEY_USER_NAME = "user_name"
         private const val KEY_LANGUAGE = "language"
         private const val KEY_USE_FIREBASE_LIVE_VOICE = "use_firebase_live_voice"

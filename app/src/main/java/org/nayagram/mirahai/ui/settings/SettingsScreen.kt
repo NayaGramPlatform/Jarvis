@@ -51,6 +51,7 @@ fun SettingsScreen(
     confirmRoutineActions: Boolean,
     wakeWordEnabled: Boolean,
     isDarkTheme: Boolean,
+    sceneThemeTitle: String = "Neon Ring",
     onBack: () -> Unit,
     onOpenApiKey: () -> Unit,
     onToggleFirebaseLiveVoice: (Boolean) -> Unit,
@@ -61,6 +62,7 @@ fun SettingsScreen(
     onToggleConfirmRoutineActions: (Boolean) -> Unit,
     onToggleWakeWord: (Boolean) -> Unit,
     onToggleTheme: (Boolean) -> Unit,
+    onOpenThemePicker: () -> Unit = {},
     onOpenPhoneControlExplainer: () -> Unit,
     onOpenCapabilityDashboard: () -> Unit,
     onOpenIntegrationManager: () -> Unit,
@@ -192,7 +194,13 @@ fun SettingsScreen(
         }
         HairlineDivider()
         SettingsActionRow(
-            label = "theme",
+            label = "character theme",
+            value = sceneThemeTitle,
+            onClick = onOpenThemePicker
+        )
+        HairlineDivider()
+        SettingsActionRow(
+            label = "interface mode",
             value = if (isDarkTheme) "navy dark" else "white",
             onClick = { onToggleTheme(!isDarkTheme) }
         )

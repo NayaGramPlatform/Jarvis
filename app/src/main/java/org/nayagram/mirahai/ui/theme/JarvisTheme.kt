@@ -91,6 +91,7 @@ object JarvisTypography {
 @Composable
 fun JarvisTheme(
     isDark: Boolean,
+    forceDarkSystemBars: Boolean = false,
     content: @Composable () -> Unit
 ) {
     val palette = if (isDark) DarkJarvisPalette else LightJarvisPalette
@@ -99,12 +100,13 @@ fun JarvisTheme(
         SideEffect {
             val activity = view.context as? Activity ?: return@SideEffect
             val window = activity.window
-            val bgArgb = palette.background.toArgb()
+            val useDarkBars = isDark || forceDarkSystemBars
+            val bgArgb = if (forceDarkSystemBars) Color(0xFF020712).toArgb() else palette.background.toArgb()
             window.statusBarColor = bgArgb
             window.navigationBarColor = bgArgb
             val controller = WindowCompat.getInsetsController(window, view)
-            controller.isAppearanceLightStatusBars = !isDark
-            controller.isAppearanceLightNavigationBars = !isDark
+            controller.isAppearanceLightStatusBars = !useDarkBars
+            controller.isAppearanceLightNavigationBars = !useDarkBars
         }
     }
 
