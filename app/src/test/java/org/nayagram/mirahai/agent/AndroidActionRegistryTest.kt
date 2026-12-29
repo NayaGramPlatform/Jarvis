@@ -19,13 +19,16 @@ class AndroidActionRegistryTest {
     }
 
     @Test
-    fun externalCommunicationActionsAlwaysRequireConfirmation() {
+    fun externalCommunicationActionsProtectCallsAndAllowDraftsHandsFreeInSmartMode() {
         listOf("call_contact", "prepare_message", "prepare_comment").forEach { name ->
             val desc = AndroidActionRegistry.descriptorFor(name)
             assertNotNull(desc)
             assertEquals(AgentActionRisk.EXTERNAL_COMMUNICATION, desc!!.risk)
-            assertTrue(ToolRiskClassifier.requiresTrustedApproval(name, emptyMap(), confirmRoutineActions = false))
+            assertTrue(ToolRiskClassifier.requiresTrustedApproval(name, emptyMap(), confirmRoutineActions = true))
         }
+        assertTrue(ToolRiskClassifier.requiresTrustedApproval("call_contact", emptyMap(), confirmRoutineActions = false))
+        assertFalse(ToolRiskClassifier.requiresTrustedApproval("prepare_message", emptyMap(), confirmRoutineActions = false))
+        assertFalse(ToolRiskClassifier.requiresTrustedApproval("prepare_comment", emptyMap(), confirmRoutineActions = false))
     }
 
     @Test
