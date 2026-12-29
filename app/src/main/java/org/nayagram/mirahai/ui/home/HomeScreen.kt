@@ -40,6 +40,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
@@ -58,17 +59,18 @@ import org.nayagram.mirahai.R
 import org.nayagram.mirahai.data.MirahMoodPolicy
 import org.nayagram.mirahai.data.MirahSceneTheme
 import org.nayagram.mirahai.live.LiveVoiceState
+import org.nayagram.mirahai.ui.motion.rememberLifecycleAnimationTime
 import org.nayagram.mirahai.ui.orb.JarvisOrb
 import org.nayagram.mirahai.ui.orb.OrbState
 import org.nayagram.mirahai.ui.theme.JarvisTypography
 
 /**
- * Mirah AI Jarvis-style HUD home screen:
- * - Full-screen animated character stage with 4 selectable custom illustrations
- * - Living breathing/parallax motion, ambient particles, and expressive mood atmosphere
- * - Clear upper-center portrait framing so Mirah's face is never obstructed
- * - Signature 3D Orbital voice button positioned in the lower-center command dock
- * - Dedicated Theme picker button in both the top bar and quick-action HUD dock
+ * Mirah AI robotic visual HUD home screen:
+ * - Full-screen lifecycle-aware animated character stage (4 custom portraits + Minimal HUD)
+ * - Left-side vertical robotic module rail linked with animated glowing circuit traces
+ * - Unobstructed upper-center portrait showcase so Mirah's face stays clear
+ * - Signature 3D Orbital Voice Core (`JarvisOrb`) with iris scanner arcs
+ * - Compact Neural Memory card wired directly to the interactive 3D Brain screen
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -84,15 +86,18 @@ fun HomeScreen(
     selectedPersonaName: String = "MIRAH AI",
     selectedVoice: String = "Kore",
     sceneTheme: MirahSceneTheme = MirahSceneTheme.DEFAULT,
+    savedMemoryCount: Int = 0,
+    memoryEnabled: Boolean = false,
     onStopSpeaking: () -> Unit = {},
     onOpenVoicePicker: () -> Unit = onOpenSettings,
     onOpenPersonaPicker: () -> Unit = onOpenSettings,
     onOpenIntegrations: () -> Unit = onOpenSettings,
-    onOpenThemePicker: () -> Unit = onOpenSettings
+    onOpenThemePicker: () -> Unit = onOpenSettings,
+    onOpenNeuralBrain: () -> Unit = onOpenSettings
 ) {
     val accent = sceneTheme.accentColor()
-    val glassSurface = Color(0xFF061529).copy(alpha = 0.72f)
-    val glassBorder = accent.copy(alpha = 0.34f)
+    val glassSurface = Color(0xFF061529).copy(alpha = 0.74f)
+    val glassBorder = accent.copy(alpha = 0.36f)
     val textPrimary = Color(0xFFEFF6FF)
     val textSecondary = Color(0xFFCBD5E1)
 
@@ -105,6 +110,10 @@ fun HomeScreen(
     val effectiveAudio = if (debugState != null) debugAudio else audioLevel.coerceIn(0f, 1f)
     val isErrorState = !transientError.isNullOrBlank() || liveVoiceState == LiveVoiceState.ERROR
     val isSessionActive = liveVoiceState.isSessionActive()
+
+    // Lightweight lifecycle-paused clock strictly for circuit light pulses (28 fps)
+    val circuitTime by rememberLifecycleAnimationTime(active = true, targetFps = 28)
+
     val effectiveMood = MirahMoodPolicy.resolve(
         liveVoiceState = when {
             debugState == OrbState.LISTENING -> LiveVoiceState.LISTENING
@@ -138,11 +147,11 @@ fun HomeScreen(
         liveVoiceState == LiveVoiceState.THINKING -> "Processing your request..."
         liveVoiceState == LiveVoiceState.SPEAKING -> "Speaking — tap Stop to interrupt"
         !hasApiKey -> "Chat ready · Add Live Voice key in Settings"
-        else -> "Tap the 3D orbital core to talk"
+        else -> "Tap the 3D orbital core to start live voice"
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        // 1. Living Character Stage + Ambient Background + Mood Overlay
+        // 1. Living Character Stage + Ambient Particles + Scanline & Iris Reticle
         MirahCharacterStage(
             sceneTheme = sceneTheme,
             liveVoiceState = when {
@@ -161,10 +170,10 @@ fun HomeScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .safeDrawingPadding()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(horizontal = 14.dp, vertical = 10.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // Top Bar: Brand Identity + Dedicated Theme Button + Settings
+            // Top Bar: Brand Identity + Theme Button + Settings
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -181,7 +190,7 @@ fun HomeScreen(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(38.dp)
+                            .size(36.dp)
                             .clip(CircleShape)
                             .border(1.5.dp, accent.copy(alpha = 0.85f), CircleShape),
                         contentAlignment = Alignment.Center
@@ -190,19 +199,17 @@ fun HomeScreen(
                             painter = painterResource(id = R.drawable.mirah_logo),
                             contentDescription = "Mirah AI logo",
                             contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .clip(CircleShape)
+                            modifier = Modifier.fillMaxSize().clip(CircleShape)
                         )
                     }
-                    Spacer(Modifier.width(10.dp))
+                    Spacer(Modifier.width(9.dp))
                     Column {
                         Text(
                             text = selectedPersonaName,
                             style = JarvisTypography.titleLight.copy(
-                                fontSize = 15.sp,
+                                fontSize = 14.sp,
                                 fontWeight = FontWeight.Bold,
-                                letterSpacing = 0.6.sp
+                                letterSpacing = 0.7.sp
                             ),
                             color = textPrimary,
                             maxLines = 1,
@@ -210,7 +217,7 @@ fun HomeScreen(
                         )
                         Text(
                             text = "${selectedVoice.uppercase()} · ${sceneTheme.title.uppercase()}",
-                            style = JarvisTypography.statusMono.copy(fontSize = 8.sp, letterSpacing = 1.0.sp),
+                            style = JarvisTypography.statusMono.copy(fontSize = 8.sp, letterSpacing = 0.9.sp),
                             color = accent,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -222,21 +229,16 @@ fun HomeScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    // Dedicated Theme Picker Button (prominently accessible)
                     HudIconButton(
                         contentDesc = "Choose Mirah AI theme",
-                        accent = accent,
                         background = glassSurface,
-                        borderColor = accent.copy(alpha = 0.62f),
+                        borderColor = accent.copy(alpha = 0.65f),
                         onClick = onOpenThemePicker
                     ) {
                         PaletteHudIcon(color = accent)
                     }
-
-                    // Settings Button
                     HudIconButton(
                         contentDesc = "Open settings",
-                        accent = accent,
                         background = glassSurface,
                         borderColor = glassBorder,
                         onClick = onOpenSettings
@@ -246,47 +248,150 @@ fun HomeScreen(
                 }
             }
 
-            // Open Portrait Showcase Window (keeps Mirah's face completely visible!)
-            Spacer(Modifier.weight(1f))
-
-            // Compact Status & Mood Telemetry Pill
-            Row(
+            // Middle Hero Band: Slim Left Robotic Module Rail + Circuit Traces | Clear Portrait Stage
+            Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(Color(0xFF041022).copy(alpha = 0.78f))
-                    .border(1.dp, statusColor.copy(alpha = 0.55f), RoundedCornerShape(999.dp))
-                    .combinedClickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = {},
-                        onLongClick = { if (BuildConfig.DEBUG) debugVisible = !debugVisible }
+                    .weight(1f)
+                    .fillMaxWidth()
+            ) {
+                // Animated glowing circuit lines flowing from left module rail into the stage
+                Canvas(
+                    modifier = Modifier
+                        .align(Alignment.CenterStart)
+                        .fillMaxWidth(0.55f)
+                        .height(178.dp)
+                ) {
+                    val w = size.width
+                    val h = size.height
+                    val startX = 64f
+                    val nodeYs = listOf(h * 0.14f, h * 0.38f, h * 0.62f, h * 0.86f)
+                    val nodeColors = listOf(
+                        Color(0xFF22D3EE),
+                        Color(0xFF10B981),
+                        Color(0xFFFBBF24),
+                        Color(0xFFA855F7)
                     )
-                    .padding(horizontal = 14.dp, vertical = 6.dp),
+                    val targetX = w * 0.88f
+                    val targetY = h * 0.44f
+
+                    nodeYs.forEachIndexed { idx, ny ->
+                        val c = nodeColors[idx]
+                        val midX = startX + (targetX - startX) * (0.42f + (idx % 2) * 0.14f)
+                        val path = Path().apply {
+                            moveTo(startX, ny)
+                            lineTo(midX, ny)
+                            lineTo(targetX, targetY)
+                        }
+                        drawPath(
+                            path = path,
+                            color = c.copy(alpha = 0.24f),
+                            style = Stroke(width = 1.6f, cap = StrokeCap.Round)
+                        )
+                        // Travelling pulse spark along the circuit line
+                        val t = ((circuitTime * 0.45f + idx * 0.24f) % 1f)
+                        val px: Float
+                        val py: Float
+                        if (t < 0.5f) {
+                            val local = t * 2f
+                            px = startX + (midX - startX) * local
+                            py = ny
+                        } else {
+                            val local = (t - 0.5f) * 2f
+                            px = midX + (targetX - midX) * local
+                            py = ny + (targetY - ny) * local
+                        }
+                        drawCircle(color = c.copy(alpha = 0.48f), radius = 5.0f, center = Offset(px, py))
+                        drawCircle(color = Color.White, radius = 1.8f, center = Offset(px, py))
+                    }
+                    // Tiny target anchor dot
+                    drawCircle(color = accent.copy(alpha = 0.42f), radius = 6.5f, center = Offset(targetX, targetY))
+                    drawCircle(color = Color.White.copy(alpha = 0.85f), radius = 2.0f, center = Offset(targetX, targetY))
+                }
+
+                // Slim vertical left module pills (leaves center/upper portrait completely open!)
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.CenterStart)
+                        .width(86.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    CircuitModuleChip(
+                        code = "M",
+                        label = "MEMORY",
+                        accent = Color(0xFF22D3EE),
+                        onClick = onOpenNeuralBrain
+                    )
+                    CircuitModuleChip(
+                        code = "V",
+                        label = "VOICE",
+                        accent = Color(0xFF10B981),
+                        onClick = onOpenVoicePicker
+                    )
+                    CircuitModuleChip(
+                        code = "T",
+                        label = "THEME",
+                        accent = Color(0xFFFBBF24),
+                        onClick = onOpenThemePicker
+                    )
+                    CircuitModuleChip(
+                        code = "A",
+                        label = "APPS",
+                        accent = Color(0xFFA855F7),
+                        onClick = onOpenIntegrations
+                    )
+                }
+            }
+
+            // Status & Mood Telemetry Pill + Live Signal Bars
+            Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Box(
+                Row(
                     modifier = Modifier
-                        .size(7.dp)
-                        .clip(CircleShape)
-                        .background(statusColor)
-                )
-                Text(
-                    text = stateLabel,
-                    style = JarvisTypography.statusMono.copy(fontSize = 10.sp, letterSpacing = 1.6.sp),
-                    color = statusColor
-                )
-                Text(
-                    text = "· ${effectiveMood.label}",
-                    style = JarvisTypography.statusMono.copy(fontSize = 9.sp, letterSpacing = 1.0.sp),
-                    color = textSecondary.copy(alpha = 0.85f)
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(Color(0xFF041022).copy(alpha = 0.82f))
+                        .border(1.dp, statusColor.copy(alpha = 0.58f), RoundedCornerShape(999.dp))
+                        .combinedClickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = {},
+                            onLongClick = { if (BuildConfig.DEBUG) debugVisible = !debugVisible }
+                        )
+                        .padding(horizontal = 13.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(7.dp)
+                            .clip(CircleShape)
+                            .background(statusColor)
+                    )
+                    Text(
+                        text = stateLabel,
+                        style = JarvisTypography.statusMono.copy(fontSize = 9.sp, letterSpacing = 1.4.sp),
+                        color = statusColor
+                    )
+                    Text(
+                        text = "· ${effectiveMood.label}",
+                        style = JarvisTypography.statusMono.copy(fontSize = 8.sp, letterSpacing = 0.9.sp),
+                        color = textSecondary.copy(alpha = 0.85f)
+                    )
+                }
+
+                // Compact live telemetry bar indicator
+                AudioWaveformStrip(
+                    level = if (isSessionActive) effectiveAudio else (0.24f + 0.14f * sin(circuitTime * 2.5f)).coerceIn(0.1f, 0.45f),
+                    color = statusColor,
+                    accent = accent
                 )
             }
 
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(2.dp))
 
-            // Signature 3D Orbital Action Button
-            val orbSize = if (sceneTheme.isPortraitScene) 136.dp else 212.dp
+            // Signature 3D Orbital Action Button (compact over portrait, grand in Minimal HUD)
+            val orbSize = if (sceneTheme.isPortraitScene) 118.dp else 192.dp
             JarvisOrb(
                 orbState = effectiveState,
                 audioLevel = effectiveAudio,
@@ -296,31 +401,14 @@ fun HomeScreen(
                 onClick = onOrbTap
             )
 
-            Spacer(Modifier.height(4.dp))
-
-            AnimatedVisibility(
-                visible = isSessionActive,
-                enter = fadeIn(),
-                exit = fadeOut()
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    AudioWaveformStrip(
-                        level = effectiveAudio,
-                        color = statusColor,
-                        accent = accent
-                    )
-                    Spacer(Modifier.height(4.dp))
-                }
-            }
-
             Text(
                 text = statusDetail,
-                style = JarvisTypography.bodyLight.copy(fontSize = 12.sp, lineHeight = 16.sp),
+                style = JarvisTypography.bodyLight.copy(fontSize = 11.sp, lineHeight = 14.sp),
                 color = if (isErrorState) Color(0xFFFCA5A5) else textSecondary,
                 textAlign = TextAlign.Center,
-                maxLines = 2,
+                maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(horizontal = 16.dp)
+                modifier = Modifier.padding(horizontal = 12.dp)
             )
 
             AnimatedVisibility(
@@ -329,25 +417,25 @@ fun HomeScreen(
                 exit = fadeOut()
             ) {
                 Row(
-                    modifier = Modifier.padding(top = 8.dp),
+                    modifier = Modifier.padding(top = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     if (liveVoiceState == LiveVoiceState.SPEAKING) {
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(999.dp))
-                                .background(Color(0xFF07213B).copy(alpha = 0.90f))
+                                .background(Color(0xFF07213B).copy(alpha = 0.92f))
                                 .border(1.dp, accent.copy(alpha = 0.7f), RoundedCornerShape(999.dp))
                                 .clickable(
                                     interactionSource = remember { MutableInteractionSource() },
                                     indication = null,
                                     onClick = onStopSpeaking
                                 )
-                                .padding(horizontal = 16.dp, vertical = 7.dp)
+                                .padding(horizontal = 14.dp, vertical = 6.dp)
                         ) {
                             Text(
                                 text = "Stop speaking",
-                                style = JarvisTypography.statusMono.copy(fontSize = 10.sp, letterSpacing = 0.8.sp),
+                                style = JarvisTypography.statusMono.copy(fontSize = 9.sp, letterSpacing = 0.7.sp),
                                 color = accent
                             )
                         }
@@ -355,30 +443,91 @@ fun HomeScreen(
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(999.dp))
-                            .background(Color(0xFF280D16).copy(alpha = 0.90f))
+                            .background(Color(0xFF280D16).copy(alpha = 0.92f))
                             .border(1.dp, Color(0xFFF87171).copy(alpha = 0.65f), RoundedCornerShape(999.dp))
                             .clickable(
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = null,
                                 onClick = onOrbTap
                             )
-                            .padding(horizontal = 16.dp, vertical = 7.dp)
+                            .padding(horizontal = 14.dp, vertical = 6.dp)
                     ) {
                         Text(
                             text = "End session",
-                            style = JarvisTypography.statusMono.copy(fontSize = 10.sp, letterSpacing = 0.8.sp),
+                            style = JarvisTypography.statusMono.copy(fontSize = 9.sp, letterSpacing = 0.7.sp),
                             color = Color(0xFFFCA5A5)
                         )
                     }
                 }
             }
 
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(8.dp))
 
-            // 4-Tile Futuristic Quick Action Dock (with dedicated Themes tile!)
+            // Holographic Neural Memory 3D Brain Card (inspired by reference video)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(Color(0xFF061529).copy(alpha = 0.84f))
+                    .border(1.dp, Color(0xFF38BDF8).copy(alpha = 0.34f), RoundedCornerShape(18.dp))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = onOpenNeuralBrain
+                    )
+                    .semantics { contentDescription = "Open 3D Neural Memory Brain" }
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Neural memory",
+                        color = textPrimary,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1
+                    )
+                    Spacer(Modifier.height(1.dp))
+                    Text(
+                        text = if (memoryEnabled) {
+                            "$savedMemoryCount saved · explore in 3D brain"
+                        } else {
+                            "Opt-in local memory · open 3D brain"
+                        },
+                        color = Color(0xFF94A3B8),
+                        fontSize = 10.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Spacer(Modifier.width(10.dp))
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(
+                            Brush.horizontalGradient(
+                                listOf(Color(0xFF0284C7), Color(0xFF6366F1), Color(0xFF9333EA))
+                            )
+                        )
+                        .padding(horizontal = 14.dp, vertical = 7.dp)
+                ) {
+                    Text(
+                        text = "3D Brain",
+                        color = Color.White,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(8.dp))
+
+            // Primary Robotic Command Row
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(7.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 QuickActionTile(
                     title = "Assistants",
@@ -387,123 +536,54 @@ fun HomeScreen(
                     background = glassSurface,
                     borderColor = glassBorder,
                     onClick = onOpenPersonaPicker,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(0.85f)
                 )
-                QuickActionTile(
-                    title = "Voices",
-                    subtitle = selectedVoice,
-                    accent = accent,
-                    background = glassSurface,
-                    borderColor = glassBorder,
-                    onClick = onOpenVoicePicker,
-                    modifier = Modifier.weight(1f)
-                )
-                QuickActionTile(
-                    title = "Themes",
-                    subtitle = sceneTheme.indexLabel + " Active",
-                    accent = accent,
-                    background = Color(0xFF0A2444).copy(alpha = 0.82f),
-                    borderColor = accent.copy(alpha = 0.65f),
-                    onClick = onOpenThemePicker,
-                    modifier = Modifier.weight(1f)
-                )
-                QuickActionTile(
-                    title = "Apps",
-                    subtitle = "Manage",
-                    accent = accent,
-                    background = glassSurface,
-                    borderColor = glassBorder,
-                    onClick = onOpenIntegrations,
-                    modifier = Modifier.weight(1f)
-                )
-            }
-
-            Spacer(Modifier.height(9.dp))
-
-            // Primary Jarvis Command Row
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(9.dp)
-            ) {
                 Column(
                     modifier = Modifier
-                        .weight(1.28f)
-                        .clip(RoundedCornerShape(16.dp))
+                        .weight(1.35f)
+                        .clip(RoundedCornerShape(14.dp))
                         .background(
                             Brush.horizontalGradient(
                                 listOf(Color(0xFF1D4ED8), Color(0xFF0891B2), Color(0xFF22D3EE))
                             )
                         )
-                        .border(1.dp, Color(0xFF7DD3FC).copy(alpha = 0.55f), RoundedCornerShape(16.dp))
+                        .border(1.dp, Color(0xFF7DD3FC).copy(alpha = 0.55f), RoundedCornerShape(14.dp))
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null,
                             onClick = onOpenChat
                         )
                         .semantics { contentDescription = "Open Mirah AI chat" }
-                        .padding(vertical = 13.dp, horizontal = 12.dp),
+                        .padding(vertical = 10.dp, horizontal = 10.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text(
-                        text = "✦  Chat with Mirah",
-                        color = Color(0xFFFFFFFF),
+                        text = "✦ Chat with Mirah",
+                        color = Color.White,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 14.sp,
+                        fontSize = 13.sp,
                         maxLines = 1
                     )
-                    Spacer(Modifier.height(2.dp))
                     Text(
                         text = "Text · Images · Files",
                         color = Color(0xFFE0F2FE),
-                        fontSize = 9.sp,
-                        letterSpacing = 0.4.sp,
+                        fontSize = 8.sp,
                         maxLines = 1
                     )
                 }
-
-                Column(
-                    modifier = Modifier
-                        .weight(0.68f)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(glassSurface)
-                        .border(1.dp, glassBorder, RoundedCornerShape(16.dp))
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            onClick = onOpenSettings
-                        )
-                        .padding(vertical = 13.dp, horizontal = 10.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text(
-                        text = "Settings",
-                        color = textPrimary,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 14.sp,
-                        maxLines = 1
-                    )
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        text = "System",
-                        color = accent,
-                        fontSize = 9.sp,
-                        letterSpacing = 0.6.sp,
-                        maxLines = 1
-                    )
-                }
+                QuickActionTile(
+                    title = "Themes",
+                    subtitle = sceneTheme.indexLabel,
+                    accent = Color(0xFFFBBF24),
+                    background = glassSurface,
+                    borderColor = Color(0xFFFBBF24).copy(alpha = 0.48f),
+                    onClick = onOpenThemePicker,
+                    modifier = Modifier.weight(0.72f)
+                )
             }
 
-            Spacer(Modifier.height(8.dp))
-
-            Text(
-                text = "BANGLA · ENGLISH · BANGLISH   •   MIRAH AI HUD",
-                style = JarvisTypography.statusMono.copy(fontSize = 8.sp, letterSpacing = 1.0.sp),
-                color = textSecondary.copy(alpha = 0.68f),
-                textAlign = TextAlign.Center
-            )
-
             if (BuildConfig.DEBUG && debugVisible) {
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(6.dp))
                 Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         OrbState.entries.forEach { stateOption ->
@@ -553,9 +633,53 @@ fun HomeScreen(
 }
 
 @Composable
+private fun CircuitModuleChip(
+    code: String,
+    label: String,
+    accent: Color,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(999.dp))
+            .background(Color(0xFF041226).copy(alpha = 0.80f))
+            .border(1.dp, accent.copy(alpha = 0.58f), RoundedCornerShape(999.dp))
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onClick
+            )
+            .padding(start = 4.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(20.dp)
+                .clip(CircleShape)
+                .background(accent.copy(alpha = 0.22f))
+                .border(1.dp, accent.copy(alpha = 0.85f), CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = code,
+                style = JarvisTypography.statusMono.copy(fontSize = 8.sp, fontWeight = FontWeight.Bold),
+                color = Color.White
+            )
+        }
+        Text(
+            text = label,
+            style = JarvisTypography.statusMono.copy(fontSize = 7.sp, letterSpacing = 0.5.sp),
+            color = Color(0xFFE0F2FE),
+            maxLines = 1
+        )
+    }
+}
+
+@Composable
 private fun HudIconButton(
     contentDesc: String,
-    accent: Color,
     background: Color,
     borderColor: Color,
     onClick: () -> Unit,
@@ -563,7 +687,7 @@ private fun HudIconButton(
 ) {
     Box(
         modifier = Modifier
-            .size(44.dp)
+            .size(42.dp)
             .clip(CircleShape)
             .background(background)
             .border(1.dp, borderColor, CircleShape)
@@ -581,26 +705,21 @@ private fun HudIconButton(
 
 @Composable
 private fun PaletteHudIcon(color: Color) {
-    Canvas(modifier = Modifier.size(20.dp)) {
+    Canvas(modifier = Modifier.size(19.dp)) {
         val cx = size.width / 2f
         val cy = size.height / 2f
         val r = size.minDimension * 0.40f
-        drawCircle(
-            color = color,
-            radius = r,
-            center = Offset(cx, cy),
-            style = Stroke(width = 1.9f)
-        )
-        drawCircle(color = color, radius = 2.1f, center = Offset(cx - 3.6f, cy - 2.6f))
-        drawCircle(color = Color(0xFFFBBF24), radius = 2.1f, center = Offset(cx + 3.2f, cy - 2.8f))
-        drawCircle(color = Color(0xFF10B981), radius = 2.1f, center = Offset(cx - 3.4f, cy + 3.2f))
-        drawCircle(color = Color(0xFFE0F2FE), radius = 2.1f, center = Offset(cx + 3.0f, cy + 2.6f))
+        drawCircle(color = color, radius = r, center = Offset(cx, cy), style = Stroke(width = 1.9f))
+        drawCircle(color = color, radius = 2.0f, center = Offset(cx - 3.4f, cy - 2.4f))
+        drawCircle(color = Color(0xFFFBBF24), radius = 2.0f, center = Offset(cx + 3.0f, cy - 2.6f))
+        drawCircle(color = Color(0xFF10B981), radius = 2.0f, center = Offset(cx - 3.2f, cy + 3.0f))
+        drawCircle(color = Color(0xFFE0F2FE), radius = 2.0f, center = Offset(cx + 2.8f, cy + 2.4f))
     }
 }
 
 @Composable
 private fun GearHudIcon(color: Color) {
-    Canvas(modifier = Modifier.size(20.dp)) {
+    Canvas(modifier = Modifier.size(19.dp)) {
         val cx = size.width / 2f
         val cy = size.height / 2f
         val innerR = size.minDimension * 0.16f
@@ -614,7 +733,7 @@ private fun GearHudIcon(color: Color) {
                 color = color,
                 start = Offset(cx + cos(rad).toFloat() * ringR, cy + sin(rad).toFloat() * ringR),
                 end = Offset(cx + cos(rad).toFloat() * toothOuter, cy + sin(rad).toFloat() * toothOuter),
-                strokeWidth = 2.4f,
+                strokeWidth = 2.3f,
                 cap = StrokeCap.Round
             )
         }
@@ -652,10 +771,9 @@ private fun QuickActionTile(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
-        Spacer(Modifier.height(2.dp))
         Text(
             text = subtitle,
-            style = JarvisTypography.statusMono.copy(fontSize = 8.sp, letterSpacing = 0.4.sp),
+            style = JarvisTypography.statusMono.copy(fontSize = 8.sp, letterSpacing = 0.5.sp),
             color = accent,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
@@ -669,18 +787,18 @@ private fun AudioWaveformStrip(
     color: Color,
     accent: Color
 ) {
-    val weights = remember { listOf(0.35f, 0.58f, 0.88f, 1.0f, 0.72f, 1.0f, 0.86f, 0.58f, 0.35f) }
-    val clamped = level.coerceIn(0.10f, 1f)
+    val weights = remember { listOf(0.42f, 0.72f, 1.0f, 0.65f, 0.90f, 0.48f) }
+    val clamped = level.coerceIn(0.12f, 1f)
     Row(
-        modifier = Modifier.height(20.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        modifier = Modifier.height(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         weights.forEachIndexed { index, weight ->
-            val barHeight = (4f + 16f * clamped * weight).dp
+            val barHeight = (4f + 12f * clamped * weight).dp
             Box(
                 modifier = Modifier
-                    .width(3.dp)
+                    .width(2.5.dp)
                     .height(barHeight)
                     .clip(RoundedCornerShape(2.dp))
                     .background(if (index % 2 == 0) color else accent)

@@ -52,6 +52,7 @@ import org.nayagram.mirahai.ui.chat.FirebaseChatScreen
 import org.nayagram.mirahai.service.JarvisController
 import org.nayagram.mirahai.ui.home.HomeScreen
 import org.nayagram.mirahai.ui.home.MirahSplashOverlay
+import org.nayagram.mirahai.ui.memory.NeuralBrainScreen
 import org.nayagram.mirahai.ui.settings.AccessibilityExplainerView
 import org.nayagram.mirahai.ui.settings.CapabilityDashboardScreen
 import org.nayagram.mirahai.ui.settings.IntegrationManagerScreen
@@ -80,6 +81,7 @@ class MainActivity : ComponentActivity() {
         VOICE_PICKER,
         ASSISTANT_PICKER,
         THEME_PICKER,
+        NEURAL_BRAIN,
         MEMORY_PRIVACY,
         ACCESSIBILITY_EXPLAINER,
         CAPABILITY_DASHBOARD,
@@ -122,6 +124,7 @@ class MainActivity : ComponentActivity() {
             val memoryStore = remember { MirahMemoryStore(applicationContext) }
             val historyStore = remember { ChatHistoryStore(applicationContext) }
             val memoryEnabled by memoryStore.memoryEnabledFlow.collectAsState()
+            val memoryNotes by memoryStore.notesFlow.collectAsState()
             val transientError by controller.transientError.collectAsState()
             val pendingActionApproval by controller.pendingActionApproval.collectAsState()
 
@@ -131,7 +134,7 @@ class MainActivity : ComponentActivity() {
             BackHandler(enabled = route != Route.HOME) {
                 route = when (route) {
                     Route.API_KEY, Route.VOICE_PICKER, Route.ASSISTANT_PICKER, Route.MEMORY_PRIVACY, Route.ACCESSIBILITY_EXPLAINER, Route.CAPABILITY_DASHBOARD, Route.INTEGRATION_MANAGER, Route.RECENT_ACTIVITY -> Route.SETTINGS
-                    Route.CHAT, Route.SETTINGS, Route.THEME_PICKER -> Route.HOME
+                    Route.CHAT, Route.SETTINGS, Route.THEME_PICKER, Route.NEURAL_BRAIN -> Route.HOME
                     Route.HOME -> Route.HOME
                 }
             }
@@ -166,11 +169,14 @@ class MainActivity : ComponentActivity() {
                                 selectedPersonaName = selectedPersona.displayName,
                                 selectedVoice = selectedVoice,
                                 sceneTheme = sceneTheme,
+                                savedMemoryCount = memoryNotes.size,
+                                memoryEnabled = memoryEnabled,
                                 onStopSpeaking = { controller.stopSpeaking() },
                                 onOpenVoicePicker = { route = Route.VOICE_PICKER },
                                 onOpenPersonaPicker = { route = Route.ASSISTANT_PICKER },
                                 onOpenIntegrations = { route = Route.INTEGRATION_MANAGER },
-                                onOpenThemePicker = { route = Route.THEME_PICKER }
+                                onOpenThemePicker = { route = Route.THEME_PICKER },
+                                onOpenNeuralBrain = { route = Route.NEURAL_BRAIN }
                             )
 
                             Route.SETTINGS -> SettingsScreen(
@@ -238,6 +244,11 @@ class MainActivity : ComponentActivity() {
                                 selectedPersona = selectedPersona,
                                 onSelectPersona = { controller.selectAssistantPersona(it) },
                                 onBack = { route = Route.SETTINGS }
+                            )
+
+                            Route.NEURAL_BRAIN -> NeuralBrainScreen(
+                                memoryStore = memoryStore,
+                                onBack = { route = Route.HOME }
                             )
 
                             Route.THEME_PICKER -> ThemePickerScreen(

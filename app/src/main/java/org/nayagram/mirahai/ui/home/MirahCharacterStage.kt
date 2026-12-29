@@ -8,12 +8,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
+import androidx.compose.runtime.LaunchedEffect
+import org.nayagram.mirahai.ui.motion.rememberLifecycleAnimationTime
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -76,20 +76,18 @@ fun MirahCharacterStage(
         }
     }
 
-    var timeSec by remember { mutableFloatStateOf(0f) }
+    // Lifecycle-paused clock: 30 fps gentle idle to save battery, 60 fps during active voice
+    val activeVoice = liveVoiceState == LiveVoiceState.LISTENING ||
+        liveVoiceState == LiveVoiceState.SPEAKING ||
+        liveVoiceState == LiveVoiceState.THINKING ||
+        liveVoiceState == LiveVoiceState.CONNECTING
+    val timeSec by rememberLifecycleAnimationTime(
+        active = true,
+        targetFps = if (activeVoice) 50 else 30
+    )
     var smoothAudio by remember { mutableFloatStateOf(0f) }
-
-    LaunchedEffect(Unit) {
-        var lastNanos = 0L
-        while (true) {
-            withFrameNanos { nanos ->
-                val dt = if (lastNanos == 0L) 0.016f else ((nanos - lastNanos) / 1_000_000_000f).coerceIn(0.001f, 0.05f)
-                lastNanos = nanos
-                timeSec += dt
-                val damp = (1f - kotlin.math.exp(-dt * 10f)).coerceIn(0f, 1f)
-                smoothAudio += (clampedAudio - smoothAudio) * damp
-            }
-        }
+    LaunchedEffect(clampedAudio) {
+        smoothAudio += (clampedAudio - smoothAudio) * 0.42f
     }
 
     // Subtle human-like breathing, floating sway, and audio-reactive presence
@@ -313,6 +311,59 @@ fun MirahCharacterStage(
                     }
                 }
             }
+
+            // Subtle robotic holographic scanline sweeping smoothly down the stage
+            val scanProgress = (timeSec * 0.14f) % 1f
+            val scanY = scanProgress * h
+            val scanBand = 96f
+            drawRect(
+                brush = Brush.verticalGradient(
+                    colors = listOf(
+                        Color.Transparent,
+                        accent.copy(alpha = if (activeVoice) 0.11f else 0.055f),
+                        Color.Transparent
+                    ),
+                    startY = scanY - scanBand,
+                    endY = scanY + scanBand
+                ),
+                topLeft = Offset(0f, (scanY - scanBand).coerceAtLeast(0f)),
+                size = Size(w, scanBand * 2f)
+            )
+            drawLine(
+                color = accent.copy(alpha = if (activeVoice) 0.24f else 0.11f),
+                start = Offset(0f, scanY),
+                end = Offset(w, scanY),
+                strokeWidth = 1.1f
+            )
+
+            // Precision holographic iris/frame ring orbiting gently behind the character
+            val reticleCenter = Offset(w * 0.56f, h * 0.24f)
+            val reticleR = w * 0.31f
+            val reticleDeg = (timeSec * (if (activeVoice) 26f else 10f)) % 360f
+            drawCircle(
+                color = accent.copy(alpha = if (activeVoice) 0.22f else 0.11f),
+                radius = reticleR,
+                center = reticleCenter,
+                style = Stroke(width = 1.1f)
+            )
+            drawArc(
+                color = accent.copy(alpha = if (activeVoice) 0.42f else 0.20f),
+                startAngle = reticleDeg,
+                sweepAngle = 46f,
+                useCenter = false,
+                topLeft = Offset(reticleCenter.x - reticleR - 8f, reticleCenter.y - reticleR - 8f),
+                size = Size((reticleR + 8f) * 2f, (reticleR + 8f) * 2f),
+                style = Stroke(width = 1.8f, cap = StrokeCap.Round)
+            )
+            drawArc(
+                color = secondary.copy(alpha = if (activeVoice) 0.35f else 0.15f),
+                startAngle = (reticleDeg + 180f) % 360f,
+                sweepAngle = 36f,
+                useCenter = false,
+                topLeft = Offset(reticleCenter.x - reticleR - 8f, reticleCenter.y - reticleR - 8f),
+                size = Size((reticleR + 8f) * 2f, (reticleR + 8f) * 2f),
+                style = Stroke(width = 1.5f, cap = StrokeCap.Round)
+            )
 
             // Ultra-fine Jarvis corner brackets framing the live stage
             val pad = 28f
