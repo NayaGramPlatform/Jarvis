@@ -55,9 +55,9 @@ class PcmPlayer(
         val audioTrack = AudioTrack.Builder()
             .setAudioAttributes(attrs)
             .setAudioFormat(format)
-            .setBufferSizeInBytes(minBuf * 2)
+            .setBufferSizeInBytes(maxOf(minBuf * 3, SAMPLE_RATE))
             .setTransferMode(AudioTrack.MODE_STREAM)
-            .setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY)
+            .setPerformanceMode(AudioTrack.PERFORMANCE_MODE_NONE)
             .build()
 
         audioTrack.play()
@@ -80,7 +80,9 @@ class PcmPlayer(
                 if (chunk.generation != generation.get()) {
                     continue
                 }
-                if (!activelyWriting.getAndSet(true)) {
+                val isTurnStart = !activelyWriting.getAndSet(true)
+                if (isTurnStart) {
+                    applyFadeIn(chunk.pcm)
                     onPlaybackStateChanged(true)
                 }
                 onLevel(computeRmsLevel(chunk.pcm))
@@ -131,6 +133,12 @@ class PcmPlayer(
     }
 
     fun isPlaying(): Boolean = activelyWriting.get() || !queue.isEmpty()
+
+    fun msSinceLastPlaybackEnd(): Long {
+        if (isPlaying()) return 0L
+        val endMs = lastAudioEndMs.get()
+        return if (endMs <= 0L) Long.MAX_VALUE else (System.currentTimeMillis() - endMs).coerceAtLeast(0L)
+    }
 
     fun awaitDrain(timeoutMs: Long = 8_000L): Boolean {
         val deadline = System.currentTimeMillis() + timeoutMs
@@ -211,6 +219,21 @@ class PcmPlayer(
             val written = audioTrack.write(data, offset, data.size - offset, AudioTrack.WRITE_BLOCKING)
             if (written <= 0) break
             offset += written
+        }
+    }
+
+    private fun applyFadeIn(pcm: ByteArray) {
+        val totalSamples = pcm.size / 2
+        val fadeSamples = minOf(totalSamples, SAMPLE_RATE / 100) // ~10 ms warm click-free start
+        if (fadeSamples <= 1) return
+        for (i in 0 until fadeSamples) {
+            val factor = i.toFloat() / fadeSamples.toFloat()
+            val lo = pcm[i * 2].toInt() and 0xFF
+            val hi = pcm[i * 2 + 1].toInt()
+            val sample = (hi shl 8) or lo
+            val scaled = (sample * factor).toInt().coerceIn(-32768, 32767)
+            pcm[i * 2] = (scaled and 0xFF).toByte()
+            pcm[i * 2 + 1] = ((scaled shr 8) and 0xFF).toByte()
         }
     }
 

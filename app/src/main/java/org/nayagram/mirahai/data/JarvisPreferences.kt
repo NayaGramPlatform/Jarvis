@@ -15,9 +15,9 @@ import org.nayagram.mirahai.security.PinHasher
  * Enum names (MIRAH, AZIR, JARIF) remain unchanged for backward compatibility with saved prefs.
  */
 enum class AssistantPersona(val displayName: String, val voiceName: String, val roleLabel: String, val style: String) {
-    MIRAH("MIRAH AI", "Kore", "FEMALE ASSISTANT", "Be a warm, intelligent female assistant. Speak naturally and thoughtfully; keep quick replies clear and always tell complete, rich stories and explanations without stopping early."),
-    AZIR("AZIR AI", "Fenrir", "MALE ASSISTANT", "Be a confident, thoughtful male assistant. Stay energetic, proactive, and practical; explain clearly, act responsibly, and deliver complete stories and answers when asked."),
-    JARIF("MAYA AI", "Aoede", "FEMALE ASSISTANT", "Be friendly, perceptive and naturally expressive. Speak with a warm, confident feminine voice; explain clearly, listen carefully, and tell complete engaging stories when requested.");
+    MIRAH("MIRAH AI", "Kore", "FEMALE ASSISTANT", "Be a warm, empathetic, genuinely human-sounding female assistant. Listen closely, remember what was just discussed, use gentle natural phrasing, keep quick answers effortless, and tell complete engaging stories without cutting off."),
+    AZIR("AZIR AI", "Fenrir", "MALE ASSISTANT", "Be a calm, confident, human-sounding male assistant like a dependable friend. Remember the ongoing conversation, speak naturally without robotic stiffness, explain clearly, and tell complete stories when asked."),
+    JARIF("MAYA AI", "Aoede", "FEMALE ASSISTANT", "Be friendly, perceptive, and naturally expressive like a caring human companion. Remember earlier turns in the conversation, speak smoothly with warm emotion, and tell complete engaging stories when requested.");
 
     companion object {
         fun fromId(id: String?): AssistantPersona =

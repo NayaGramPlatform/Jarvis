@@ -5,6 +5,7 @@ import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
 import android.media.audiofx.AcousticEchoCanceler
+import android.media.audiofx.AutomaticGainControl
 import android.media.audiofx.NoiseSuppressor
 import android.os.Process
 import android.os.SystemClock
@@ -21,6 +22,7 @@ class MicRecorder {
     private var audioRecord: AudioRecord? = null
     private var aec: AcousticEchoCanceler? = null
     private var ns: NoiseSuppressor? = null
+    private var agc: AutomaticGainControl? = null
 
     @SuppressLint("MissingPermission")
     fun start(
@@ -90,6 +92,8 @@ class MicRecorder {
         aec = null
         runCatching { ns?.release() }
         ns = null
+        runCatching { agc?.release() }
+        agc = null
         runCatching { audioRecord?.release() }
         audioRecord = null
     }
@@ -133,6 +137,12 @@ class MicRecorder {
         if (NoiseSuppressor.isAvailable()) {
             runCatching {
                 ns = NoiseSuppressor.create(sessionId)?.apply { enabled = true }
+            }
+        }
+        // Disabling AGC prevents speaker echo from being amplified into the mic.
+        if (AutomaticGainControl.isAvailable()) {
+            runCatching {
+                agc = AutomaticGainControl.create(sessionId)?.apply { enabled = false }
             }
         }
     }

@@ -62,4 +62,17 @@ class PromptBuilderTest {
         assertTrue(mirahPrompt.contains("Bengali (বাংলা)"))
         assertTrue(mirahPrompt.contains("Banglish"))
     }
+
+    @Test
+    fun promptIncludesRecentConversationContinuityAndHumanTone() {
+        val prompt = PromptBuilder.build(
+            userName = "রহিম",
+            language = "bn",
+            persona = AssistantPersona.MIRAH,
+            recentConversation = "User: আমাকে একটি গল্প বলছিলেন\nAssistant: হ্যাঁ, আমি রাজপুত্রের গল্প বলছিলাম"
+        )
+        assertTrue(prompt.contains("রাজপুত্রের গল্প"))
+        assertTrue(prompt.contains("Continuity rule"))
+        assertTrue(prompt.contains("genuinely human, warm"))
+    }
 }

@@ -4,7 +4,6 @@ import android.content.Context
 import android.os.SystemClock
 import com.google.gson.JsonObject
 import org.nayagram.mirahai.audio.AudioSessionRouter
-import org.nayagram.mirahai.audio.ChimePlayer
 import org.nayagram.mirahai.audio.MicRecorder
 import org.nayagram.mirahai.audio.PcmPlayer
 import org.nayagram.mirahai.data.ActivityCategory
@@ -36,7 +35,8 @@ class LiveVoiceSession(
     private val onSessionFinished: () -> Unit,
     private val onLiveStateChanged: (LiveVoiceState) -> Unit = {},
     private val onRecovering: (Boolean, String?) -> Unit = { _, _ -> },
-    private val onActivityEvent: (ActivityCategory, ActivityStatus, String, String) -> Unit = { _, _, _, _ -> }
+    private val onActivityEvent: (ActivityCategory, ActivityStatus, String, String) -> Unit = { _, _, _, _ -> },
+    private val conversationMemory: LiveConversationMemory = LiveConversationMemory()
 ) {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -83,6 +83,11 @@ class LiveVoiceSession(
     private var fellBackToWebSocket = false
     @Volatile
     private var recovering = false
+    private val transcriptLock = Any()
+    private val currentUserTurn = StringBuilder()
+    private val currentAssistantTurn = StringBuilder()
+    @Volatile
+    private var consecutiveEchoBreakthroughFrames = 0
 
     // Serializes client replacement/teardown with callbacks that enqueue audio.
     // This prevents an old socket callback from feeding the replacement session.
@@ -111,7 +116,7 @@ class LiveVoiceSession(
             toolDispatcher.resetTaskState()
         }
         audioRouter.acquire()
-        ChimePlayer.playConnectChime()
+        // Sound feedback is handled once by JarvisController (LISTENING cue) to avoid double chimes.
         pcmPlayer.start()
         onRecovering(false, null)
         recovering = false
@@ -121,9 +126,22 @@ class LiveVoiceSession(
 
         val micStarted = micRecorder.start(
             onChunk = { pcm ->
-                // Keep the active/setup check and transport selection atomic with
-                // reconnect/stop so a captured microphone chunk cannot enter a
-                // replacement session after the client has been swapped.
+                // Prevent built-in speaker output from echoing back into the mic (double voice).
+                val playingOrEchoTail = pcmPlayer.isPlaying() || pcmPlayer.msSinceLastPlaybackEnd() < ECHO_TAIL_MS
+                val gateForSpeakerEcho = playingOrEchoTail && !audioRouter.isUsingExternalHeadset()
+                if (gateForSpeakerEcho) {
+                    val level = estimateQuickLevel(pcm)
+                    if (level >= ECHO_BARGE_IN_THRESHOLD) {
+                        consecutiveEchoBreakthroughFrames++
+                    } else {
+                        consecutiveEchoBreakthroughFrames = 0
+                    }
+                    if (consecutiveEchoBreakthroughFrames < ECHO_BREAKTHROUGH_FRAMES_REQUIRED) {
+                        return@start
+                    }
+                } else {
+                    consecutiveEchoBreakthroughFrames = 0
+                }
                 synchronized(clientLock) {
                     if (active.get() && setupCompleted) {
                         client?.sendAudioChunk(pcm)
@@ -131,10 +149,12 @@ class LiveVoiceSession(
                 }
             },
             onLevel = { level ->
-                if (level > SPEECH_ACTIVITY_THRESHOLD) {
+                val isEchoWindow = (pcmPlayer.isPlaying() || pcmPlayer.msSinceLastPlaybackEnd() < ECHO_TAIL_MS) &&
+                    !audioRouter.isUsingExternalHeadset()
+                if (!isEchoWindow && level > SPEECH_ACTIVITY_THRESHOLD) {
                     markActivity()
                 }
-                if (currentState == OrbState.LISTENING) {
+                if (!isEchoWindow && currentState == OrbState.LISTENING) {
                     onAudioLevel(level)
                 }
             },
@@ -205,7 +225,8 @@ class LiveVoiceSession(
             language = languagePref,
             persona = prefs.getPersona(),
             userMemoryContext = memoryContext,
-            userSkillsContext = prefs.getUserSkillsContext()
+            userSkillsContext = prefs.getUserSkillsContext(),
+            recentConversation = conversationMemory.buildPromptContext()
         )
 
         newClient.connect(
@@ -245,6 +266,7 @@ class LiveVoiceSession(
                 override fun onInterrupted() {
                     if (client !== newClient) return
                     markActivity()
+                    flushPendingTranscripts()
                     pcmPlayer.interrupt()
                     if (pendingVoiceReconnect.getAndSet(false)) {
                         reconnectQuietly()
@@ -258,6 +280,7 @@ class LiveVoiceSession(
                 override fun onTurnComplete() {
                     if (client !== newClient) return
                     markActivity()
+                    flushPendingTranscripts()
                     if (pendingVoiceReconnect.getAndSet(false)) {
                         scope.launch {
                             // The confirmation turn gets the full drain window. If audio
@@ -275,6 +298,13 @@ class LiveVoiceSession(
                 override fun onInputTranscription(text: String) {
                     if (client !== newClient) return
                     markActivity()
+                    appendTranscript(isUser = true, text = text)
+                }
+
+                override fun onOutputTranscription(text: String) {
+                    if (client !== newClient) return
+                    markActivity()
+                    appendTranscript(isUser = false, text = text)
                 }
 
                 override fun onToolCalls(calls: List<GeminiLiveClient.FunctionCallItem>) {
@@ -396,6 +426,8 @@ class LiveVoiceSession(
             client = null
             sourceClient
         }
+        flushPendingTranscripts()
+        pcmPlayer.interrupt()
         previous.close(1000, "fallback_ws")
         reconnectCount = 0
         updateLiveState(LiveVoiceState.CONNECTING)
@@ -454,6 +486,8 @@ class LiveVoiceSession(
             toolRunning.set(false)
             onPhoneTaskRunning(false)
         }
+        flushPendingTranscripts()
+        pcmPlayer.interrupt()
         previous?.close(1000, "reconnect")
 
         if (active.get()) {
@@ -492,6 +526,7 @@ class LiveVoiceSession(
             toolRunning.set(false)
             onPhoneTaskRunning(false)
         }
+        flushPendingTranscripts()
         runCatching { previous?.close(1000, "session_end") }
         micRecorder.stop()
         pcmPlayer.stop()
@@ -519,6 +554,47 @@ class LiveVoiceSession(
         stopInternal(notify = true)
     }
 
+    private fun appendTranscript(isUser: Boolean, text: String) {
+        val cleaned = text.trim()
+        if (cleaned.isEmpty()) return
+        synchronized(transcriptLock) {
+            val target = if (isUser) currentUserTurn else currentAssistantTurn
+            if (target.isNotEmpty()) target.append(' ')
+            target.append(cleaned)
+        }
+    }
+
+    private fun flushPendingTranscripts() {
+        val userLine: String
+        val assistantLine: String
+        synchronized(transcriptLock) {
+            userLine = currentUserTurn.toString().trim()
+            assistantLine = currentAssistantTurn.toString().trim()
+            currentUserTurn.setLength(0)
+            currentAssistantTurn.setLength(0)
+        }
+        if (userLine.isNotEmpty()) conversationMemory.appendUserTurn(userLine)
+        if (assistantLine.isNotEmpty()) conversationMemory.appendAssistantTurn(assistantLine)
+    }
+
+    private fun estimateQuickLevel(pcm: ByteArray): Float {
+        if (pcm.size < 2) return 0f
+        var sumSq = 0.0
+        var count = 0
+        var i = 0
+        // Stride by 8 bytes (every 4th sample) for ultra-low CPU overhead on audio thread.
+        while (i + 1 < pcm.size) {
+            val lo = pcm[i].toInt() and 0xFF
+            val hi = pcm[i + 1].toInt()
+            val norm = ((hi shl 8) or lo) / 32768.0
+            sumSq += norm * norm
+            count++
+            i += 8
+        }
+        if (count == 0) return 0f
+        return (kotlin.math.sqrt(sumSq / count).toFloat() * 3.8f).coerceIn(0f, 1f)
+    }
+
     private fun markActivity() {
         lastActivityMs = SystemClock.elapsedRealtime()
     }
@@ -531,7 +607,10 @@ class LiveVoiceSession(
     }
 
     companion object {
-        private const val SILENCE_TIMEOUT_MS = 10_000L
+        private const val SILENCE_TIMEOUT_MS = 45_000L
+        private const val ECHO_TAIL_MS = 320L
+        private const val ECHO_BARGE_IN_THRESHOLD = 0.24f
+        private const val ECHO_BREAKTHROUGH_FRAMES_REQUIRED = 3
         private const val SPEECH_ACTIVITY_THRESHOLD = 0.06f
         private const val MAX_RECONNECTS = RecoveryPolicy.MAX_TRANSIENT_RETRIES
     }

@@ -13,6 +13,7 @@ import org.nayagram.mirahai.data.NeuralCoreState
 import org.nayagram.mirahai.data.SystemActivityStore
 import org.nayagram.mirahai.agent.AgentToolCall
 import org.nayagram.mirahai.agent.OneShotApprovalGate
+import org.nayagram.mirahai.live.LiveConversationMemory
 import org.nayagram.mirahai.live.LiveVoiceSession
 import org.nayagram.mirahai.live.LiveVoiceState
 import org.nayagram.mirahai.tools.ToolApprovalFormatter
@@ -42,6 +43,7 @@ class JarvisController private constructor(context: Context) {
     val prefs = JarvisPreferences(appContext)
     val soundEngine = org.nayagram.mirahai.audio.RoboticSoundEngine(appContext, prefs)
     val activityStore = SystemActivityStore()
+    val conversationMemory = LiveConversationMemory()
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
@@ -418,7 +420,8 @@ class JarvisController private constructor(context: Context) {
             },
             onActivityEvent = { cat, st, title, detail ->
                 activityStore.record(cat, st, title, detail)
-            }
+            },
+            conversationMemory = conversationMemory
         )
         activeSession = session
         session.start()

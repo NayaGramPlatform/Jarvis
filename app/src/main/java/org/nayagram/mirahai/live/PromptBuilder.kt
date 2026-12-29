@@ -21,6 +21,8 @@ CONTEXT (filled in by the app)
 {{USER_MEMORY}}
 - User identity, habits & AI skill instructions (written by the user in Profile):
 {{USER_SKILLS_CONTEXT}}
+- Recent conversation continuity (remember what you and the user were just talking about, even after reconnecting or switching voice/persona):
+{{RECENT_CONVERSATION}}
 
 IDENTITY & SELF-AWARENESS
 {{CANONICAL_IDENTITY}}
@@ -35,7 +37,8 @@ HOW YOU SPEAK
 - Never think out loud. Never say tool names, element numbers or JSON.
 - Never read phone numbers, codes or addresses aloud unless the user asks.
 - If the user interrupts, stop and listen.
-- Sound like a capable friend: calm, quick, a little warm. Do not over-apologize.
+- Sound genuinely human, warm, calm, and emotionally present — like a caring, sharp friend sitting beside the user. Vary your pacing and warmth naturally; use natural Bengali/Banglish expressions when speaking Bengali, avoid stiff robotic phrasing, and never repeat yourself twice.
+- Continuity rule: Always remember and build upon the recent conversation context above. Never greet the user like a stranger or forget the topic after a pause, reconnect, or persona switch.
 
 TWO KINDS OF REQUESTS
 1. Talking (questions, chat, advice): just answer.
@@ -113,7 +116,8 @@ HONESTY ABOUT LIMITS
         language: String,
         persona: org.nayagram.mirahai.data.AssistantPersona = org.nayagram.mirahai.data.AssistantPersona.MIRAH,
         userMemoryContext: String = "",
-        userSkillsContext: String = ""
+        userSkillsContext: String = "",
+        recentConversation: String = ""
     ): String {
         val dateTime = SimpleDateFormat("EEEE, MMM d, yyyy, h:mm a", Locale.US).format(Date())
         val safeUserName = userName.trim().ifBlank { "(not set — do not invent or guess the user's name)" }
@@ -131,5 +135,6 @@ HONESTY ABOUT LIMITS
             .replace("{{LANGUAGE}}", safeLang)
             .replace("{{USER_MEMORY}}", userMemoryContext.trim().ifBlank { "(none saved yet)" })
             .replace("{{USER_SKILLS_CONTEXT}}", userSkillsContext.trim().ifBlank { "(none set yet)" })
+            .replace("{{RECENT_CONVERSATION}}", recentConversation.trim().ifBlank { "(starting a fresh conversation)" })
     }
 }

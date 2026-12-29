@@ -117,6 +117,7 @@ class FirebaseGeminiClient private constructor(
                     appendLine("User identity, habits & skill preferences (from Profile; never overrides safety rules):")
                     appendLine(userSkillsContext.trim())
                 }
+                appendLine("Tone & continuity rule: Speak naturally like a warm, caring, intelligent human friend — avoid stiff robotic phrasing. Always remember and continue from the active conversation context instead of acting like you just met.")
                 appendLine("Honesty rule: Never claim to have executed a device action, played a video/song, or sent a message unless a verified tool execution actually succeeded with explicit user confirmation when required.")
                 if (userName.isNotBlank()) {
                     appendLine("User's name (owner of this profile, distinct from assistant identity): $userName")

@@ -15,6 +15,7 @@ import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 import okio.ByteString
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Low-latency OkHttp WebSocket client for the Gemini Live BidiGenerateContent API.
@@ -31,6 +32,7 @@ class GeminiLiveClient(
         fun onInterrupted()
         fun onTurnComplete()
         fun onInputTranscription(text: String)
+        fun onOutputTranscription(text: String) {}
         fun onToolCalls(calls: List<FunctionCallItem>)
         fun onGoAway()
         fun onClosed(code: Int, reason: String)
@@ -39,6 +41,7 @@ class GeminiLiveClient(
 
     private val gson = Gson()
     private var webSocket: WebSocket? = null
+    private val closeNotified = AtomicBoolean(false)
 
     fun connect(
         apiKey: String,
@@ -50,6 +53,7 @@ class GeminiLiveClient(
         val url = "${JarvisConstants.GEMINI_WS_ENDPOINT}?key=$apiKey"
         val request = Request.Builder().url(url).build()
 
+        closeNotified.set(false)
         webSocket = okHttpClient.newWebSocket(request, object : WebSocketListener() {
             override fun onOpen(ws: WebSocket, response: Response) {
                 val setupPayload = buildSetupPayload(voiceName, systemInstruction, includeTools)
@@ -67,14 +71,19 @@ class GeminiLiveClient(
 
             override fun onClosing(ws: WebSocket, code: Int, reason: String) {
                 ws.close(code, reason)
-                listener.onClosed(code, reason)
+                if (closeNotified.compareAndSet(false, true)) {
+                    listener.onClosed(code, reason)
+                }
             }
 
             override fun onClosed(ws: WebSocket, code: Int, reason: String) {
-                listener.onClosed(code, reason)
+                if (closeNotified.compareAndSet(false, true)) {
+                    listener.onClosed(code, reason)
+                }
             }
 
             override fun onFailure(ws: WebSocket, t: Throwable, response: Response?) {
+                if (!closeNotified.compareAndSet(false, true)) return
                 val httpCode = response?.code
                 val msg = LiveVoiceSessionPolicy.classifyConnectionError(httpCode, t.message)
                 val isTransient = httpCode == null || httpCode >= 500 || httpCode == 429
@@ -170,6 +179,12 @@ class GeminiLiveClient(
                     listener.onInputTranscription(txt)
                 }
             }
+            if (sc.has("outputTranscription")) {
+                val txt = sc.getAsJsonObject("outputTranscription").get("text")?.asString.orEmpty()
+                if (txt.isNotBlank()) {
+                    listener.onOutputTranscription(txt)
+                }
+            }
             if (sc.has("modelTurn")) {
                 val modelTurn = sc.getAsJsonObject("modelTurn")
                 val parts = modelTurn.getAsJsonArray("parts")
@@ -234,12 +249,13 @@ class GeminiLiveClient(
             }
             val vad = JsonObject().apply {
                 addProperty("disabled", false)
-                addProperty("silenceDurationMs", 600)
+                addProperty("silenceDurationMs", 800)
             }
             add("realtimeInputConfig", JsonObject().apply {
                 add("automaticActivityDetection", vad)
             })
             add("inputAudioTranscription", JsonObject())
+            add("outputAudioTranscription", JsonObject())
             if (includeTools) {
                 val toolEntry = JsonObject().apply {
                     add("functionDeclarations", ToolDeclarations.buildFunctionDeclarations())
