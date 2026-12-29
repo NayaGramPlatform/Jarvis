@@ -7,12 +7,22 @@ import org.junit.Test
 class RoboticSoundSynthesizerTest {
 
     @Test
-    fun synthesizesAllTenCuesAsValidPcm16() {
-        assertEquals(10, RoboticSoundCue.entries.size)
+    fun synthesizesAllSeventeenCuesAsValidPcm16() {
+        assertEquals(17, RoboticSoundCue.entries.size)
         for (cue in RoboticSoundCue.entries) {
             val pcm = RoboticSoundSynthesizer.synthesize(cue, volume = 0.5f)
             assertTrue("Expected non-empty PCM for $cue", pcm.size > 1000)
             assertEquals("Expected 16-bit even byte length for $cue", 0, pcm.size % 2)
+        }
+    }
+
+    @Test
+    fun everySoundCategoryHasAtLeastOneCue() {
+        for (category in SoundCategory.entries) {
+            assertTrue(
+                "Expected at least one cue in category $category",
+                RoboticSoundCue.entries.any { it.category == category }
+            )
         }
     }
 

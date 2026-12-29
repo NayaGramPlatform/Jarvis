@@ -233,8 +233,8 @@ class PcmPlayer(
 
     companion object {
         const val SAMPLE_RATE = 24_000
-        // About two seconds of 24 kHz mono 16-bit PCM.
-        private const val MAX_QUEUED_AUDIO_BYTES = SAMPLE_RATE * 2 * 2
+        // About 30 seconds of 24 kHz mono 16-bit PCM so long stories never drop audio chunks.
+        private const val MAX_QUEUED_AUDIO_BYTES = SAMPLE_RATE * 2 * 30
         private const val POLL_INTERVAL_MS = 50L
     }
 }

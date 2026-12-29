@@ -43,8 +43,13 @@ class RoboticSoundEngine(
     fun play(cue: RoboticSoundCue, ignoreLiveVoiceGuard: Boolean = false, preview: Boolean = false) {
         if (released.get()) return
         if (!preview) {
-            if (!prefs.isSfxEnabled()) return
-            if (cue.isStartupCue && !prefs.isBootSoundEnabled()) return
+            if (!prefs.isSfxEnabled() || prefs.isSfxMuted()) return
+            when (cue.category) {
+                SoundCategory.STARTUP -> if (!prefs.isBootSoundEnabled()) return
+                SoundCategory.BUTTON -> if (!prefs.isButtonSoundsEnabled()) return
+                SoundCategory.NOTIFICATION -> if (!prefs.isNotificationSoundsEnabled()) return
+                SoundCategory.VOICE -> if (!prefs.isVoiceSoundsEnabled()) return
+            }
             if (!ignoreLiveVoiceGuard && liveVoiceBusy && cue != RoboticSoundCue.LISTENING && cue != RoboticSoundCue.SHUTDOWN) {
                 return
             }
@@ -81,19 +86,18 @@ class RoboticSoundEngine(
             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
             .build()
 
-        val focusReq = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        // Avoid competing audio focus while Gemini Live holds communication focus.
+        val focusReq = if (!liveVoiceBusy && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
                 .setAudioAttributes(attrs)
                 .setAcceptsDelayedFocusGain(false)
                 .build()
         } else null
-
-        val focusGranted = runCatching {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && focusReq != null) {
+        val focusGranted = if (focusReq != null) {
+            runCatching {
                 audioManager?.requestAudioFocus(focusReq) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
-            } else true
-        }.getOrDefault(true)
-
+            }.getOrDefault(true)
+        } else true
         if (!focusGranted) return
 
         stopActiveTrack()

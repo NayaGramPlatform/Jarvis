@@ -349,6 +349,17 @@ class JarvisController private constructor(context: Context) {
             onLiveStateChanged = { state ->
                 val previous = _liveVoiceState.value
                 _liveVoiceState.value = state
+                org.nayagram.mirahai.widget.JarvisWidgetProvider.updateAll(
+                    appContext,
+                    when (state) {
+                        LiveVoiceState.CONNECTING -> "Connecting..."
+                        LiveVoiceState.LISTENING -> "Listening..."
+                        LiveVoiceState.THINKING -> "Processing..."
+                        LiveVoiceState.SPEAKING -> "Speaking..."
+                        LiveVoiceState.ERROR -> "Error · Tap to retry"
+                        LiveVoiceState.DISCONNECTED -> "Ready · Tap Voice or Chat"
+                    }
+                )
                 soundEngine.setLiveVoiceBusy(state == LiveVoiceState.LISTENING || state == LiveVoiceState.SPEAKING)
                 when {
                     state == LiveVoiceState.LISTENING && previous == LiveVoiceState.CONNECTING ->

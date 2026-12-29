@@ -1,72 +1,32 @@
-# Mirah AI Implementation Status
+# Mirah AI — Implementation Status
 
-Last reviewed: 2026-12-28  
-Active branch: `JMasterT`  
-Current source version: `1.1.0` (`versionCode = 12`)  
-Package: `org.nayagram.mirahai`
+Current source version: `1.2.0` (`versionCode = 13`)
+Package ID: `org.nayagram.mirahai`
+Target branch: `JMasterT`
 
-## Latest source and CI evidence
+## Classification Legend
+- **Automated-test verified**: Covered by JVM unit tests executed in GitHub Actions.
+- **CI verified**: Verified by `compileDebugKotlin`, `testDebugUnitTest`, and Android Debug/Release builds in GitHub Actions.
+- **Source-reviewed**: Verified in source code and static checks without a physical Android device run.
+- **Requires physical-device testing**: Needs a real Android phone (mic, Bluetooth, biometrics, Accessibility, launcher widget, QS tile).
+- **Requires manual configuration**: Needs developer/user Firebase (`google-services.json`), Play Console declarations, or personal Gemini API key.
+- **Not implemented / platform-limited**: Cannot be done safely or is outside Android public APIs.
 
-- Base HEAD before final audit: `1a5ab583befefb084cbf5654a012fe0344009504` (source commit `30796e69fd803e3f35e6343f07d0e37d4f53d37e`).
-- Previous Android Debug Build [run 52276060035](https://github.com/NayaGramPlatform/Jarvis/actions/runs/52276060035) passed for `30796e69fd803e3f35e6343f07d0e37d4f53d37e`.
-- Previous Mirah AI Release [run 52276060098](https://github.com/NayaGramPlatform/Jarvis/actions/runs/52276060098) built and verified signed APK/AAB as workflow artifacts (no GitHub Release published).
-- Final engineering audit adds: fail-closed main-thread guard in `JarvisController.requestAndConsumeTrustedApproval()`, non-outside-dismissable `AgentActionConfirmationDialog`, aligned `Hey Mirah` / `Mirah AI` wake-word and Accessibility disclosure copy, initial foreground notification task-state preservation, direct `ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS` intent, 48dp minimum touch targets on `BatteryExemptionOverlay`, improved `VoicePickerScreen` touch target/error contrast/TalkBack labels, and expanded `ApprovalWaiterRegistryTest` concurrency/idempotency tests.
-- Local source checks run in audit environment: `.github/scripts` Python validator tests (`28/28 OK`) and Android project layout check (`OK`). Gradle JVM tests and Debug/Release APK builds run via GitHub Actions CI for the new commit.
-- CI does not replace physical-device testing, Firebase Console verification, or Play Console review.
+## Feature Status Matrix
 
-## Implemented capabilities
-
-- Firebase AI Logic foundation and bilingual Bengali/English text chat.
-- Local conversation history, attachment picker and validation for supported image, PDF and text formats.
-- Gemini Live WebSocket voice, custom PCM capture/playback, eight selectable voices, voice preview, voice switching and reconnect handling.
-- Local Vosk wake-word detection aligned to Mirah (`hey mirah`, `ok mirah`, `mirah`) across grammar, foreground notification, and battery prompt copy; physical-device recognition must still be tested.
-- Three selectable assistant personas: MIRAH, MAYA and AZIR, with distinct personality prompts and default voices.
-- Optional local memory with opt-in controls and deletion.
-- Optional Android Phone Control using AccessibilityService, disabled until the user enables it in Android Settings. Consequential actions require trusted in-app approval and sensitive apps are blocked.
-- GitHub Actions debug and signed-release build workflows.
-
-## Not currently implemented as direct integrations
-
-The current tool registry contains Android screen/device actions, app/URL opening, media and volume controls, flashlight, alarms, timers and voice selection. It does not contain dedicated Telegram message-sending, YouTube account/content-management, or GitHub repository-editing integrations. The app may open installed apps or URLs, but that is not the same as completing actions inside those services. Do not advertise direct integrations until implemented and verified.
-
-## Remaining release work
-
-1. Install the current release APK on physical devices and test onboarding, Bengali/English chat, attachments, all eight voices, wake-word behavior, Bluetooth/speaker routing, interruption and reconnect.
-2. Verify Firebase App Check and Play Integrity with the Play-installed build and correct signing-certificate fingerprints.
-3. Complete the Play Console Data safety, Content rating, target audience, Accessibility API declaration, and app access forms based on actual behavior.
-4. Confirm privacy policy, data deletion instructions, support contact, third-party notices and listing text all match the shipped app.
-5. Capture genuine phone screenshots and prepare the 512×512 app icon and 1024×500 feature graphic.
-6. Keep the Firebase AI Logic Live API migration isolated until Preview limitations and end-to-end device parity are resolved.
-
-## Safety and consent invariants
-
-- Model output is never user consent.
-- Consequential actions require trusted in-app approval for the exact action and target.
-- Sensitive apps and high-risk account/payment flows remain blocked.
-- Accessibility and microphone features remain permission-gated and user-controlled.
-
-## Verification matrix
-
-| Area | Status |
-| --- | --- |
-| Trusted approval gate, waiter registry, main-thread guard | Implemented · Automated-test verified (pure JVM tests) · CI verified |
-| Bangla / English / Banglish chat & prompt language matching | Implemented · Automated-test verified (`ChatConversationLogicTest`, `PromptBuilderTest`) · CI verified |
-| Live Voice states (`DISCONNECTED`, `CONNECTING`, `LISTENING`, `THINKING`, `SPEAKING`, `ERROR`) & `stopSpeaking()` | Implemented · Automated-test verified (`LiveVoiceStatePolicyTest`) · CI verified · Physical-device audio testing pending |
-| `AudioSessionRouter` Bluetooth / wired headset mid-session switch | Source-reviewed (routes on `acquire()`; dynamic `AudioDeviceCallback` not added yet) · Requires physical-device testing |
-| Firebase App Check (`Debug` vs `Play Integrity` build-type separation) | Implemented in `src/debug` & `src/release` · Source-reviewed · Requires Firebase Console verification with release SHA fingerprints |
-| External Integration Manager (`WhatsApp`, `Telegram`, `YouTube`, `GitHub`) | Catalog & manager UI implemented · Automated-test verified · Direct external APIs remain not connected |
-| Google Play Store release readiness | Requires physical-device testing + Firebase Console verification + Play Console declarations & review |
-
-## Sensitive Android permissions review (`AndroidManifest.xml`)
-
-| Permission | Why required | Feature using it | Avoidable? | When denied | Play Console declaration / disclosure |
-| --- | --- | --- | --- | --- | --- |
-| `INTERNET` | Connect to Gemini Live / Firebase AI Logic | Live Voice & AI Chat | No | Requests fail with network/auth error message | Data safety disclosures required |
-| `RECORD_AUDIO` | Capture microphone audio for Live Voice & on-device Vosk wake word | Live Voice, Wake Word | No (for voice) | Voice session & wake word refused with clear prompt; text chat remains usable | Data safety + in-app runtime rationale |
-| `MODIFY_AUDIO_SETTINGS` | Configure communication mode & speaker/headset routing for AEC | Live Voice (`AudioSessionRouter`) | No (for duplex AEC) | Not a runtime prompt; normal permission | Standard declaration |
-| `WAKE_LOCK` | Keep CPU active while screen-off wake word is enabled | `JarvisForegroundService` | Avoidable if wake word disabled | Only acquired when wake-word service is running | Monitor battery/vitals impact |
-| `POST_NOTIFICATIONS` | Display ongoing foreground-service notification (Android 13+) | `JarvisForegroundService` | Avoidable if wake word disabled | Service runs without visible notification on Android 13+ restrictions | Runtime prompt |
-| `FOREGROUND_SERVICE` / `FOREGROUND_SERVICE_MICROPHONE` | Run microphone wake-word service visibly in background | `JarvisForegroundService` | Avoidable if wake word disabled | Cannot keep background mic active | Play Console Foreground Service (Microphone) declaration required |
-| `READ_CONTACTS` | Resolve contact names when user asks to place a call | `DirectTools.callContact` | Optional | Call-by-name fails gracefully and requests permission | Data safety (local lookup only; no contact upload) |
-| `CALL_PHONE` | Place confirmed phone call | `DirectTools.callContact` | Optional (alternative: `ACTION_DIAL`) | Call is blocked; user informed | Play Console permission justification required; review `ACTION_DIAL` option if restricted |
-| `BIND_ACCESSIBILITY_SERVICE` (`JarvisAccessibilityService`) | Optional screen reading & gestures for phone control | Phone Control | Optional (disabled by default) | Phone-control tools fail closed | **High-sensitivity:** Prominent disclosure + Accessibility API declaration video required |
+| Area | Feature | Status |
+| --- | --- | --- |
+| Identity | Canonical identity (`MIRAH AI` / `AZIR AI` / `MAYA AI` vs `Gemini` provider vs `NayaGram Platform`) across Chat & Live Voice | Automated-test verified & CI verified |
+| Personas | `MIRAH AI` listed #1 with `R.drawable.mirah_logo`; distinct emblems (`AZ` / `MY`) for `AZIR AI` & `MAYA AI` | Source-reviewed & CI verified |
+| Storytelling | Removed forced 1–2 sentence truncation for stories/explanations in `PromptBuilder` & `FirebaseGeminiClient`; expanded `PcmPlayer` queue 2s → 30s | Automated-test verified & CI verified (voice playback requires physical-device testing) |
+| Profile | User Name, Assistant Display Alias, Greeting, and **AI Skill & Habits Box** (sensitive-data guarded, injected into Chat & Live Voice) | Automated-test verified & CI verified |
+| Neural Brain 3D | Natural dual-hemisphere 3D brain mesh with live system connection chips & real `ToolDispatcher` action feed (no fabricated activity) | Source-reviewed & CI verified |
+| API Vault | Android Keystore AES-256-GCM encrypted key storage, masking, replace/delete, provider switch, secret-free TLS connection test | Source-reviewed & CI verified (live key test requires user key / device) |
+| Security Center | PBKDF2-HMAC-SHA256 (120k iterations, random 16-byte salt, constant-time verify), `BiometricPrompt` + PIN fallback, auto-relock timeout | Automated-test verified & CI verified (biometric prompt requires physical-device testing) |
+| Section Lock | Locks the integrated **Mirah AI Chat** section inside this app only | Source-reviewed & CI verified (external Android apps cannot be locked by this app) |
+| Hands-Free Voice Send | Splits `CRITICAL_TAP_LABELS` (payments/transfers/deletes/orders/calls — always protected) from `SEND_SUBMIT_TAP_LABELS` | Automated-test verified & CI verified |
+| Action Pipeline | 19 tools, `OneShotApprovalGate`, `ToolDispatchGuard`, `ActionDeduplicationLedger`, `ResultVerifier` | Automated-test verified & CI verified (real third-party app flows require physical-device testing) |
+| Home Control | `JarvisWidgetProvider` (Voice / Quick Chat), `JarvisQuickSettingsTile` (API 34+ safe), `JarvisForegroundService` (`Open`/`Pause`/`Resume`/`Stop`), `DashboardCustomizeScreen` | Automated-test verified (layout serializer) & CI verified (launcher/tile/service require physical-device testing) |
+| Audio System | 4 `SoundCategory` buckets, 17 synthesized PCM-16 cues, mute & per-category toggles, non-competing audio focus during Gemini Live | Automated-test verified & CI verified (Bluetooth routing requires physical-device testing) |
+| External OAuth | Telegram / YouTube / GitHub account APIs inside Android agent | Not implemented (reports NOT_CONNECTED honestly) |
+| Store Release | Google Play / GitHub Release publishing | Not performed in Phase 3 (manual release decision) |

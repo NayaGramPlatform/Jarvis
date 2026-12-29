@@ -80,6 +80,17 @@ fun SettingsScreen(
     onToggleBootSequence: (Boolean) -> Unit = {},
     onToggleBootSound: (Boolean) -> Unit = {},
     onToggleReducedMotion: (Boolean) -> Unit = {},
+    sfxMuted: Boolean = false,
+    buttonSoundsEnabled: Boolean = true,
+    notificationSoundsEnabled: Boolean = true,
+    voiceSoundsEnabled: Boolean = true,
+    onToggleSfxMuted: (Boolean) -> Unit = {},
+    onToggleButtonSounds: (Boolean) -> Unit = {},
+    onToggleNotificationSounds: (Boolean) -> Unit = {},
+    onToggleVoiceSounds: (Boolean) -> Unit = {},
+    onOpenProfile: () -> Unit = {},
+    onOpenSecurityCenter: () -> Unit = {},
+    onOpenDashboardCustomize: () -> Unit = {},
     onPreviewSound: (RoboticSoundCue) -> Unit = {}
 ) {
     val palette = LocalJarvisPalette.current
@@ -336,6 +347,56 @@ fun SettingsScreen(
         ) {
             Text(text = "reduced motion", style = JarvisTypography.bodyLight, color = palette.primary)
             MonochromeSwitch(checked = reducedMotion, onCheckedChange = onToggleReducedMotion)
+        }
+        SettingsActionRow(label = "profile, api vault & ai skills", value = "open", onClick = onOpenProfile)
+        HairlineDivider()
+        SettingsActionRow(label = "security center (pin & biometric)", value = "open", onClick = onOpenSecurityCenter)
+        HairlineDivider()
+        SettingsActionRow(label = "home dashboard layout", value = "customize", onClick = onOpenDashboardCustomize)
+        HairlineDivider()
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onToggleSfxMuted(!sfxMuted) }
+                .padding(vertical = 12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(text = "mute all robotic audio", style = JarvisTypography.bodyLight, color = palette.primary)
+            MonochromeSwitch(checked = sfxMuted, onCheckedChange = onToggleSfxMuted)
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onToggleButtonSounds(!buttonSoundsEnabled) }
+                .padding(vertical = 12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(text = "button & navigation sounds", style = JarvisTypography.bodyLight, color = palette.primary)
+            MonochromeSwitch(checked = buttonSoundsEnabled, onCheckedChange = onToggleButtonSounds)
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onToggleNotificationSounds(!notificationSoundsEnabled) }
+                .padding(vertical = 12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(text = "notification & status sounds", style = JarvisTypography.bodyLight, color = palette.primary)
+            MonochromeSwitch(checked = notificationSoundsEnabled, onCheckedChange = onToggleNotificationSounds)
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onToggleVoiceSounds(!voiceSoundsEnabled) }
+                .padding(vertical = 12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(text = "voice assistant cue sounds", style = JarvisTypography.bodyLight, color = palette.primary)
+            MonochromeSwitch(checked = voiceSoundsEnabled, onCheckedChange = onToggleVoiceSounds)
         }
         Column(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {

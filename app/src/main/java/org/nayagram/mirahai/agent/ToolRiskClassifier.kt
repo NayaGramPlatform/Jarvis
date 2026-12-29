@@ -37,7 +37,8 @@ object ToolRiskClassifier {
     fun requiresTrustedApproval(
         toolName: String,
         arguments: Map<String, String>,
-        confirmRoutineActions: Boolean
+        confirmRoutineActions: Boolean,
+        allowVoiceSendTaps: Boolean = false
     ): Boolean {
         val risk = riskFor(toolName) ?: return true
         if (confirmRoutineActions) {
@@ -50,7 +51,10 @@ object ToolRiskClassifier {
             AgentActionRisk.FINANCIAL_OR_ACCOUNT_ACTION -> true
             AgentActionRisk.DEVICE_CHANGE -> {
                 if (toolName == "tap") {
-                    org.nayagram.mirahai.tools.BlockedApps.isRiskyTapLabel(arguments["label"].orEmpty())
+                    org.nayagram.mirahai.tools.BlockedApps.isRiskyTapLabel(
+                        label = arguments["label"].orEmpty(),
+                        includeSendLabels = !allowVoiceSendTaps
+                    )
                 } else {
                     false
                 }

@@ -7,21 +7,27 @@ import androidx.security.crypto.MasterKey
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import org.nayagram.mirahai.security.PinHasher
 
 /**
- * Manages user settings and stores the Gemini API key exclusively in EncryptedSharedPreferences.
+ * Assistant personas ordered with MIRAH AI FIRST as the primary platform identity.
+ * Enum names (MIRAH, AZIR, JARIF) remain unchanged for backward compatibility with saved prefs.
  */
 enum class AssistantPersona(val displayName: String, val voiceName: String, val roleLabel: String, val style: String) {
-    JARIF("MAYA AI", "Aoede", "FEMALE ASSISTANT", "Be friendly, perceptive and naturally expressive. Speak with a warm, confident feminine voice; explain clearly, listen carefully and stay practical."),
-    AZIR("AZIR AI", "Fenrir", "MALE ASSISTANT", "Be a confident, thoughtful male assistant. Stay energetic, proactive and concise; explain clearly and act responsibly without exaggeration."),
-    MIRAH("MIRAH AI", "Kore", "FEMALE ASSISTANT", "Be a warm, intelligent female assistant. Speak naturally and thoughtfully; keep responses clear, balanced and reassuring.");
+    MIRAH("MIRAH AI", "Kore", "FEMALE ASSISTANT", "Be a warm, intelligent female assistant. Speak naturally and thoughtfully; keep quick replies clear and always tell complete, rich stories and explanations without stopping early."),
+    AZIR("AZIR AI", "Fenrir", "MALE ASSISTANT", "Be a confident, thoughtful male assistant. Stay energetic, proactive, and practical; explain clearly, act responsibly, and deliver complete stories and answers when asked."),
+    JARIF("MAYA AI", "Aoede", "FEMALE ASSISTANT", "Be friendly, perceptive and naturally expressive. Speak with a warm, confident feminine voice; explain clearly, listen carefully, and tell complete engaging stories when requested.");
 
     companion object {
         fun fromId(id: String?): AssistantPersona =
-            values().firstOrNull { it.name.equals(id, ignoreCase = true) } ?: MIRAH
+            entries.firstOrNull { it.name.equals(id, ignoreCase = true) } ?: MIRAH
     }
 }
 
+/**
+ * Manages user settings and stores the Gemini API key and salted PBKDF2 PIN hash
+ * exclusively in Keystore-backed EncryptedSharedPreferences.
+ */
 class JarvisPreferences(context: Context) {
 
     private val appContext = context.applicationContext
@@ -66,6 +72,15 @@ class JarvisPreferences(context: Context) {
     private val _userNameFlow = MutableStateFlow(getUserName())
     val userNameFlow: StateFlow<String> = _userNameFlow.asStateFlow()
 
+    private val _assistantDisplayAliasFlow = MutableStateFlow(getAssistantDisplayAlias())
+    val assistantDisplayAliasFlow: StateFlow<String> = _assistantDisplayAliasFlow.asStateFlow()
+
+    private val _profileGreetingFlow = MutableStateFlow(getProfileGreeting())
+    val profileGreetingFlow: StateFlow<String> = _profileGreetingFlow.asStateFlow()
+
+    private val _userSkillsContextFlow = MutableStateFlow(getUserSkillsContext())
+    val userSkillsContextFlow: StateFlow<String> = _userSkillsContextFlow.asStateFlow()
+
     private val _languageFlow = MutableStateFlow(getLanguage())
     val languageFlow: StateFlow<String> = _languageFlow.asStateFlow()
 
@@ -75,8 +90,41 @@ class JarvisPreferences(context: Context) {
     private val _confirmRoutineActionsFlow = MutableStateFlow(isConfirmRoutineActionsEnabled())
     val confirmRoutineActionsFlow: StateFlow<Boolean> = _confirmRoutineActionsFlow.asStateFlow()
 
+    private val _handsFreeSendFlow = MutableStateFlow(isHandsFreeSendEnabled())
+    val handsFreeSendFlow: StateFlow<Boolean> = _handsFreeSendFlow.asStateFlow()
+
+    private val _hasPinFlow = MutableStateFlow(hasPin())
+    val hasPinFlow: StateFlow<Boolean> = _hasPinFlow.asStateFlow()
+
+    private val _appLockEnabledFlow = MutableStateFlow(isAppLockEnabled())
+    val appLockEnabledFlow: StateFlow<Boolean> = _appLockEnabledFlow.asStateFlow()
+
+    private val _biometricLockEnabledFlow = MutableStateFlow(isBiometricLockEnabled())
+    val biometricLockEnabledFlow: StateFlow<Boolean> = _biometricLockEnabledFlow.asStateFlow()
+
+    private val _vaultLockEnabledFlow = MutableStateFlow(isVaultLockEnabled())
+    val vaultLockEnabledFlow: StateFlow<Boolean> = _vaultLockEnabledFlow.asStateFlow()
+
+    private val _mirahSectionLockedFlow = MutableStateFlow(isMirahSectionLocked())
+    val mirahSectionLockedFlow: StateFlow<Boolean> = _mirahSectionLockedFlow.asStateFlow()
+
+    private val _lockTimeoutSecondsFlow = MutableStateFlow(getLockTimeoutSeconds())
+    val lockTimeoutSecondsFlow: StateFlow<Int> = _lockTimeoutSecondsFlow.asStateFlow()
+
     private val _sfxEnabledFlow = MutableStateFlow(isSfxEnabled())
     val sfxEnabledFlow: StateFlow<Boolean> = _sfxEnabledFlow.asStateFlow()
+
+    private val _sfxMutedFlow = MutableStateFlow(isSfxMuted())
+    val sfxMutedFlow: StateFlow<Boolean> = _sfxMutedFlow.asStateFlow()
+
+    private val _buttonSoundsEnabledFlow = MutableStateFlow(isButtonSoundsEnabled())
+    val buttonSoundsEnabledFlow: StateFlow<Boolean> = _buttonSoundsEnabledFlow.asStateFlow()
+
+    private val _notificationSoundsEnabledFlow = MutableStateFlow(isNotificationSoundsEnabled())
+    val notificationSoundsEnabledFlow: StateFlow<Boolean> = _notificationSoundsEnabledFlow.asStateFlow()
+
+    private val _voiceSoundsEnabledFlow = MutableStateFlow(isVoiceSoundsEnabled())
+    val voiceSoundsEnabledFlow: StateFlow<Boolean> = _voiceSoundsEnabledFlow.asStateFlow()
 
     private val _sfxVolumeFlow = MutableStateFlow(getSfxVolume())
     val sfxVolumeFlow: StateFlow<Float> = _sfxVolumeFlow.asStateFlow()
@@ -89,6 +137,9 @@ class JarvisPreferences(context: Context) {
 
     private val _reducedMotionFlow = MutableStateFlow(isReducedMotionEnabled())
     val reducedMotionFlow: StateFlow<Boolean> = _reducedMotionFlow.asStateFlow()
+
+    private val _dashboardLayoutFlow = MutableStateFlow(getDashboardLayout())
+    val dashboardLayoutFlow: StateFlow<List<DashboardModuleState>> = _dashboardLayoutFlow.asStateFlow()
 
     fun getApiKey(): String? = securePrefs.getString(KEY_API_KEY, null)?.trim()?.ifBlank { null }
 
@@ -118,11 +169,7 @@ class JarvisPreferences(context: Context) {
 
     fun getVoice(): String {
         val saved = prefs.getString(KEY_VOICE, JarvisConstants.DEFAULT_VOICE)
-        return if (saved != null && saved in JarvisConstants.ALL_VOICES) {
-            saved
-        } else {
-            JarvisConstants.DEFAULT_VOICE
-        }
+        return if (saved != null && saved in JarvisConstants.ALL_VOICES) saved else JarvisConstants.DEFAULT_VOICE
     }
 
     fun setVoice(voiceName: String) {
@@ -132,14 +179,12 @@ class JarvisPreferences(context: Context) {
     }
 
     fun isWakeWordEnabled(): Boolean = prefs.getBoolean(KEY_WAKE_WORD, true)
-
     fun setWakeWordEnabled(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_WAKE_WORD, enabled).apply()
         _wakeWordEnabledFlow.value = enabled
     }
 
     fun isDarkTheme(): Boolean = prefs.getBoolean(KEY_DARK_THEME, true)
-
     fun setDarkTheme(isDark: Boolean) {
         prefs.edit().putBoolean(KEY_DARK_THEME, isDark).apply()
         _isDarkThemeFlow.value = isDark
@@ -153,18 +198,38 @@ class JarvisPreferences(context: Context) {
         _sceneThemeFlow.value = theme
     }
 
-    fun getUserName(): String =
-        MemoryPolicy.sanitizeUserName(prefs.getString(KEY_USER_NAME, ""))
-
+    fun getUserName(): String = MemoryPolicy.sanitizeUserName(prefs.getString(KEY_USER_NAME, ""))
     fun setUserName(rawName: String) {
         val cleaned = MemoryPolicy.sanitizeUserName(rawName)
         prefs.edit().putString(KEY_USER_NAME, cleaned).apply()
         _userNameFlow.value = cleaned
     }
 
-    fun getLanguage(): String =
-        MemoryPolicy.normalizeLanguage(prefs.getString(KEY_LANGUAGE, "auto"))
+    fun getAssistantDisplayAlias(): String = prefs.getString(KEY_ASSISTANT_ALIAS, "").orEmpty().trim().take(32)
+    fun setAssistantDisplayAlias(raw: String) {
+        val cleaned = raw.trim().take(32)
+        prefs.edit().putString(KEY_ASSISTANT_ALIAS, cleaned).apply()
+        _assistantDisplayAliasFlow.value = cleaned
+    }
 
+    fun getProfileGreeting(): String = prefs.getString(KEY_PROFILE_GREETING, "").orEmpty().trim().take(80)
+    fun setProfileGreeting(raw: String) {
+        val cleaned = raw.trim().take(80)
+        prefs.edit().putString(KEY_PROFILE_GREETING, cleaned).apply()
+        _profileGreetingFlow.value = cleaned
+    }
+
+    fun getUserSkillsContext(): String = prefs.getString(KEY_USER_SKILLS_CONTEXT, "").orEmpty().trim().take(800)
+    fun setUserSkillsContext(raw: String) {
+        val cleaned = raw.trim().take(800)
+        if (cleaned.isNotEmpty() && MemoryPolicy.containsLikelySensitiveData(cleaned)) {
+            return
+        }
+        prefs.edit().putString(KEY_USER_SKILLS_CONTEXT, cleaned).apply()
+        _userSkillsContextFlow.value = cleaned
+    }
+
+    fun getLanguage(): String = MemoryPolicy.normalizeLanguage(prefs.getString(KEY_LANGUAGE, "auto"))
     fun setLanguage(rawLanguage: String) {
         val normalized = MemoryPolicy.normalizeLanguage(rawLanguage)
         prefs.edit().putString(KEY_LANGUAGE, normalized).apply()
@@ -188,15 +253,89 @@ class JarvisPreferences(context: Context) {
             apiKey = getApiKey()
         )
 
-    fun isSfxEnabled(): Boolean = prefs.getBoolean(KEY_SFX_ENABLED, true)
+    fun hasPin(): Boolean = !securePrefs.getString(KEY_PIN_HASH, null).isNullOrBlank()
+    fun setPin(rawPin: String) {
+        val hashed = PinHasher.hashPin(rawPin)
+        securePrefs.edit().putString(KEY_PIN_HASH, hashed).apply()
+        _hasPinFlow.value = true
+    }
 
+    fun verifyPin(candidate: String): Boolean =
+        PinHasher.verifyPin(candidate, securePrefs.getString(KEY_PIN_HASH, null))
+
+    fun clearPin() {
+        securePrefs.edit().remove(KEY_PIN_HASH).apply()
+        _hasPinFlow.value = false
+    }
+
+    fun isAppLockEnabled(): Boolean = prefs.getBoolean(KEY_APP_LOCK, false)
+    fun setAppLockEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_APP_LOCK, enabled).apply()
+        _appLockEnabledFlow.value = enabled
+    }
+
+    fun isBiometricLockEnabled(): Boolean = prefs.getBoolean(KEY_BIOMETRIC_LOCK, false)
+    fun setBiometricLockEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_BIOMETRIC_LOCK, enabled).apply()
+        _biometricLockEnabledFlow.value = enabled
+    }
+
+    fun isVaultLockEnabled(): Boolean = prefs.getBoolean(KEY_VAULT_LOCK, false)
+    fun setVaultLockEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_VAULT_LOCK, enabled).apply()
+        _vaultLockEnabledFlow.value = enabled
+    }
+
+    fun isMirahSectionLocked(): Boolean = prefs.getBoolean(KEY_MIRAH_SECTION_LOCK, false)
+    fun setMirahSectionLocked(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_MIRAH_SECTION_LOCK, enabled).apply()
+        _mirahSectionLockedFlow.value = enabled
+    }
+
+    fun getLockTimeoutSeconds(): Int = prefs.getInt(KEY_LOCK_TIMEOUT_SEC, 30)
+    fun setLockTimeoutSeconds(seconds: Int) {
+        val safe = seconds.coerceIn(0, 600)
+        prefs.edit().putInt(KEY_LOCK_TIMEOUT_SEC, safe).apply()
+        _lockTimeoutSecondsFlow.value = safe
+    }
+
+    fun isHandsFreeSendEnabled(): Boolean = prefs.getBoolean(KEY_HANDS_FREE_SEND, true)
+    fun setHandsFreeSendEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_HANDS_FREE_SEND, enabled).apply()
+        _handsFreeSendFlow.value = enabled
+    }
+
+    fun isSfxEnabled(): Boolean = prefs.getBoolean(KEY_SFX_ENABLED, true)
     fun setSfxEnabled(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_SFX_ENABLED, enabled).apply()
         _sfxEnabledFlow.value = enabled
     }
 
-    fun getSfxVolume(): Float = prefs.getFloat(KEY_SFX_VOLUME, 0.45f).coerceIn(0f, 1f)
+    fun isSfxMuted(): Boolean = prefs.getBoolean(KEY_SFX_MUTED, false)
+    fun setSfxMuted(muted: Boolean) {
+        prefs.edit().putBoolean(KEY_SFX_MUTED, muted).apply()
+        _sfxMutedFlow.value = muted
+    }
 
+    fun isButtonSoundsEnabled(): Boolean = prefs.getBoolean(KEY_BUTTON_SOUNDS, true)
+    fun setButtonSoundsEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_BUTTON_SOUNDS, enabled).apply()
+        _buttonSoundsEnabledFlow.value = enabled
+    }
+
+    fun isNotificationSoundsEnabled(): Boolean = prefs.getBoolean(KEY_NOTIFICATION_SOUNDS, true)
+    fun setNotificationSoundsEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_NOTIFICATION_SOUNDS, enabled).apply()
+        _notificationSoundsEnabledFlow.value = enabled
+    }
+
+    fun isVoiceSoundsEnabled(): Boolean = prefs.getBoolean(KEY_VOICE_SOUNDS, true)
+    fun setVoiceSoundsEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_VOICE_SOUNDS, enabled).apply()
+        _voiceSoundsEnabledFlow.value = enabled
+    }
+
+    fun getSfxVolume(): Float = prefs.getFloat(KEY_SFX_VOLUME, 0.45f).coerceIn(0f, 1f)
     fun setSfxVolume(volume: Float) {
         val clamped = volume.coerceIn(0f, 1f)
         prefs.edit().putFloat(KEY_SFX_VOLUME, clamped).apply()
@@ -204,35 +343,38 @@ class JarvisPreferences(context: Context) {
     }
 
     fun isBootSequenceEnabled(): Boolean = prefs.getBoolean(KEY_BOOT_SEQUENCE_ENABLED, true)
-
     fun setBootSequenceEnabled(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_BOOT_SEQUENCE_ENABLED, enabled).apply()
         _bootSequenceEnabledFlow.value = enabled
     }
 
     fun isBootSoundEnabled(): Boolean = prefs.getBoolean(KEY_BOOT_SOUND_ENABLED, true)
-
     fun setBootSoundEnabled(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_BOOT_SOUND_ENABLED, enabled).apply()
         _bootSoundEnabledFlow.value = enabled
     }
 
     fun isReducedMotionEnabled(): Boolean = prefs.getBoolean(KEY_REDUCED_MOTION, false)
-
     fun setReducedMotionEnabled(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_REDUCED_MOTION, enabled).apply()
         _reducedMotionFlow.value = enabled
     }
 
     fun isConfirmRoutineActionsEnabled(): Boolean = prefs.getBoolean(KEY_CONFIRM_ROUTINE_ACTIONS, false)
-
     fun setConfirmRoutineActionsEnabled(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_CONFIRM_ROUTINE_ACTIONS, enabled).apply()
         _confirmRoutineActionsFlow.value = enabled
     }
 
-    fun hasShownBatteryPrompt(): Boolean = prefs.getBoolean(KEY_BATTERY_PROMPT_SHOWN, false)
+    fun getDashboardLayout(): List<DashboardModuleState> =
+        DashboardLayoutSerializer.decode(prefs.getString(KEY_DASHBOARD_LAYOUT, null))
 
+    fun setDashboardLayout(items: List<DashboardModuleState>) {
+        prefs.edit().putString(KEY_DASHBOARD_LAYOUT, DashboardLayoutSerializer.encode(items)).apply()
+        _dashboardLayoutFlow.value = items
+    }
+
+    fun hasShownBatteryPrompt(): Boolean = prefs.getBoolean(KEY_BATTERY_PROMPT_SHOWN, false)
     fun markBatteryPromptShown() {
         prefs.edit().putBoolean(KEY_BATTERY_PROMPT_SHOWN, true).apply()
     }
@@ -244,31 +386,42 @@ class JarvisPreferences(context: Context) {
 
     private fun computeMaskedKey(): String {
         val key = getApiKey() ?: return "not set"
-        return if (key.length <= 4) {
-            "........"
-        } else {
-            "........" + key.takeLast(4)
-        }
+        return if (key.length <= 4) "........" else "........" + key.takeLast(4)
     }
 
     companion object {
         private const val SECURE_PREFS_NAME = "jarvis_secure_prefs"
         private const val SETTINGS_PREFS_NAME = "jarvis_settings"
         private const val KEY_API_KEY = "gemini_api_key"
+        private const val KEY_PIN_HASH = "security_pin_pbkdf2"
         private const val KEY_VOICE = "selected_voice"
         private const val KEY_PERSONA = "selected_assistant_persona"
         private const val KEY_WAKE_WORD = "wake_word_enabled"
         private const val KEY_DARK_THEME = "dark_theme"
         private const val KEY_SCENE_THEME = "selected_scene_theme"
         private const val KEY_USER_NAME = "user_name"
+        private const val KEY_ASSISTANT_ALIAS = "assistant_display_alias"
+        private const val KEY_PROFILE_GREETING = "profile_greeting"
+        private const val KEY_USER_SKILLS_CONTEXT = "user_skills_context"
         private const val KEY_LANGUAGE = "language"
         private const val KEY_USE_FIREBASE_LIVE_VOICE = "use_firebase_live_voice"
         private const val KEY_CONFIRM_ROUTINE_ACTIONS = "confirm_routine_actions"
+        private const val KEY_HANDS_FREE_SEND = "hands_free_voice_send"
+        private const val KEY_APP_LOCK = "app_lock_enabled"
+        private const val KEY_BIOMETRIC_LOCK = "biometric_lock_enabled"
+        private const val KEY_VAULT_LOCK = "vault_lock_enabled"
+        private const val KEY_MIRAH_SECTION_LOCK = "mirah_section_locked"
+        private const val KEY_LOCK_TIMEOUT_SEC = "lock_timeout_seconds"
         private const val KEY_SFX_ENABLED = "sfx_enabled"
+        private const val KEY_SFX_MUTED = "sfx_muted"
+        private const val KEY_BUTTON_SOUNDS = "button_sounds_enabled"
+        private const val KEY_NOTIFICATION_SOUNDS = "notification_sounds_enabled"
+        private const val KEY_VOICE_SOUNDS = "voice_sounds_enabled"
         private const val KEY_SFX_VOLUME = "sfx_volume"
         private const val KEY_BOOT_SEQUENCE_ENABLED = "boot_sequence_enabled"
         private const val KEY_BOOT_SOUND_ENABLED = "boot_sound_enabled"
         private const val KEY_REDUCED_MOTION = "reduced_motion"
+        private const val KEY_DASHBOARD_LAYOUT = "dashboard_layout_v1"
         private const val KEY_BATTERY_PROMPT_SHOWN = "battery_prompt_shown"
     }
 }

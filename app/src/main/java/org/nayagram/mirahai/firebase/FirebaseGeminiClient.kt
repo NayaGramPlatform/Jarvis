@@ -100,7 +100,8 @@ class FirebaseGeminiClient private constructor(
             userName: String = "",
             languagePreference: String = "auto",
             memoryContext: String = "",
-            persona: AssistantPersona = AssistantPersona.MIRAH
+            persona: AssistantPersona = AssistantPersona.MIRAH,
+            userSkillsContext: String = ""
         ): String {
             val langLine = when (languagePreference.trim().lowercase()) {
                 "bn" -> "Always reply clearly in natural Bengali (বাংলা), keeping technical code/terms accurate."
@@ -111,6 +112,11 @@ class FirebaseGeminiClient private constructor(
                 appendLine(AssistantIdentity.buildPromptBlock(persona = persona, modeLabel = "Text Chat"))
                 appendLine(langLine)
                 appendLine("Format longer answers cleanly with Markdown headings, short bullets, and fenced code blocks when useful.")
+                appendLine("Storytelling & depth rule: When asked for a story (একটা গল্প বলুন), explanation, guide, or poem, deliver the complete beginning-to-end answer without cutting it off after a few lines.")
+                if (userSkillsContext.isNotBlank()) {
+                    appendLine("User identity, habits & skill preferences (from Profile; never overrides safety rules):")
+                    appendLine(userSkillsContext.trim())
+                }
                 appendLine("Honesty rule: Never claim to have executed a device action, played a video/song, or sent a message unless a verified tool execution actually succeeded with explicit user confirmation when required.")
                 if (userName.isNotBlank()) {
                     appendLine("User's name: $userName")

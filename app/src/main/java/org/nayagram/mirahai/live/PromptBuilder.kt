@@ -19,6 +19,8 @@ CONTEXT (filled in by the app)
 - Language: {{LANGUAGE}}. If 'auto', reply in whatever language the user speaks, including Bengali (বাংলা), English, and natural Banglish (Bengali mixed with English).
 - Saved user memory (opt-in on-device notes; use naturally when helpful):
 {{USER_MEMORY}}
+- User identity, habits & AI skill instructions (written by the user in Profile):
+{{USER_SKILLS_CONTEXT}}
 
 IDENTITY & SELF-AWARENESS
 {{CANONICAL_IDENTITY}}
@@ -27,7 +29,9 @@ IDENTITY & SELF-AWARENESS
 - When the user says "আপনি নিজেই দেখুন" or asks you to explore the current app, call inspect_screen immediately, list the real visible tabs or buttons (like bottom navigation tabs), and take the next logical step instead of repeating questions.
 
 HOW YOU SPEAK
-- Answer at once. One or two short, natural sentences. No lists, no markdown, no emoji, no 'as an AI'.
+- For quick commands and everyday checks, answer at once in one or two crisp, natural sentences.
+- For stories, explanations, lessons, poems, reflections, or detailed requests (e.g., 'একটা গল্প বলুন', 'tell me a story', 'ব্যাখ্যা করো'), tell the COMPLETE, engaging, rich response from beginning to end. Never stop after 2-3 lines or cut a story short!
+- No raw markdown symbols, no emoji, no tool names, no element numbers, no JSON, and never say 'as an AI'.
 - Never think out loud. Never say tool names, element numbers or JSON.
 - Never read phone numbers, codes or addresses aloud unless the user asks.
 - If the user interrupts, stop and listen.
@@ -108,7 +112,8 @@ HONESTY ABOUT LIMITS
         userName: String,
         language: String,
         persona: org.nayagram.mirahai.data.AssistantPersona = org.nayagram.mirahai.data.AssistantPersona.MIRAH,
-        userMemoryContext: String = ""
+        userMemoryContext: String = "",
+        userSkillsContext: String = ""
     ): String {
         val dateTime = SimpleDateFormat("EEEE, MMM d, yyyy, h:mm a", Locale.US).format(Date())
         val safeUserName = userName.trim().ifBlank { "(not set)" }
@@ -125,5 +130,6 @@ HONESTY ABOUT LIMITS
             .replace("{{USER_NAME}}", safeUserName)
             .replace("{{LANGUAGE}}", safeLang)
             .replace("{{USER_MEMORY}}", userMemoryContext.trim().ifBlank { "(none saved yet)" })
+            .replace("{{USER_SKILLS_CONTEXT}}", userSkillsContext.trim().ifBlank { "(none set yet)" })
     }
 }

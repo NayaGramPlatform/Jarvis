@@ -39,13 +39,20 @@ object BlockedApps {
         "ভেরিফিকেশন কোড", "নিরাপত্তা কোড", "কার্ড নম্বর", "সিভিভি"
     )
 
-    private val RISKY_TAP_LABELS = listOf(
-        "confirm payment", "place order", "checkout", "purchase", "transfer", "publish",
-        "unsend", "delete", "remove", "send", "post", "pay", "buy", "order", "book",
-        "পাঠান", "পাঠিয়ে দিন", "প্রেরণ করুন", "মুছুন", "ডিলিট", "সরান", "পেমেন্ট",
-        "অর্থ প্রদান", "ট্রান্সফার", "স্থানান্তর", "কিনুন", "অর্ডার করুন", "প্রকাশ করুন",
-        "পোস্ট করুন", "বুকিং করুন", "নিশ্চিত করুন", "সাবমিট করুন"
+    private val CRITICAL_TAP_LABELS = listOf(
+        "confirm payment", "place order", "checkout", "purchase", "transfer",
+        "unsend", "delete", "remove", "pay", "buy", "order", "book",
+        "মুছুন", "ডিলিট", "সরান", "পেমেন্ট", "অর্থ প্রদান", "ট্রান্সফার",
+        "স্থানান্তর", "কিনুন", "অর্ডার করুন", "বুকিং করুন"
     )
+
+    private val SEND_SUBMIT_TAP_LABELS = listOf(
+        "send", "post", "publish",
+        "পাঠান", "পাঠিয়ে দিন", "প্রেরণ করুন", "প্রকাশ করুন", "পোস্ট করুন",
+        "নিশ্চিত করুন", "সাবমিট করুন"
+    )
+
+    private val RISKY_TAP_LABELS = CRITICAL_TAP_LABELS + SEND_SUBMIT_TAP_LABELS
 
     fun isBlockedAppOrPackage(packageName: String?, appName: String? = null): Boolean {
         val pkg = packageName?.lowercase().orEmpty()
@@ -61,13 +68,17 @@ object BlockedApps {
         return containsLuhnCardNumber(textToType)
     }
 
-    fun isRiskyTapLabel(label: String): Boolean {
+    fun isRiskyTapLabel(label: String, includeSendLabels: Boolean = true): Boolean {
         val normalized = label.lowercase().trim()
         if (normalized.isEmpty() || normalized == "(no label)") return false
-        return RISKY_TAP_LABELS.any { risky ->
+        val list = if (includeSendLabels) RISKY_TAP_LABELS else CRITICAL_TAP_LABELS
+        return list.any { risky ->
             Regex("""(?<![\p{L}\p{N}])${Regex.escape(risky)}(?![\p{L}\p{N}])""").containsMatchIn(normalized)
         }
     }
+
+    fun isCriticalFinancialOrDeleteLabel(label: String): Boolean =
+        isRiskyTapLabel(label, includeSendLabels = false)
 
     private fun containsLuhnCardNumber(input: String): Boolean {
         // \p{Nd} includes decimal digits from scripts such as Bengali and Arabic.

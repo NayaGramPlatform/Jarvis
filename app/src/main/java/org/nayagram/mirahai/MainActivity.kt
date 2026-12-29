@@ -9,7 +9,14 @@ import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
 import android.provider.Settings
-import androidx.activity.ComponentActivity
+import androidx.fragment.app.FragmentActivity
+import org.nayagram.mirahai.security.BiometricHelper
+import org.nayagram.mirahai.ui.profile.ApiVaultScreen
+import org.nayagram.mirahai.ui.profile.ProfileOverviewScreen
+import org.nayagram.mirahai.ui.security.AppLockOverlay
+import org.nayagram.mirahai.ui.security.SecurityCenterScreen
+import org.nayagram.mirahai.ui.settings.DashboardCustomizeScreen
+import org.nayagram.mirahai.widget.JarvisWidgetProvider
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -71,11 +78,15 @@ import org.nayagram.mirahai.ui.theme.JarvisTheme
 import org.nayagram.mirahai.ui.theme.JarvisTypography
 import org.nayagram.mirahai.ui.theme.LocalJarvisPalette
 
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
 
     private enum class Route {
         HOME,
         CHAT,
+        PROFILE,
+        API_VAULT,
+        SECURITY_CENTER,
+        DASHBOARD_CUSTOMIZE,
         SETTINGS,
         API_KEY,
         VOICE_PICKER,
@@ -91,6 +102,9 @@ class MainActivity : ComponentActivity() {
 
     private lateinit var controller: JarvisController
     private var showBatteryPrompt by mutableStateOf(false)
+    private var lastBackgroundAtMs: Long = 0L
+    private var pendingLaunchAction by mutableStateOf<String?>(null)
+    private var appUnlocked by mutableStateOf(true)
 
     private val permissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -105,6 +119,8 @@ class MainActivity : ComponentActivity() {
         // This is a no-op when the developer has not added google-services.json yet.
         MirahFirebase.initialize(applicationContext)
         controller = JarvisController.getInstance(applicationContext)
+        pendingLaunchAction = intent?.getStringExtra(JarvisWidgetProvider.EXTRA_LAUNCH_ACTION)
+        appUnlocked = !(controller.prefs.isAppLockEnabled() && (controller.prefs.hasPin() || controller.prefs.isBiometricLockEnabled()))
         requestStartupPermissions()
 
         setContent {
@@ -122,6 +138,49 @@ class MainActivity : ComponentActivity() {
             val confirmRoutineActions by controller.prefs.confirmRoutineActionsFlow.collectAsState()
             val wakeWordEnabled by controller.prefs.wakeWordEnabledFlow.collectAsState()
             val selectedLanguage by controller.prefs.languageFlow.collectAsState()
+            val userName by controller.prefs.userNameFlow.collectAsState()
+            val assistantAlias by controller.prefs.assistantDisplayAliasFlow.collectAsState()
+            val profileGreeting by controller.prefs.profileGreetingFlow.collectAsState()
+            val userSkillsContext by controller.prefs.userSkillsContextFlow.collectAsState()
+            val hasPin by controller.prefs.hasPinFlow.collectAsState()
+            val appLockEnabled by controller.prefs.appLockEnabledFlow.collectAsState()
+            val biometricLockEnabled by controller.prefs.biometricLockEnabledFlow.collectAsState()
+            val vaultLockEnabled by controller.prefs.vaultLockEnabledFlow.collectAsState()
+            val mirahSectionLocked by controller.prefs.mirahSectionLockedFlow.collectAsState()
+            val lockTimeoutSeconds by controller.prefs.lockTimeoutSecondsFlow.collectAsState()
+            val handsFreeSendEnabled by controller.prefs.handsFreeSendFlow.collectAsState()
+            val sfxMuted by controller.prefs.sfxMutedFlow.collectAsState()
+            val buttonSoundsEnabled by controller.prefs.buttonSoundsEnabledFlow.collectAsState()
+            val notificationSoundsEnabled by controller.prefs.notificationSoundsEnabledFlow.collectAsState()
+            val voiceSoundsEnabled by controller.prefs.voiceSoundsEnabledFlow.collectAsState()
+            val dashboardLayout by controller.prefs.dashboardLayoutFlow.collectAsState()
+            var vaultUnlocked by remember { mutableStateOf(false) }
+            var mirahSectionUnlocked by remember { mutableStateOf(false) }
+            var pendingProtectedRoute by remember { mutableStateOf<Route?>(null) }
+            val bioUsable = remember(this@MainActivity) {
+                BiometricHelper.checkCapability(this@MainActivity).isUsable
+            }
+            var route by remember { mutableStateOf(Route.HOME) }
+            val openRouteWithLock: (Route) -> Unit = { target ->
+                val needsVaultAuth = (target == Route.API_VAULT && vaultLockEnabled && !vaultUnlocked) ||
+                    (target == Route.CHAT && mirahSectionLocked && !mirahSectionUnlocked)
+                if (needsVaultAuth && (hasPin || (biometricLockEnabled && bioUsable))) {
+                    pendingProtectedRoute = target
+                } else {
+                    route = target
+                }
+            }
+            androidx.compose.runtime.LaunchedEffect(pendingLaunchAction) {
+                val action = pendingLaunchAction ?: return@LaunchedEffect
+                pendingLaunchAction = null
+                when (action) {
+                    JarvisWidgetProvider.LAUNCH_CHAT -> openRouteWithLock(Route.CHAT)
+                    JarvisWidgetProvider.LAUNCH_VOICE -> {
+                        route = Route.HOME
+                        controller.toggleManualSession()
+                    }
+                }
+            }
             val memoryStore = remember { MirahMemoryStore(applicationContext) }
             val historyStore = remember { ChatHistoryStore(applicationContext) }
             val memoryEnabled by memoryStore.memoryEnabledFlow.collectAsState()
@@ -134,13 +193,13 @@ class MainActivity : ComponentActivity() {
             val transientError by controller.transientError.collectAsState()
             val pendingActionApproval by controller.pendingActionApproval.collectAsState()
 
-            var route by remember { mutableStateOf(Route.HOME) }
             var showSplash by remember { mutableStateOf(controller.prefs.isBootSequenceEnabled()) }
 
             BackHandler(enabled = route != Route.HOME) {
                 route = when (route) {
+                    Route.API_VAULT, Route.SECURITY_CENTER, Route.DASHBOARD_CUSTOMIZE -> Route.PROFILE
                     Route.API_KEY, Route.VOICE_PICKER, Route.ASSISTANT_PICKER, Route.MEMORY_PRIVACY, Route.ACCESSIBILITY_EXPLAINER, Route.CAPABILITY_DASHBOARD, Route.INTEGRATION_MANAGER, Route.RECENT_ACTIVITY -> Route.SETTINGS
-                    Route.CHAT, Route.SETTINGS, Route.THEME_PICKER, Route.NEURAL_BRAIN -> Route.HOME
+                    Route.CHAT, Route.PROFILE, Route.SETTINGS, Route.THEME_PICKER, Route.NEURAL_BRAIN -> Route.HOME
                     Route.HOME -> Route.HOME
                 }
             }
@@ -163,6 +222,60 @@ class MainActivity : ComponentActivity() {
                                 onBack = { route = Route.HOME }
                             )
 
+                            Route.PROFILE -> ProfileOverviewScreen(
+                                selectedPersona = selectedPersona,
+                                sceneTheme = sceneTheme,
+                                userName = userName,
+                                assistantAlias = assistantAlias,
+                                profileGreeting = profileGreeting,
+                                userSkillsContext = userSkillsContext,
+                                useFirebaseLiveVoice = useFirebaseLiveVoice,
+                                hasApiKey = hasApiKey,
+                                maskedApiKey = maskedKey,
+                                appLockEnabled = appLockEnabled,
+                                vaultLockEnabled = vaultLockEnabled,
+                                handsFreeSendEnabled = handsFreeSendEnabled,
+                                onSaveProfile = { newUserName, alias, greeting, skills ->
+                                    controller.prefs.setUserName(newUserName)
+                                    controller.prefs.setAssistantDisplayAlias(alias)
+                                    controller.prefs.setProfileGreeting(greeting)
+                                    controller.prefs.setUserSkillsContext(skills)
+                                },
+                                onOpenApiVault = { openRouteWithLock(Route.API_VAULT) },
+                                onOpenSecurityCenter = { route = Route.SECURITY_CENTER },
+                                onOpenDashboardCustomize = { route = Route.DASHBOARD_CUSTOMIZE },
+                                onOpenPersonaPicker = { route = Route.ASSISTANT_PICKER },
+                                onOpenThemePicker = { route = Route.THEME_PICKER },
+                                onOpenNeuralBrain = { route = Route.NEURAL_BRAIN },
+                                onOpenSettings = { route = Route.SETTINGS },
+                                onBack = { route = Route.HOME }
+                            )
+                            Route.API_VAULT -> ApiVaultScreen(
+                                prefs = controller.prefs,
+                                hasApiKey = hasApiKey,
+                                maskedApiKey = maskedKey,
+                                useFirebaseLiveVoice = useFirebaseLiveVoice,
+                                vaultLockEnabled = vaultLockEnabled,
+                                onBack = { route = Route.PROFILE },
+                                onOpenSecurityCenter = { route = Route.SECURITY_CENTER }
+                            )
+                            Route.SECURITY_CENTER -> SecurityCenterScreen(
+                                prefs = controller.prefs,
+                                hasPin = hasPin,
+                                appLockEnabled = appLockEnabled,
+                                biometricLockEnabled = biometricLockEnabled,
+                                vaultLockEnabled = vaultLockEnabled,
+                                mirahSectionLocked = mirahSectionLocked,
+                                lockTimeoutSeconds = lockTimeoutSeconds,
+                                handsFreeSendEnabled = handsFreeSendEnabled,
+                                confirmRoutineActions = confirmRoutineActions,
+                                onBack = { route = Route.PROFILE }
+                            )
+                            Route.DASHBOARD_CUSTOMIZE -> DashboardCustomizeScreen(
+                                layout = dashboardLayout,
+                                onSaveLayout = { controller.prefs.setDashboardLayout(it) },
+                                onBack = { route = Route.PROFILE }
+                            )
                             Route.HOME -> HomeScreen(
                                 orbState = orbState,
                                 audioLevel = audioLevel,
@@ -170,7 +283,7 @@ class MainActivity : ComponentActivity() {
                                 transientError = transientError,
                                 onOrbTap = { controller.toggleManualSession() },
                                 onOpenSettings = { route = Route.SETTINGS },
-                                onOpenChat = { route = Route.CHAT },
+                                onOpenChat = { openRouteWithLock(Route.CHAT) },
                                 liveVoiceState = liveVoiceState,
                                 phoneTaskRunning = phoneTaskRunning,
                                 selectedPersonaName = selectedPersona.displayName,
@@ -183,7 +296,10 @@ class MainActivity : ComponentActivity() {
                                 onOpenPersonaPicker = { route = Route.ASSISTANT_PICKER },
                                 onOpenIntegrations = { route = Route.INTEGRATION_MANAGER },
                                 onOpenThemePicker = { route = Route.THEME_PICKER },
-                                onOpenNeuralBrain = { route = Route.NEURAL_BRAIN }
+                                onOpenNeuralBrain = { route = Route.NEURAL_BRAIN },
+                                onOpenProfile = { route = Route.PROFILE },
+                                selectedPersona = selectedPersona,
+                                reducedMotion = reducedMotion
                             )
 
                             Route.SETTINGS -> SettingsScreen(
@@ -237,6 +353,17 @@ class MainActivity : ComponentActivity() {
                                 onToggleBootSequence = { controller.prefs.setBootSequenceEnabled(it) },
                                 onToggleBootSound = { controller.prefs.setBootSoundEnabled(it) },
                                 onToggleReducedMotion = { controller.prefs.setReducedMotionEnabled(it) },
+                                sfxMuted = sfxMuted,
+                                buttonSoundsEnabled = buttonSoundsEnabled,
+                                notificationSoundsEnabled = notificationSoundsEnabled,
+                                voiceSoundsEnabled = voiceSoundsEnabled,
+                                onToggleSfxMuted = { controller.prefs.setSfxMuted(it) },
+                                onToggleButtonSounds = { controller.prefs.setButtonSoundsEnabled(it) },
+                                onToggleNotificationSounds = { controller.prefs.setNotificationSoundsEnabled(it) },
+                                onToggleVoiceSounds = { controller.prefs.setVoiceSoundsEnabled(it) },
+                                onOpenProfile = { route = Route.PROFILE },
+                                onOpenSecurityCenter = { route = Route.SECURITY_CENTER },
+                                onOpenDashboardCustomize = { route = Route.DASHBOARD_CUSTOMIZE },
                                 onPreviewSound = { cue -> controller.soundEngine.play(cue, ignoreLiveVoiceGuard = true, preview = true) }
                             )
                             Route.MEMORY_PRIVACY -> MemoryPrivacyScreen(
@@ -266,7 +393,13 @@ class MainActivity : ComponentActivity() {
 
                             Route.NEURAL_BRAIN -> NeuralBrainScreen(
                                 memoryStore = memoryStore,
-                                onBack = { route = Route.HOME }
+                                onBack = { route = Route.HOME },
+                                liveVoiceState = liveVoiceState,
+                                selectedPersona = selectedPersona,
+                                phoneTaskRunning = phoneTaskRunning,
+                                userSkillsConfigured = userSkillsContext.isNotBlank(),
+                                recentToolActivityProvider = { controller.getRecentToolActivity() },
+                                reducedMotion = reducedMotion
                             )
 
                             Route.THEME_PICKER -> ThemePickerScreen(
@@ -324,6 +457,56 @@ class MainActivity : ComponentActivity() {
                         )
                     }
 
+                    val targetLocked = pendingProtectedRoute
+                    if (targetLocked != null) {
+                        AppLockOverlay(
+                            title = if (targetLocked == Route.API_VAULT) "API Vault Locked" else "Mirah AI Section Locked",
+                            subtitle = "Authenticate with PIN or Biometrics",
+                            hasPin = hasPin,
+                            biometricAvailable = biometricLockEnabled && bioUsable,
+                            onVerifyPin = { controller.prefs.verifyPin(it) },
+                            onRequestBiometric = {
+                                BiometricHelper.authenticate(
+                                    activity = this@MainActivity,
+                                    title = "Unlock Protected Section",
+                                    subtitle = "Verify identity to continue",
+                                    onSuccess = {
+                                        if (targetLocked == Route.API_VAULT) vaultUnlocked = true
+                                        if (targetLocked == Route.CHAT) mirahSectionUnlocked = true
+                                        route = targetLocked
+                                        pendingProtectedRoute = null
+                                    },
+                                    onError = {}
+                                )
+                            },
+                            onUnlocked = {
+                                if (targetLocked == Route.API_VAULT) vaultUnlocked = true
+                                if (targetLocked == Route.CHAT) mirahSectionUnlocked = true
+                                route = targetLocked
+                                pendingProtectedRoute = null
+                            },
+                            onCancel = { pendingProtectedRoute = null }
+                        )
+                    } else if (appLockEnabled && !appUnlocked && (hasPin || (biometricLockEnabled && bioUsable))) {
+                        AppLockOverlay(
+                            title = "Mirah AI Locked",
+                            subtitle = "Unlock to access your assistant",
+                            hasPin = hasPin,
+                            biometricAvailable = biometricLockEnabled && bioUsable,
+                            onVerifyPin = { controller.prefs.verifyPin(it) },
+                            onRequestBiometric = {
+                                BiometricHelper.authenticate(
+                                    activity = this@MainActivity,
+                                    title = "Unlock Mirah AI",
+                                    subtitle = "Verify identity to continue",
+                                    onSuccess = { appUnlocked = true },
+                                    onError = {}
+                                )
+                            },
+                            onUnlocked = { appUnlocked = true }
+                        )
+                    }
+
                     MirahSplashOverlay(
                         visible = showSplash,
                         reducedMotion = reducedMotion,
@@ -335,9 +518,26 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        pendingLaunchAction = intent.getStringExtra(JarvisWidgetProvider.EXTRA_LAUNCH_ACTION)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        lastBackgroundAtMs = System.currentTimeMillis()
+    }
+
     override fun onResume() {
         super.onResume()
         controller.syncWakeWordServiceState()
+        if (controller.prefs.isAppLockEnabled() && lastBackgroundAtMs > 0L) {
+            val elapsedSec = (System.currentTimeMillis() - lastBackgroundAtMs) / 1000L
+            if (elapsedSec >= controller.prefs.getLockTimeoutSeconds()) {
+                appUnlocked = false
+            }
+        }
     }
 
     private fun requestStartupPermissions() {

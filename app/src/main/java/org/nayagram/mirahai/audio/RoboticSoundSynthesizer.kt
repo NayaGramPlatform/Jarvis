@@ -4,23 +4,45 @@ import kotlin.math.PI
 import kotlin.math.exp
 import kotlin.math.sin
 
-/** Distinct original synthesized sound cues for Mirah AI's robotic system experience. */
+enum class SoundCategory(val label: String) {
+    STARTUP("Startup & Boot"),
+    BUTTON("Buttons & Navigation"),
+    NOTIFICATION("Notifications & Status"),
+    VOICE("Voice Assistant")
+}
+
+/** Original synthesized robotic sound cues grouped by category. */
 enum class RoboticSoundCue(
     val id: String,
     val label: String,
     val minIntervalMs: Long,
+    val category: SoundCategory,
     val isStartupCue: Boolean = false
 ) {
-    POWER_ON("power_on", "Power On", 500L, isStartupCue = true),
-    SYSTEM_BOOT("system_boot", "System Boot", 500L, isStartupCue = true),
-    ELECTRONIC_STARTUP("electronic_startup", "Startup", 450L, isStartupCue = true),
-    AI_CORE_ACTIVATION("ai_core", "AI Core", 450L, isStartupCue = true),
-    SCANNER("scanner", "Scanner", 450L, isStartupCue = true),
-    PROCESSING("processing", "Processing", 600L),
-    LISTENING("listening", "Listening", 350L),
-    SUCCESS("success", "Ready", 350L),
-    WARNING("warning", "Warning", 500L),
-    SHUTDOWN("shutdown", "Shutdown", 450L)
+    // Startup & Boot
+    POWER_ON("power_on", "Power On", 600L, SoundCategory.STARTUP, isStartupCue = true),
+    SYSTEM_BOOT("system_boot", "System Boot", 700L, SoundCategory.STARTUP, isStartupCue = true),
+    ELECTRONIC_STARTUP("electronic_startup", "Startup Hum", 600L, SoundCategory.STARTUP, isStartupCue = true),
+    AI_CORE_ACTIVATION("ai_core", "AI Core Ready", 650L, SoundCategory.STARTUP, isStartupCue = true),
+    SCANNER("scanner", "Scanner", 400L, SoundCategory.STARTUP, isStartupCue = true),
+
+    // Buttons & Navigation
+    BUTTON_CLICK("button_click", "Button Tap", 90L, SoundCategory.BUTTON),
+    PRIMARY_CONFIRM("primary_confirm", "Confirm", 160L, SoundCategory.BUTTON),
+    NAV_TRANSITION("nav_transition", "Navigation", 180L, SoundCategory.BUTTON),
+    TOGGLE_ON("toggle_on", "Toggle", 140L, SoundCategory.BUTTON),
+
+    // Notifications
+    NOTIFY_INCOMING("notify_incoming", "Notification", 450L, SoundCategory.NOTIFICATION),
+    SUCCESS("success", "Action Done", 350L, SoundCategory.NOTIFICATION),
+    WARNING("warning", "Warning", 500L, SoundCategory.NOTIFICATION),
+    ERROR_ALERT("error_alert", "Error", 500L, SoundCategory.NOTIFICATION),
+
+    // Voice Assistant
+    PROCESSING("processing", "Processing", 600L, SoundCategory.VOICE),
+    LISTENING("listening", "Listening", 350L, SoundCategory.VOICE),
+    SPEAKING_START("speaking_start", "Speaking", 350L, SoundCategory.VOICE),
+    SHUTDOWN("shutdown", "Shutdown", 450L, SoundCategory.VOICE)
 }
 
 /**
@@ -65,6 +87,19 @@ object RoboticSoundSynthesizer {
                 gain = gain * 0.52,
                 modHz = 18.0
             )
+            RoboticSoundCue.BUTTON_CLICK -> tone(freqHz = 960.0, durationMs = 28, gain = gain * 0.38)
+            RoboticSoundCue.PRIMARY_CONFIRM -> concat(
+                tone(freqHz = 659.25, durationMs = 44, gain = gain * 0.52),
+                silence(14),
+                tone(freqHz = 987.77, durationMs = 66, gain = gain * 0.58)
+            )
+            RoboticSoundCue.NAV_TRANSITION -> sweep(startHz = 420.0, endHz = 720.0, durationMs = 68, gain = gain * 0.40)
+            RoboticSoundCue.TOGGLE_ON -> sweep(startHz = 560.0, endHz = 1040.0, durationMs = 52, gain = gain * 0.45)
+            RoboticSoundCue.NOTIFY_INCOMING -> concat(
+                tone(freqHz = 783.99, durationMs = 58, gain = gain * 0.55),
+                silence(22),
+                tone(freqHz = 1046.5, durationMs = 95, gain = gain * 0.62)
+            )
             RoboticSoundCue.PROCESSING -> concat(
                 tone(freqHz = 720.0, durationMs = 42, gain = gain * 0.45),
                 silence(58),
@@ -75,6 +110,7 @@ object RoboticSoundSynthesizer {
                 silence(20),
                 tone(freqHz = 880.0, durationMs = 88, gain = gain * 0.64)
             )
+            RoboticSoundCue.SPEAKING_START -> sweep(startHz = 480.0, endHz = 760.0, durationMs = 75, gain = gain * 0.48)
             RoboticSoundCue.SUCCESS -> concat(
                 tone(freqHz = 523.25, durationMs = 65, gain = gain * 0.56),
                 silence(18),
@@ -87,23 +123,28 @@ object RoboticSoundSynthesizer {
                 silence(45),
                 tone(freqHz = 290.0, durationMs = 110, gain = gain * 0.62)
             )
+            RoboticSoundCue.ERROR_ALERT -> concat(
+                tone(freqHz = 280.0, durationMs = 95, gain = gain * 0.66),
+                silence(36),
+                tone(freqHz = 210.0, durationMs = 135, gain = gain * 0.68)
+            )
             RoboticSoundCue.SHUTDOWN -> concat(
-                sweep(startHz = 640.0, endHz = 140.0, durationMs = 260, gain = gain * 0.62)
+                sweep(startHz = 620.0, endHz = 180.0, durationMs = 210, gain = gain * 0.60),
+                silence(25),
+                tone(freqHz = 140.0, durationMs = 90, gain = gain * 0.35)
             )
         }
     }
 
     private fun tone(freqHz: Double, durationMs: Int, gain: Double): ByteArray {
-        val count = ((SAMPLE_RATE * durationMs) / 1000).coerceAtLeast(1)
-        val out = ByteArray(count * 2)
-        val fade = (count * 0.16).toInt().coerceAtLeast(1)
-        for (i in 0 until count) {
-            val env = envelope(i, count, fade)
+        val sampleCount = (SAMPLE_RATE * durationMs) / 1000
+        val out = ByteArray(sampleCount * 2)
+        val fadeSamples = (SAMPLE_RATE * 0.008).toInt().coerceAtLeast(1)
+        for (i in 0 until sampleCount) {
             val t = i.toDouble() / SAMPLE_RATE
-            // Fundamental + gentle 2nd harmonic for sleek metallic-glass robotic texture
-            val sample = (sin(2.0 * PI * freqHz * t) * 0.84 +
-                sin(2.0 * PI * freqHz * 2.0 * t) * 0.16) * gain * env
-            writePcm16(out, i, sample)
+            val env = envelope(i, sampleCount, fadeSamples)
+            val s = (sin(2.0 * PI * freqHz * t) + 0.14 * sin(4.0 * PI * freqHz * t)) * gain * env
+            writePcm16(out, i, s)
         }
         return out
     }
@@ -115,64 +156,57 @@ object RoboticSoundSynthesizer {
         gain: Double,
         modHz: Double = 0.0
     ): ByteArray {
-        val count = ((SAMPLE_RATE * durationMs) / 1000).coerceAtLeast(1)
-        val out = ByteArray(count * 2)
-        val fade = (count * 0.18).toInt().coerceAtLeast(1)
+        val sampleCount = (SAMPLE_RATE * durationMs) / 1000
+        val out = ByteArray(sampleCount * 2)
+        val fadeSamples = (SAMPLE_RATE * 0.010).toInt().coerceAtLeast(1)
         var phase = 0.0
-        for (i in 0 until count) {
-            val progress = i.toDouble() / count
-            val freq = startHz + (endHz - startHz) * progress
+        for (i in 0 until sampleCount) {
+            val frac = i.toDouble() / sampleCount.coerceAtLeast(1)
+            val freq = startHz + (endHz - startHz) * frac
             phase += 2.0 * PI * freq / SAMPLE_RATE
-            val mod = if (modHz > 0.0) (0.78 + 0.22 * sin(2.0 * PI * modHz * i / SAMPLE_RATE)) else 1.0
-            val sample = sin(phase) * gain * envelope(i, count, fade) * mod
-            writePcm16(out, i, sample)
+            val mod = if (modHz > 0.0) 0.72 + 0.28 * sin(2.0 * PI * modHz * i / SAMPLE_RATE) else 1.0
+            val env = envelope(i, sampleCount, fadeSamples)
+            writePcm16(out, i, sin(phase) * gain * env * mod)
         }
         return out
     }
 
     private fun harmonicChord(freqsHz: DoubleArray, durationMs: Int, gain: Double): ByteArray {
-        val count = ((SAMPLE_RATE * durationMs) / 1000).coerceAtLeast(1)
-        val out = ByteArray(count * 2)
-        val fade = (count * 0.12).toInt().coerceAtLeast(1)
-        for (i in 0 until count) {
+        val sampleCount = (SAMPLE_RATE * durationMs) / 1000
+        val out = ByteArray(sampleCount * 2)
+        val fadeSamples = (SAMPLE_RATE * 0.016).toInt().coerceAtLeast(1)
+        for (i in 0 until sampleCount) {
             val t = i.toDouble() / SAMPLE_RATE
-            val decay = exp(-3.4 * i.toDouble() / count)
-            val env = envelope(i, count, fade) * decay
-            var mix = 0.0
-            for (f in freqsHz) {
-                mix += sin(2.0 * PI * f * t)
-            }
-            mix /= freqsHz.size.coerceAtLeast(1)
-            writePcm16(out, i, mix * gain * env * 1.45)
+            val decay = exp(-3.0 * i.toDouble() / sampleCount.coerceAtLeast(1))
+            val env = envelope(i, sampleCount, fadeSamples) * (0.45 + 0.55 * decay)
+            var sum = 0.0
+            for (f in freqsHz) sum += sin(2.0 * PI * f * t)
+            writePcm16(out, i, (sum / freqsHz.size) * gain * env)
         }
         return out
     }
 
-    private fun silence(durationMs: Int): ByteArray {
-        val count = ((SAMPLE_RATE * durationMs) / 1000).coerceAtLeast(0)
-        return ByteArray(count * 2)
+    private fun silence(durationMs: Int): ByteArray = ByteArray(((SAMPLE_RATE * durationMs) / 1000) * 2)
+
+    private fun envelope(index: Int, total: Int, fade: Int): Double {
+        val attack = if (index < fade) index.toDouble() / fade else 1.0
+        val release = if (index > total - fade) ((total - index).coerceAtLeast(0)).toDouble() / fade else 1.0
+        return (attack * release).coerceIn(0.0, 1.0)
     }
 
-    private fun envelope(index: Int, total: Int, fade: Int): Double = when {
-        index < fade -> index.toDouble() / fade
-        index > total - fade -> (total - index).toDouble() / fade
-        else -> 1.0
-    }.coerceIn(0.0, 1.0)
-
-    private fun writePcm16(buf: ByteArray, sampleIndex: Int, value: Double) {
-        val pcm = (value * 32767.0).toInt().coerceIn(-32768, 32767)
-        val idx = sampleIndex * 2
-        buf[idx] = (pcm and 0xFF).toByte()
-        buf[idx + 1] = ((pcm shr 8) and 0xFF).toByte()
+    private fun writePcm16(out: ByteArray, index: Int, sample: Double) {
+        val clamped = (sample.coerceIn(-1.0, 1.0) * 32767.0).toInt()
+        out[index * 2] = (clamped and 0xFF).toByte()
+        out[index * 2 + 1] = ((clamped shr 8) and 0xFF).toByte()
     }
 
-    private fun concat(vararg parts: ByteArray): ByteArray {
-        val total = parts.sumOf { it.size }
+    private fun concat(vararg chunks: ByteArray): ByteArray {
+        val total = chunks.sumOf { it.size }
         val result = ByteArray(total)
-        var offset = 0
-        for (p in parts) {
-            p.copyInto(result, offset)
-            offset += p.size
+        var pos = 0
+        for (chunk in chunks) {
+            chunk.copyInto(result, destinationOffset = pos)
+            pos += chunk.size
         }
         return result
     }

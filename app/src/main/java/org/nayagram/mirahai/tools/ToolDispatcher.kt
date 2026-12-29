@@ -99,9 +99,10 @@ class ToolDispatcher(
             k to (if (v.isJsonNull) "" else runCatching { v.asString }.getOrDefault(v.toString()))
         }
         val confirmRoutine = prefs.isConfirmRoutineActionsEnabled()
+        val allowVoiceSend = prefs.isHandsFreeSendEnabled()
         val isConsequential = ToolRiskClassifier.requiresTrustedApproval(name)
-        val requiresApproval = ToolRiskClassifier.requiresTrustedApproval(name, argMap, confirmRoutine)
-        when (val decision = ToolDispatchGuard.evaluate(name, argMap, cancelled.get(), trustedApprovalVerifier, confirmRoutine)) {
+        val requiresApproval = ToolRiskClassifier.requiresTrustedApproval(name, argMap, confirmRoutine, allowVoiceSend)
+        when (val decision = ToolDispatchGuard.evaluate(name, argMap, cancelled.get(), trustedApprovalVerifier, confirmRoutine, allowVoiceSend)) {
             is ToolDispatchGuard.Decision.Denied -> {
                 return recordAndReturn(name, fail(name, decision.error, decision.hint), trackOutcome = isConsequential)
             }

@@ -157,12 +157,14 @@ fun FirebaseChatScreen(
     val memoryEnabled by memoryStore.memoryEnabledFlow.collectAsState()
     val memoryNotes by memoryStore.notesFlow.collectAsState()
 
-    val systemPrompt = remember(userName, preferredLanguage, memoryEnabled, memoryNotes, selectedPersona) {
+    val userSkillsContext by prefs.userSkillsContextFlow.collectAsState()
+    val systemPrompt = remember(userName, preferredLanguage, memoryEnabled, memoryNotes, selectedPersona, userSkillsContext) {
         FirebaseGeminiClient.buildChatSystemPrompt(
             userName = userName,
             languagePreference = preferredLanguage,
             memoryContext = if (memoryEnabled) memoryStore.buildPromptContext() else "",
-            persona = selectedPersona
+            persona = selectedPersona,
+            userSkillsContext = userSkillsContext
         )
     }
     val client = remember(context, systemPrompt) {

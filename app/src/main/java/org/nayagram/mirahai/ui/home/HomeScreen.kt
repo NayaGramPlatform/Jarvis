@@ -61,7 +61,9 @@ import org.nayagram.mirahai.data.MirahSceneTheme
 import org.nayagram.mirahai.live.LiveVoiceState
 import org.nayagram.mirahai.ui.components.Jarvis3DButton
 import org.nayagram.mirahai.ui.components.Jarvis3DPill
+import org.nayagram.mirahai.data.AssistantPersona
 import org.nayagram.mirahai.ui.components.Jarvis3DStyles
+import org.nayagram.mirahai.ui.components.PersonaAvatarBadge
 import org.nayagram.mirahai.ui.motion.rememberLifecycleAnimationTime
 import org.nayagram.mirahai.ui.orb.JarvisOrb
 import org.nayagram.mirahai.ui.orb.OrbState
@@ -97,7 +99,10 @@ fun HomeScreen(
     onOpenPersonaPicker: () -> Unit = onOpenSettings,
     onOpenIntegrations: () -> Unit = onOpenSettings,
     onOpenThemePicker: () -> Unit = onOpenSettings,
-    onOpenNeuralBrain: () -> Unit = onOpenSettings
+    onOpenNeuralBrain: () -> Unit = onOpenSettings,
+    onOpenProfile: () -> Unit = onOpenSettings,
+    selectedPersona: AssistantPersona = AssistantPersona.MIRAH,
+    reducedMotion: Boolean = false
 ) {
     val accent = sceneTheme.accentColor()
     val glassSurface = Color(0xFF0D2D59).copy(alpha = 0.78f)
@@ -192,6 +197,7 @@ fun HomeScreen(
             },
             mood = effectiveMood,
             audioLevel = effectiveAudio,
+            reducedMotion = reducedMotion,
             modifier = Modifier.fillMaxSize()
         )
 
@@ -214,24 +220,16 @@ fun HomeScreen(
                     modifier = Modifier
                         .weight(1f, fill = false)
                         .clip(RoundedCornerShape(24.dp))
+                        .clickable { onOpenProfile() }
+                        .semantics { contentDescription = "Open Profile and AI Skills" }
                         .background(glassSurface)
                         .border(1.dp, glassBorder, RoundedCornerShape(24.dp))
                         .padding(start = 5.dp, end = 14.dp, top = 5.dp, bottom = 5.dp)
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(CircleShape)
-                            .border(1.5.dp, accent.copy(alpha = 0.85f), CircleShape),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Image(
-                            painter = painterResource(id = R.drawable.mirah_logo),
-                            contentDescription = "Mirah AI logo",
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize().clip(CircleShape)
-                        )
-                    }
+                    PersonaAvatarBadge(
+                        persona = selectedPersona,
+                        size = 38.dp
+                    )
                     Spacer(Modifier.width(9.dp))
                     Column {
                         Text(
@@ -247,7 +245,7 @@ fun HomeScreen(
                         )
                         Text(
                             text = "${selectedVoice.uppercase()} · ${sceneTheme.title.uppercase()}",
-                            style = JarvisTypography.statusMono.copy(fontSize = 8.sp, letterSpacing = 0.9.sp),
+                            style = JarvisTypography.statusMono.copy(fontSize = 10.sp, letterSpacing = 0.6.sp),
                             color = accent,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -259,6 +257,14 @@ fun HomeScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    HudIconButton(
+                        contentDesc = "Open Jarvis Profile",
+                        background = glassSurface,
+                        borderColor = Color(0xFF22D3EE).copy(alpha = 0.72f),
+                        onClick = onOpenProfile
+                    ) {
+                        Text("P", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color(0xFF22D3EE))
+                    }
                     HudIconButton(
                         contentDesc = "Choose Mirah AI theme",
                         background = glassSurface,
@@ -437,7 +443,7 @@ fun HomeScreen(
                 orbState = effectiveState,
                 audioLevel = effectiveAudio,
                 isError = isErrorState,
-                pulseEnabled = pulseEnabled,
+                pulseEnabled = pulseEnabled && !reducedMotion,
                 size = orbSize,
                 onClick = onOrbTap
             )

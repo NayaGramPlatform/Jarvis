@@ -53,7 +53,8 @@ fun MirahCharacterStage(
     liveVoiceState: LiveVoiceState,
     mood: MirahMood,
     audioLevel: Float,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    reducedMotion: Boolean = false
 ) {
     val accent = sceneTheme.accentColor()
     val secondary = sceneTheme.secondaryColor()
@@ -82,7 +83,7 @@ fun MirahCharacterStage(
         liveVoiceState == LiveVoiceState.THINKING ||
         liveVoiceState == LiveVoiceState.CONNECTING
     val timeSec by rememberLifecycleAnimationTime(
-        active = true,
+        active = !reducedMotion,
         targetFps = if (activeVoice) 50 else 30
     )
     var smoothAudio by remember { mutableFloatStateOf(0f) }

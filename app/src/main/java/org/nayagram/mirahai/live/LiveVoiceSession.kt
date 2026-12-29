@@ -195,7 +195,8 @@ class LiveVoiceSession(
             userName = prefs.getUserName(),
             language = languagePref,
             persona = prefs.getPersona(),
-            userMemoryContext = memoryContext
+            userMemoryContext = memoryContext,
+            userSkillsContext = prefs.getUserSkillsContext()
         )
 
         newClient.connect(
