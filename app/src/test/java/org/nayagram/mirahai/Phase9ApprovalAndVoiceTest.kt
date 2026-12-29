@@ -12,8 +12,8 @@ import org.nayagram.mirahai.audio.SpeechSpeedPolicy
 import org.nayagram.mirahai.data.BrandTypography
 import org.nayagram.mirahai.live.PromptBuilder
 import org.nayagram.mirahai.tools.ActionDeduplicationLedger
-import org.nayagram.mirahai.tools.ActionIdempotencyClass
-import org.nayagram.mirahai.tools.TaskExecutionStatus
+import org.nayagram.mirahai.agent.ActionIdempotencyClass
+import org.nayagram.mirahai.agent.TaskExecutionStatus
 import org.nayagram.mirahai.tools.ToolDispatchGuard
 
 class Phase9ApprovalAndVoiceTest {
