@@ -32,6 +32,14 @@ class ToolApprovalFormatterTest {
             "Set alarm for 7:05",
             ToolApprovalFormatter.describe("set_alarm", mapOf("hour" to "7", "minute" to "5"))
         )
+        val draftDesc = ToolApprovalFormatter.describe(
+            "prepare_message",
+            mapOf("recipient" to "Karim", "body" to "private-draft-text", "channel" to "whatsapp")
+        )
+        assertFalse(draftDesc.contains("private-draft-text"))
+        assertTrue(draftDesc.contains("WHATSAPP"))
+        assertTrue(draftDesc.contains("Karim"))
+        assertTrue(draftDesc.contains("18 characters"))
     }
 
     @Test

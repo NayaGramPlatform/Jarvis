@@ -89,7 +89,7 @@ class ToolDispatcher(
     fun isPhoneTaskTool(name: String): Boolean {
         return name in setOf(
             "inspect_screen", "tap", "type_text", "scroll", "press_key", "wait",
-            "open_app", "open_url", "call_contact"
+            "open_app", "open_url", "play_media", "open_settings", "prepare_message", "call_contact"
         )
     }
 
@@ -231,7 +231,12 @@ class ToolDispatcher(
 
             "open_app" -> directTools.openApp(args.str("app_name"))
             "open_url" -> directTools.openUrl(args.str("url"))
+            "play_media" -> directTools.playMedia(
+                query = args.str("query"),
+                mediaType = args.str("media_type", "any")
+            )
             "media_control" -> directTools.mediaControl(args.str("action"))
+            "open_settings" -> directTools.openSettings(args.str("section", "main"))
             "set_volume" -> directTools.setVolume(
                 percent = if (args.has("percent") && !args.get("percent").isJsonNull) args.int("percent") else null,
                 direction = if (args.has("direction") && !args.get("direction").isJsonNull) args.str("direction") else null
@@ -245,6 +250,12 @@ class ToolDispatcher(
             "set_timer" -> directTools.setTimer(
                 seconds = args.int("seconds", -1),
                 label = args.str("label").ifBlank { null }
+            )
+            "prepare_message" -> directTools.prepareMessage(
+                recipient = args.str("recipient"),
+                body = args.str("body"),
+                channel = args.str("channel", "sms"),
+                userConfirmed = trustedApproved // True only after consumed OneShotApprovalGate UI decision.
             )
             "call_contact" -> directTools.callContact(
                 name = args.str("name"),

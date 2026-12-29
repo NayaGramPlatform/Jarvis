@@ -45,7 +45,7 @@ internal data class ToolSchemaSpec(
 }
 
 /**
- * Builds Firebase AI Logic `Tool` declarations matching all 16 tools in
+ * Builds Firebase AI Logic `Tool` declarations matching all 19 tools in
  * `ToolDeclarations.kt`.
  */
 object FirebaseLiveToolSchemas {
@@ -123,6 +123,15 @@ object FirebaseLiveToolSchemas {
             required = listOf("url")
         ),
         ToolSchemaSpec(
+            name = "play_media",
+            description = "Search and request playback of a video or music track using official Android media/video intents. Distinguishes app launch from confirmed playback.",
+            parameters = mapOf(
+                "query" to ParamSchemaSpec("string", "Video or music title, artist, or topic"),
+                "media_type" to ParamSchemaSpec("string", "video, music, or any", listOf("video", "music", "any"))
+            ),
+            required = listOf("query")
+        ),
+        ToolSchemaSpec(
             name = "media_control",
             description = "Control active media playback.",
             parameters = mapOf(
@@ -133,6 +142,18 @@ object FirebaseLiveToolSchemas {
                 )
             ),
             required = listOf("action")
+        ),
+        ToolSchemaSpec(
+            name = "open_settings",
+            description = "Open a specific supported Android Settings screen or quick panel.",
+            parameters = mapOf(
+                "section" to ParamSchemaSpec(
+                    "string",
+                    "Settings section to open",
+                    listOf("main", "wifi", "bluetooth", "sound", "display", "battery", "accessibility", "language", "date", "apps", "storage", "network")
+                )
+            ),
+            required = listOf("section")
         ),
         ToolSchemaSpec(
             name = "set_volume",
@@ -168,6 +189,16 @@ object FirebaseLiveToolSchemas {
                 "label" to ParamSchemaSpec("string", "Optional timer label")
             ),
             required = listOf("seconds")
+        ),
+        ToolSchemaSpec(
+            name = "prepare_message",
+            description = "Resolve a contact and prepare a draft message in SMS or WhatsApp after explicit in-app confirmation. Never sends silently.",
+            parameters = mapOf(
+                "recipient" to ParamSchemaSpec("string", "Contact name or phone number"),
+                "body" to ParamSchemaSpec("string", "Message text to prefill"),
+                "channel" to ParamSchemaSpec("string", "sms or whatsapp", listOf("sms", "whatsapp"))
+            ),
+            required = listOf("recipient", "body")
         ),
         ToolSchemaSpec(
             name = "call_contact",

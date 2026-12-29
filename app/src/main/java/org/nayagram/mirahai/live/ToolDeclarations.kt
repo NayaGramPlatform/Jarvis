@@ -4,7 +4,7 @@ import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 
 /**
- * Builds Gemini Live functionDeclarations for all 16 screen and direct phone-control tools.
+ * Builds Gemini Live functionDeclarations for all 19 screen and direct phone-control tools.
  */
 object ToolDeclarations {
 
@@ -94,6 +94,17 @@ object ToolDeclarations {
 
             add(
                 decl(
+                    "play_media",
+                    "Search and request playback of a video or music track using official Android media/video intents. Distinguishes app launch from confirmed playback.",
+                    props = mapOf(
+                        "query" to prop("string", "Video or music title, artist, or topic"),
+                        "media_type" to prop("string", "video, music, or any", listOf("video", "music", "any"))
+                    ),
+                    required = listOf("query")
+                )
+            )
+            add(
+                decl(
                     "media_control",
                     "Control active media playback.",
                     props = mapOf(
@@ -107,6 +118,20 @@ object ToolDeclarations {
                 )
             )
 
+            add(
+                decl(
+                    "open_settings",
+                    "Open a specific supported Android Settings screen or quick panel.",
+                    props = mapOf(
+                        "section" to prop(
+                            "string",
+                            "Settings section to open",
+                            listOf("main", "wifi", "bluetooth", "sound", "display", "battery", "accessibility", "language", "date", "apps", "storage", "network")
+                        )
+                    ),
+                    required = listOf("section")
+                )
+            )
             add(
                 decl(
                     "set_volume",
@@ -152,6 +177,18 @@ object ToolDeclarations {
                 )
             )
 
+            add(
+                decl(
+                    "prepare_message",
+                    "Resolve a contact and prepare a draft message in SMS or WhatsApp after explicit in-app confirmation. Never sends silently.",
+                    props = mapOf(
+                        "recipient" to prop("string", "Contact name or phone number"),
+                        "body" to prop("string", "Message text to prefill"),
+                        "channel" to prop("string", "sms or whatsapp", listOf("sms", "whatsapp"))
+                    ),
+                    required = listOf("recipient", "body")
+                )
+            )
             add(
                 decl(
                     "call_contact",

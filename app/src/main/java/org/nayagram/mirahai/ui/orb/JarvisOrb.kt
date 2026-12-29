@@ -93,10 +93,13 @@ fun JarvisOrb(
                 smoothedAudio += (audioTarget - smoothedAudio) * audioDamp
 
                 val (targetOrbitSpeed, targetDialSpeed, targetSphereSpeed, targetPulse) = when (currentState) {
-                    OrbState.STANDBY -> Quad(0.95f, 14f, 0.34f, 0.98f + sin(elapsed * 1.9f) * 0.03f)
-                    OrbState.LISTENING -> Quad(1.75f, 34f, 0.62f, 1.04f + smoothedAudio * 0.14f + sin(elapsed * 3.8f) * 0.02f)
-                    OrbState.THINKING -> Quad(2.65f, 68f, 1.15f, 0.99f + sin(elapsed * 5.2f) * 0.045f)
-                    OrbState.SPEAKING -> Quad(2.20f, 44f, 0.85f, 1.03f + smoothedAudio * 0.22f)
+                    OrbState.STANDBY -> Quad(0.95f, 14f, 0.34f, 0.98f + sin(elapsed * 1.8f) * 0.025f)
+                    OrbState.LISTENING -> Quad(1.80f, 36f, 0.65f, 1.02f + smoothedAudio * 0.18f)
+                    OrbState.THINKING -> Quad(2.75f, 72f, 1.20f, 0.99f + sin(elapsed * 5.0f) * 0.04f)
+                    OrbState.SPEAKING -> Quad(2.25f, 48f, 0.88f, 1.02f + smoothedAudio * 0.24f)
+                    OrbState.EXECUTING -> Quad(3.20f, 96f, 1.45f, 1.04f + sin(elapsed * 6.8f) * 0.045f)
+                    OrbState.SUCCESS -> Quad(1.40f, 24f, 0.50f, 1.08f)
+                    OrbState.ERROR -> Quad(0.75f, -20f, 0.25f, 0.98f + sin(elapsed * 7.5f) * 0.03f)
                 }
 
                 val damp = (1f - kotlin.math.exp(-dt * 7f)).coerceIn(0f, 1f)
@@ -120,6 +123,9 @@ fun JarvisOrb(
                     OrbState.LISTENING -> "Mirah AI is listening. Tap to stop."
                     OrbState.THINKING -> "Mirah AI is thinking. Tap to stop."
                     OrbState.SPEAKING -> "Mirah AI is speaking. Tap to stop."
+                    OrbState.EXECUTING -> "Mirah AI is executing a device action."
+                    OrbState.SUCCESS -> "Action completed."
+                    OrbState.ERROR -> "Voice error. Tap to retry."
                 }
             }
     } else {
@@ -137,18 +143,22 @@ fun JarvisOrb(
         val center = Offset(cx, cy)
 
         val primaryColor = when {
-            isError -> Color(0xFFF87171)
-            currentState == OrbState.LISTENING -> Color(0xFF10B981)
+            isError || currentState == OrbState.ERROR -> Color(0xFFFB7185)
+            currentState == OrbState.LISTENING -> Color(0xFF34D399)
             currentState == OrbState.THINKING -> Color(0xFFFBBF24)
             currentState == OrbState.SPEAKING -> Color(0xFF22D3EE)
+            currentState == OrbState.EXECUTING -> Color(0xFF38BDF8)
+            currentState == OrbState.SUCCESS -> Color(0xFF10B981)
             else -> Color(0xFF22D3EE)
         }
         val secondaryColor = when {
-            isError -> Color(0xFFEF4444)
-            currentState == OrbState.LISTENING -> Color(0xFF22D3EE)
-            currentState == OrbState.THINKING -> Color(0xFF38BDF8)
-            currentState == OrbState.SPEAKING -> Color(0xFF3B82F6)
-            else -> Color(0xFF3B82F6)
+            isError || currentState == OrbState.ERROR -> Color(0xFFE11D48)
+            currentState == OrbState.LISTENING -> Color(0xFF06B6D4)
+            currentState == OrbState.THINKING -> Color(0xFF3B82F6)
+            currentState == OrbState.SPEAKING -> Color(0xFF2563EB)
+            currentState == OrbState.EXECUTING -> Color(0xFF8B5CF6)
+            currentState == OrbState.SUCCESS -> Color(0xFF22D3EE)
+            else -> Color(0xFF2563EB)
         }
         val highlightColor = Color(0xFFE0F2FE)
 

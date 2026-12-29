@@ -19,6 +19,25 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import org.nayagram.mirahai.R
@@ -32,7 +51,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
@@ -102,7 +120,9 @@ private data class ChatLine(
     val id: Long,
     val isUser: Boolean,
     val text: String,
-    val attachmentLabel: String? = null
+    val attachmentLabel: String? = null,
+    val sourceLabel: String? = null,
+    val actionDetail: String? = null
 )
 
 private data class PendingAttachment(
@@ -461,7 +481,13 @@ fun FirebaseChatScreen(
                         stream.collect { chunk ->
                             response.append(chunk)
                             val index = messages.indexOfFirst { it.id == answerId }
-                            if (index >= 0) messages[index] = ChatLine(answerId, false, response.toString())
+                            if (index >= 0) messages[index] = ChatLine(
+                                id = answerId,
+                                isUser = false,
+                                text = response.toString(),
+                                sourceLabel = "Firebase AI",
+                                actionDetail = if (attachment != null) "Processed attachment via Firebase AI Logic" else "Streamed via Firebase AI Logic"
+                            )
                             if (messages.isNotEmpty()) listState.animateScrollToItem(messages.lastIndex)
                         }
                     } catch (e: CancellationException) {
@@ -486,7 +512,13 @@ fun FirebaseChatScreen(
                     if (fallbackText.isNotBlank()) {
                         response.append(fallbackText)
                         val index = messages.indexOfFirst { it.id == answerId }
-                        if (index >= 0) messages[index] = ChatLine(answerId, false, response.toString())
+                        if (index >= 0) messages[index] = ChatLine(
+                            id = answerId,
+                            isUser = false,
+                            text = response.toString(),
+                            sourceLabel = "Direct Gemini REST",
+                            actionDetail = "Answered via user-configured Gemini API key fallback"
+                        )
                         if (messages.isNotEmpty()) listState.animateScrollToItem(messages.lastIndex)
                     } else if (firebaseError != null) {
                         throw firebaseError
@@ -543,217 +575,345 @@ fun FirebaseChatScreen(
         executeStream(prompt, null, appendUserBubble = false)
     }
 
+    var expandedDetailId by remember { mutableStateOf<Long?>(null) }
+
+    // Brighter Jarvis identity palette (Royal Blue, Neon Cyan, Emerald Green, Deep Navy contrast)
+    val bgBrush = Brush.verticalGradient(
+        listOf(Color(0xFF0A244D), Color(0xFF103468), Color(0xFF091E3F))
+    )
+    val panelColor = Color(0xFF0D2C59).copy(alpha = 0.90f)
+    val borderColor = Color(0xFF38BDF8).copy(alpha = 0.48f)
+
     CompositionLocalProvider(LocalJarvisPalette provides DarkJarvisPalette) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    listOf(Color(0xFF030A18), Color(0xFF07162E), Color(0xFF020711))
-                )
-            )
-            .safeDrawingPadding()
-            .padding(horizontal = 14.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
         Column(
-            modifier = Modifier.fillMaxWidth()
-                .clip(RoundedCornerShape(22.dp))
-                .background(Color(0xFF071933).copy(alpha = 0.88f))
-                .border(1.dp, Color(0xFF22D3EE).copy(alpha = 0.35f), RoundedCornerShape(22.dp))
-                .padding(horizontal = 14.dp, vertical = 12.dp),
+            modifier = Modifier
+                .fillMaxSize()
+                .background(bgBrush)
+                .safeDrawingPadding()
+                .imePadding()
+                .padding(horizontal = 14.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+            // Luminous Jarvis Chat Header Card
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(panelColor)
+                    .border(1.2.dp, borderColor, RoundedCornerShape(22.dp))
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Image(
-                        painter = painterResource(id = R.drawable.mirah_logo),
-                        contentDescription = "Mirah AI logo",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .size(42.dp)
-                            .clip(androidx.compose.foundation.shape.CircleShape)
-                            .border(1.5.dp, Color(0xFF22D3EE), androidx.compose.foundation.shape.CircleShape)
-                    )
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text("${selectedPersona.displayName}", style = JarvisTypography.titleLight.copy(fontSize = 18.sp), color = Color(0xFFEFF6FF))
-                        Text("NEURAL CHAT  ·  LIVE SYNC", style = JarvisTypography.statusMono.copy(fontSize = 9.sp, letterSpacing = 1.0.sp), color = Color(0xFF22D3EE))
-                    }
-                }
-                Text("বাংলা · EN", style = JarvisTypography.statusMono.copy(fontSize = 9.sp, letterSpacing = 0.8.sp), color = Color(0xFF94A3B8))
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Jarvis3DPill(
-                    text = "← Back",
-                    style = Jarvis3DStyles.NavyGlass,
-                    enabled = !busy,
-                    fontSize = 12.sp,
-                    onClick = {
-                        ttsHolder.value?.stop()
-                        speechRecognizer?.cancel()
-                        onBack()
-                    },
-                    modifier = Modifier.weight(0.9f)
-                )
-                Jarvis3DPill(
-                    text = "History",
-                    style = Jarvis3DStyles.NavyGlass,
-                    enabled = !busy && historyReady,
-                    fontSize = 12.sp,
-                    onClick = {
-                        scope.launch {
-                            historyItems = historyStore.listConversations()
-                            showHistory = true
-                        }
-                    },
-                    modifier = Modifier.weight(1f)
-                )
-                Jarvis3DPill(
-                    text = "＋ New",
-                    style = Jarvis3DStyles.CyanPrimary,
-                    enabled = !busy && historyReady,
-                    fontSize = 12.sp,
-                    onClick = {
-                        activeJob?.cancel()
-                        activeJob = null
-                        busy = false
-                        ttsHolder.value?.stop()
-                        messages.clear()
-                        input = ""
-                        pendingAttachment = null
-                        error = null
-                        lastFailedPrompt = null
-                        lastFailedAttachment = null
-                        historyReady = false
-                        session = client?.newConversation()
-                        scope.launch {
-                            conversationId = historyStore.newConversationId()
-                            historyItems = historyStore.listConversations()
-                            historyReady = true
-                        }
-                    },
-                    modifier = Modifier.weight(1.05f)
-                )
-            }
-        }
-
-        if (client == null && prefs.getApiKey().isNullOrBlank()) {
-            Text(
-                "Firebase বা Gemini API Key কনফিগার করা হয়নি। Settings → API key থেকে কী যোগ করুন।",
-                color = Color(0xFFFCA5A5),
-                style = MaterialTheme.typography.bodySmall
-            )
-        }
-
-        LazyColumn(
-            modifier = Modifier.weight(1f).fillMaxWidth(),
-            state = listState,
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            if (messages.isEmpty()) {
-                item {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(24.dp))
-                            .background(
-                                Brush.linearGradient(
-                                    listOf(Color(0xFF0A2242), Color(0xFF0D2E57), Color(0xFF06162B))
-                                )
-                            )
-                            .border(1.dp, Color(0xFF22D3EE).copy(alpha = 0.42f), RoundedCornerShape(24.dp))
-                            .padding(22.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Text("✦  READY WHEN YOU ARE", style = JarvisTypography.statusMono.copy(fontSize = 10.sp), color = Color(0xFF22D3EE))
-                        Text(
-                            "Mirah AI প্রস্তুত আছে",
-                            style = JarvisTypography.titleLight.copy(fontSize = 23.sp),
-                            color = Color(0xFFEFF6FF)
-                        )
-                        Text(
-                            "বাংলা বা ইংরেজিতে কথা শুরু করুন। চাইলে ভয়েস ব্যবহার করুন, অথবা ছবি, স্ক্রিনশট ও PDF যুক্ত করে প্রশ্ন করুন।",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = Color(0xFFCBD5E1)
-                        )
-                    }
-                }
-            }
-            items(messages, key = { it.id }) { item ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = if (item.isUser) Arrangement.End else Arrangement.Start
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth(0.90f)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(
-                                if (item.isUser) Color(0xFF1D4ED8)
-                                else Color(0xFF091D38).copy(alpha = 0.94f)
-                            )
-                            .border(
-                                width = 1.dp,
-                                color = if (item.isUser) Color(0xFF60A5FA) else Color(0xFF22D3EE).copy(alpha = 0.36f),
-                                shape = RoundedCornerShape(16.dp)
-                            )
-                            .padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.weight(1f)
                     ) {
-                        item.attachmentLabel?.let { label ->
+                        Image(
+                            painter = painterResource(id = R.drawable.mirah_logo),
+                            contentDescription = "Mirah AI logo",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(CircleShape)
+                                .border(2.dp, Color(0xFF22D3EE), CircleShape)
+                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(
-                                text = "Attached: $label",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (item.isUser) palette.onAccent else palette.cyan
+                                text = selectedPersona.displayName,
+                                style = JarvisTypography.titleLight.copy(fontSize = 19.sp),
+                                color = Color(0xFFF8FAFC),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "PERSONAL AI · ${if (busy) "THINKING" else "READY"}",
+                                style = JarvisTypography.statusMono.copy(fontSize = 10.sp, letterSpacing = 1.0.sp),
+                                color = if (busy) Color(0xFFFBBF24) else Color(0xFF22D3EE),
+                                maxLines = 1
                             )
                         }
-                        if (item.text.isBlank() && busy && !item.isUser) {
-                            Text("Thinking…", color = palette.secondary)
-                        } else if (item.isUser) {
-                            Text(
-                                text = item.text,
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = Color.White
-                            )
-                        } else {
-                            MarkdownMessageContent(item.text)
-                        }
-                        if (item.text.isNotBlank()) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                TextButton(onClick = {
-                                    clipboard.setText(AnnotatedString(item.text))
-                                    statusNotice = "Copied to clipboard."
-                                }) {
-                                    Text(
-                                        "Copy",
-                                        color = if (item.isUser) palette.onAccent else palette.cyan
+                    }
+                    Text(
+                        text = "বাংলা · EN",
+                        style = JarvisTypography.statusMono.copy(fontSize = 10.sp, letterSpacing = 0.8.sp),
+                        color = Color(0xFFBAE6FD)
+                    )
+                }
+
+                // 3D Action Navigation Row (48dp min touch targets)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Jarvis3DPill(
+                        text = "← Back",
+                        style = Jarvis3DStyles.Navigation3D,
+                        enabled = !busy,
+                        fontSize = 12.sp,
+                        accessibilityLabel = "Go back to home screen",
+                        onClick = {
+                            ttsHolder.value?.stop()
+                            speechRecognizer?.cancel()
+                            onBack()
+                        },
+                        modifier = Modifier.weight(0.95f)
+                    )
+                    Jarvis3DPill(
+                        text = "History",
+                        style = Jarvis3DStyles.Secondary3D,
+                        enabled = !busy && historyReady,
+                        fontSize = 12.sp,
+                        accessibilityLabel = "Open chat history",
+                        onClick = {
+                            scope.launch {
+                                historyItems = historyStore.listConversations()
+                                showHistory = true
+                            }
+                        },
+                        modifier = Modifier.weight(1.0f)
+                    )
+                    Jarvis3DPill(
+                        text = "＋ New",
+                        style = Jarvis3DStyles.Primary3D,
+                        enabled = !busy && historyReady,
+                        fontSize = 12.sp,
+                        accessibilityLabel = "Start a new conversation",
+                        onClick = {
+                            activeJob?.cancel()
+                            activeJob = null
+                            busy = false
+                            ttsHolder.value?.stop()
+                            messages.clear()
+                            input = ""
+                            pendingAttachment = null
+                            error = null
+                            statusNotice = null
+                            lastFailedPrompt = null
+                            lastFailedAttachment = null
+                            expandedDetailId = null
+                            historyReady = false
+                            session = client?.newConversation()
+                            scope.launch {
+                                conversationId = historyStore.newConversationId()
+                                historyItems = historyStore.listConversations()
+                                historyReady = true
+                            }
+                        },
+                        modifier = Modifier.weight(1.05f)
+                    )
+                }
+            }
+
+            if (client == null && prefs.getApiKey().isNullOrBlank()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Color(0xFF7F1D1D).copy(alpha = 0.85f))
+                        .border(1.dp, Color(0xFFFB7185), RoundedCornerShape(14.dp))
+                        .padding(12.dp)
+                ) {
+                    Text(
+                        "Firebase বা Gemini API Key কনফিগার করা হয়নি। Settings → API key থেকে কী যোগ করুন।",
+                        color = Color(0xFFFFE4E6),
+                        fontSize = 14.sp,
+                        lineHeight = 20.sp
+                    )
+                }
+            }
+
+            // Conversational Message List
+            LazyColumn(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                state = listState,
+                contentPadding = PaddingValues(vertical = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                if (messages.isEmpty()) {
+                    item {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(24.dp))
+                                .background(
+                                    Brush.linearGradient(
+                                        listOf(Color(0xFF123A72), Color(0xFF1A4F94), Color(0xFF0E2B57))
                                     )
-                                }
-                                TextButton(onClick = {
-                                    val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                                        type = "text/plain"
-                                        putExtra(Intent.EXTRA_TEXT, item.text)
+                                )
+                                .border(1.3.dp, Color(0xFF38BDF8).copy(alpha = 0.58f), RoundedCornerShape(24.dp))
+                                .padding(22.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Text(
+                                "✦  READY WHEN YOU ARE",
+                                style = JarvisTypography.statusMono.copy(fontSize = 11.sp),
+                                color = Color(0xFF22D3EE)
+                            )
+                            Text(
+                                "${selectedPersona.displayName} প্রস্তুত আছে",
+                                style = JarvisTypography.titleLight.copy(fontSize = 24.sp),
+                                color = Color(0xFFF8FAFC)
+                            )
+                            Text(
+                                "বাংলা, English বা Banglish-এ প্রশ্ন করুন। ছবি, স্ক্রিনশট বা PDF যুক্ত করতে পারেন, অথবা ভয়েস বাটনে ট্যাপ করে কথা বলুন।",
+                                fontSize = 15.sp,
+                                lineHeight = 23.sp,
+                                color = Color(0xFFE0F2FE)
+                            )
+                        }
+                    }
+                }
+
+                items(messages, key = { it.id }) { item ->
+                    val isExpanded = expandedDetailId == item.id
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = if (item.isUser) Arrangement.End else Arrangement.Start
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth(0.92f)
+                                .clip(
+                                    RoundedCornerShape(
+                                        topStart = 20.dp,
+                                        topEnd = 20.dp,
+                                        bottomStart = if (item.isUser) 20.dp else 6.dp,
+                                        bottomEnd = if (item.isUser) 6.dp else 20.dp
+                                    )
+                                )
+                                .background(
+                                    if (item.isUser) {
+                                        Brush.linearGradient(listOf(Color(0xFF2563EB), Color(0xFF1D4ED8)))
+                                    } else {
+                                        Brush.linearGradient(listOf(Color(0xFF0F3263), Color(0xFF0B254A)))
                                     }
-                                    runCatching { context.startActivity(Intent.createChooser(sendIntent, "Share via")) }.onFailure { error = "No app available to share text." }
-                                }) {
+                                )
+                                .border(
+                                    width = 1.2.dp,
+                                    color = if (item.isUser) Color(0xFF93C5FD) else Color(0xFF22D3EE).copy(alpha = 0.45f),
+                                    shape = RoundedCornerShape(
+                                        topStart = 20.dp,
+                                        topEnd = 20.dp,
+                                        bottomStart = if (item.isUser) 20.dp else 6.dp,
+                                        bottomEnd = if (item.isUser) 6.dp else 20.dp
+                                    )
+                                )
+                                .padding(horizontal = 16.dp, vertical = 13.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            // Clear sender header + optional expandable source badge
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = if (item.isUser) "YOU" else selectedPersona.displayName,
+                                    style = JarvisTypography.statusMono.copy(fontSize = 10.sp, letterSpacing = 1.1.sp),
+                                    color = if (item.isUser) Color(0xFFDBEAFE) else Color(0xFF22D3EE)
+                                )
+                                if (!item.isUser && !item.sourceLabel.isNullOrBlank()) {
                                     Text(
-                                        "Share",
-                                        color = if (item.isUser) palette.onAccent else palette.secondary
+                                        text = "${item.sourceLabel} ${if (isExpanded) "▴" else "▾"}",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = Color(0xFFBAE6FD),
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(Color(0xFF1E4A85).copy(alpha = 0.7f))
+                                            .clickable {
+                                                expandedDetailId = if (isExpanded) null else item.id
+                                            }
+                                            .semantics {
+                                                role = Role.Button
+                                                contentDescription = "Toggle response details"
+                                            }
+                                            .padding(horizontal = 8.dp, vertical = 4.dp)
                                     )
                                 }
-                                if (!item.isUser) {
-                                    TextButton(onClick = { speakMessage(item) }) {
-                                        Text(
-                                            if (speakingMessageId == item.id) "Stop Voice" else "Listen",
-                                            color = palette.accent
+                            }
+
+                            AnimatedVisibility(visible = isExpanded && !item.actionDetail.isNullOrBlank()) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(Color(0xFF071A36))
+                                        .border(1.dp, Color(0xFF38BDF8).copy(alpha = 0.3f), RoundedCornerShape(10.dp))
+                                        .padding(10.dp)
+                                ) {
+                                    Text(
+                                        text = item.actionDetail.orEmpty(),
+                                        fontSize = 12.sp,
+                                        lineHeight = 17.sp,
+                                        color = Color(0xFFBAE6FD)
+                                    )
+                                }
+                            }
+
+                            item.attachmentLabel?.let { label ->
+                                Text(
+                                    text = "Attached: $label",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = Color(0xFF7DD3FC)
+                                )
+                            }
+
+                            if (item.text.isBlank() && busy && !item.isUser) {
+                                ThinkingPulseDots()
+                            } else if (item.isUser) {
+                                Text(
+                                    text = item.text,
+                                    fontSize = 16.sp,
+                                    lineHeight = 24.sp,
+                                    color = Color.White
+                                )
+                            } else {
+                                MarkdownMessageContent(item.text)
+                            }
+
+                            // Accessible 48dp touch-target message actions
+                            if (item.text.isNotBlank()) {
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    ChatActionChip(
+                                        label = "Copy",
+                                        color = if (item.isUser) Color(0xFFDBEAFE) else Color(0xFF22D3EE),
+                                        onClick = {
+                                            clipboard.setText(AnnotatedString(item.text))
+                                            statusNotice = "Copied to clipboard."
+                                        }
+                                    )
+                                    ChatActionChip(
+                                        label = "Share",
+                                        color = if (item.isUser) Color(0xFFDBEAFE) else Color(0xFFBAE6FD),
+                                        onClick = {
+                                            val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                                type = "text/plain"
+                                                putExtra(Intent.EXTRA_TEXT, item.text)
+                                            }
+                                            runCatching {
+                                                context.startActivity(Intent.createChooser(sendIntent, "Share via"))
+                                            }.onFailure { error = "No app available to share text." }
+                                        }
+                                    )
+                                    if (!item.isUser) {
+                                        ChatActionChip(
+                                            label = if (speakingMessageId == item.id) "Stop Voice" else "Listen",
+                                            color = if (speakingMessageId == item.id) Color(0xFFFB7185) else Color(0xFF34D399),
+                                            onClick = { speakMessage(item) }
                                         )
                                     }
                                 }
@@ -762,302 +922,448 @@ fun FirebaseChatScreen(
                     }
                 }
             }
-        }
 
-        pendingAttachment?.let { att ->
-            Row(
+            // Attachment preview chip
+            pendingAttachment?.let { att ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(panelColor)
+                        .border(1.2.dp, Color(0xFF22D3EE), RoundedCornerShape(14.dp))
+                        .padding(horizontal = 14.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        "${if (att.isImage) "Image" else "Document"}: ${att.displayName}",
+                        fontSize = 14.sp,
+                        color = Color(0xFFF8FAFC),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(
+                        onClick = { pendingAttachment = null },
+                        modifier = Modifier.heightIn(min = 48.dp)
+                    ) {
+                        Text("Remove", color = Color(0xFFFB7185), fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+
+            statusNotice?.let {
+                Text(it, fontSize = 13.sp, color = Color(0xFF22D3EE), modifier = Modifier.padding(horizontal = 4.dp))
+            }
+
+            error?.let { errText ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Color(0xFF7F1D1D).copy(alpha = 0.85f))
+                        .border(1.dp, Color(0xFFFB7185), RoundedCornerShape(14.dp))
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        errText,
+                        color = Color(0xFFFFE4E6),
+                        fontSize = 14.sp,
+                        lineHeight = 20.sp,
+                        modifier = Modifier.weight(1f)
+                    )
+                    lastFailedPrompt?.let { retryPrompt ->
+                        Spacer(Modifier.width(8.dp))
+                        Jarvis3DPill(
+                            text = "Retry",
+                            style = Jarvis3DStyles.Destructive3D,
+                            fontSize = 12.sp,
+                            onClick = { executeStream(retryPrompt, lastFailedAttachment, appendUserBubble = false) }
+                        )
+                    }
+                }
+            }
+
+            if (busy) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(22.dp),
+                        strokeWidth = 2.5.dp,
+                        color = Color(0xFF22D3EE)
+                    )
+                    Text("Generating reply…", fontSize = 13.sp, color = Color(0xFFBAE6FD))
+                    Spacer(Modifier.weight(1f))
+                    Jarvis3DPill(
+                        text = "■ Stop",
+                        style = Jarvis3DStyles.Destructive3D,
+                        fontSize = 12.sp,
+                        onClick = { activeJob?.cancel() }
+                    )
+                }
+            } else if (messages.any { it.isUser }) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    Jarvis3DPill(
+                        text = "↻ Regenerate",
+                        style = Jarvis3DStyles.Secondary3D,
+                        fontSize = 12.sp,
+                        onClick = { regenerateLast() }
+                    )
+                }
+            }
+
+            // Spacious 2-row 3D Composer Dock
+            val canSend = (client != null || !prefs.getApiKey().isNullOrBlank()) && !busy && historyReady
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(palette.surface)
-                    .border(1.dp, palette.cyan, RoundedCornerShape(10.dp))
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(panelColor)
+                    .border(1.2.dp, borderColor, RoundedCornerShape(22.dp))
+                    .padding(10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text(
-                    "${if (att.isImage) "Image" else "Document"}: ${att.displayName}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = palette.primary,
-                    modifier = Modifier.weight(1f)
+                OutlinedTextField(
+                    value = input,
+                    onValueChange = { input = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = canSend,
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(
+                        fontSize = 16.sp,
+                        lineHeight = 23.sp,
+                        color = Color(0xFFF8FAFC)
+                    ),
+                    shape = RoundedCornerShape(16.dp),
+                    placeholder = {
+                        Text(
+                            "বাংলা বা English লিখুন…",
+                            color = Color(0xFFBAE6FD).copy(alpha = 0.72f),
+                            fontSize = 15.sp
+                        )
+                    },
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = Color(0xFFF8FAFC),
+                        unfocusedTextColor = Color(0xFFF8FAFC),
+                        focusedContainerColor = Color(0xFF071D3D),
+                        unfocusedContainerColor = Color(0xFF071D3D),
+                        focusedBorderColor = Color(0xFF22D3EE),
+                        unfocusedBorderColor = Color(0xFF2B6CB0),
+                        cursorColor = Color(0xFF22D3EE)
+                    ),
+                    maxLines = 4
                 )
-                TextButton(onClick = { pendingAttachment = null }) { Text("Remove") }
-            }
-        }
-
-        statusNotice?.let {
-            Text(it, style = MaterialTheme.typography.labelSmall, color = palette.cyan)
-        }
-        error?.let { errText ->
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    errText,
-                    color = palette.error,
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.weight(1f)
-                )
-                lastFailedPrompt?.let { retryPrompt ->
-                    TextButton(onClick = { executeStream(retryPrompt, lastFailedAttachment, appendUserBubble = false) }) {
-                        Text("Retry")
-                    }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Jarvis3DPill(
+                        text = "＋ Attach",
+                        style = Jarvis3DStyles.Navigation3D,
+                        enabled = canSend,
+                        fontSize = 12.sp,
+                        accessibilityLabel = "Attach image, PDF, or text file",
+                        onClick = {
+                            attachmentLauncher.launch(
+                                arrayOf("image/jpeg", "image/png", "image/webp", "application/pdf", "text/plain")
+                            )
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
+                    Jarvis3DPill(
+                        text = if (listeningVoice) "■ Stop" else "Mic",
+                        style = if (listeningVoice) Jarvis3DStyles.Destructive3D else Jarvis3DStyles.Voice3D,
+                        enabled = !busy,
+                        fontSize = 12.sp,
+                        accessibilityLabel = if (listeningVoice) "Stop voice dictation" else "Start voice dictation",
+                        onClick = {
+                            val granted = ContextCompat.checkSelfPermission(
+                                context,
+                                Manifest.permission.RECORD_AUDIO
+                            ) == PackageManager.PERMISSION_GRANTED
+                            if (granted) startVoiceInput()
+                            else micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                        },
+                        modifier = Modifier.weight(0.95f)
+                    )
+                    Jarvis3DButton(
+                        text = "Send ✦",
+                        style = Jarvis3DStyles.Primary3D,
+                        enabled = canSend && (input.isNotBlank() || pendingAttachment != null),
+                        cornerRadius = 999.dp,
+                        depth = 3.dp,
+                        fontSize = 13.sp,
+                        accessibilityLabel = "Send message",
+                        onClick = { send() },
+                        modifier = Modifier.weight(1.2f)
+                    )
                 }
             }
         }
 
-        if (busy) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
-                OutlinedButton(onClick = { activeJob?.cancel() }) { Text("Stop") }
-            }
-        } else if (messages.any { it.isUser }) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(onClick = { regenerateLast() }) { Text("Regenerate") }
-            }
-        }
-
-        val canSend = (client != null || !prefs.getApiKey().isNullOrBlank()) && !busy && historyReady
-        Column(
-            modifier = Modifier.fillMaxWidth()
-                .clip(RoundedCornerShape(22.dp))
-                .background(Color(0xFF071933).copy(alpha = 0.94f))
-                .border(1.dp, Color(0xFF22D3EE).copy(alpha = 0.38f), RoundedCornerShape(22.dp))
-                .padding(10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            OutlinedTextField(
-                value = input,
-                onValueChange = { input = it },
-                modifier = Modifier.fillMaxWidth(),
-                enabled = canSend,
-                shape = RoundedCornerShape(16.dp),
-                placeholder = {
-                    Text(
-                        "বাংলা বা English লিখুন…",
-                        color = Color(0xFF94A3B8),
-                        fontSize = 14.sp
-                    )
-                },
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedTextColor = Color(0xFFEFF6FF),
-                    unfocusedTextColor = Color(0xFFEFF6FF),
-                    focusedContainerColor = Color(0xFF041022),
-                    unfocusedContainerColor = Color(0xFF041022),
-                    focusedBorderColor = Color(0xFF22D3EE),
-                    unfocusedBorderColor = Color(0xFF1E3A5F),
-                    cursorColor = Color(0xFF22D3EE)
-                ),
-                maxLines = 4
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Jarvis3DPill(
-                    text = "＋ Attach",
-                    style = Jarvis3DStyles.NavyGlass,
-                    enabled = canSend,
-                    fontSize = 12.sp,
-                    onClick = {
-                        attachmentLauncher.launch(
-                            arrayOf("image/jpeg", "image/png", "image/webp", "application/pdf", "text/plain")
-                        )
-                    },
-                    modifier = Modifier.weight(1f)
-                )
-                Jarvis3DPill(
-                    text = if (listeningVoice) "■ Stop" else "Mic",
-                    style = if (listeningVoice) Jarvis3DStyles.CrimsonStop else Jarvis3DStyles.EmeraldActive,
-                    enabled = !busy,
-                    fontSize = 12.sp,
-                    onClick = {
-                        val granted = ContextCompat.checkSelfPermission(
-                            context,
-                            Manifest.permission.RECORD_AUDIO
-                        ) == PackageManager.PERMISSION_GRANTED
-                        if (granted) startVoiceInput()
-                        else micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                    },
-                    modifier = Modifier.weight(0.9f)
-                )
-                Jarvis3DPill(
-                    text = "Send ✦",
-                    style = Jarvis3DStyles.CyanPrimary,
-                    enabled = canSend && (input.isNotBlank() || pendingAttachment != null),
-                    fontSize = 13.sp,
-                    onClick = { send() },
-                    modifier = Modifier.weight(1.25f)
-                )
-            }
-        }
-    }
-
-    if (showHistory) {
-        AlertDialog(
-            onDismissRequest = { showHistory = false },
-            title = { Text("Chat history") },
-            text = {
-                Column(modifier = Modifier.heightIn(max = 420.dp)) {
-                    if (historyItems.isEmpty()) {
-                        Text("No saved conversations yet.")
-                    } else {
-                        LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            items(historyItems, key = { it.id }) { item ->
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(palette.surface)
-                                        .padding(10.dp),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Text(
-                                        item.title,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = palette.primary,
-                                        maxLines = 2
-                                    )
-                                    Text(
-                                        "${item.messageCount} messages",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = palette.secondary
-                                    )
-                                    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                        TextButton(onClick = {
-                                            showHistory = false
-                                            restoreConversation(item.id)
-                                        }) { Text("Open") }
-                                        TextButton(onClick = {
-                                            renameTarget = item
-                                            renameDraft = item.title
-                                            showHistory = false
-                                        }) { Text("Rename") }
-                                        TextButton(onClick = {
-                                            pendingDeleteId = item.id
-                                            showHistory = false
-                                        }) { Text("Delete") }
+        if (showHistory) {
+            AlertDialog(
+                onDismissRequest = { showHistory = false },
+                containerColor = Color(0xFF0E2B57),
+                titleContentColor = Color(0xFFF8FAFC),
+                textContentColor = Color(0xFFE0F2FE),
+                title = { Text("Chat history", fontWeight = FontWeight.Bold) },
+                text = {
+                    Column(modifier = Modifier.heightIn(max = 420.dp)) {
+                        if (historyItems.isEmpty()) {
+                            Text("No saved conversations yet.")
+                        } else {
+                            LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                items(historyItems, key = { it.id }) { item ->
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(14.dp))
+                                            .background(Color(0xFF143C75))
+                                            .border(1.dp, Color(0xFF38BDF8).copy(alpha = 0.35f), RoundedCornerShape(14.dp))
+                                            .padding(12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Text(
+                                            item.title,
+                                            fontSize = 15.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = Color(0xFFF8FAFC),
+                                            maxLines = 2
+                                        )
+                                        Text(
+                                            "${item.messageCount} messages",
+                                            fontSize = 12.sp,
+                                            color = Color(0xFFBAE6FD)
+                                        )
+                                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            TextButton(
+                                                onClick = {
+                                                    showHistory = false
+                                                    restoreConversation(item.id)
+                                                },
+                                                modifier = Modifier.heightIn(min = 48.dp)
+                                            ) { Text("Open", color = Color(0xFF22D3EE)) }
+                                            TextButton(
+                                                onClick = {
+                                                    renameTarget = item
+                                                    renameDraft = item.title
+                                                    showHistory = false
+                                                },
+                                                modifier = Modifier.heightIn(min = 48.dp)
+                                            ) { Text("Rename", color = Color(0xFFBAE6FD)) }
+                                            TextButton(
+                                                onClick = {
+                                                    pendingDeleteId = item.id
+                                                    showHistory = false
+                                                },
+                                                modifier = Modifier.heightIn(min = 48.dp)
+                                            ) { Text("Delete", color = Color(0xFFFB7185)) }
+                                        }
                                     }
                                 }
                             }
                         }
                     }
+                },
+                confirmButton = {
+                    TextButton(onClick = { showHistory = false }, modifier = Modifier.heightIn(min = 48.dp)) {
+                        Text("Close", color = Color(0xFF22D3EE))
+                    }
                 }
-            },
-            confirmButton = {
-                TextButton(onClick = { showHistory = false }) { Text("Close") }
-            }
-        )
-    }
+            )
+        }
 
-    renameTarget?.let { target ->
-        AlertDialog(
-            onDismissRequest = { renameTarget = null },
-            title = { Text("Rename conversation") },
-            text = {
-                OutlinedTextField(
-                    value = renameDraft,
-                    onValueChange = { renameDraft = it },
-                    singleLine = true,
-                    label = { Text("Title") }
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    scope.launch {
-                        historyStore.renameConversation(target.id, renameDraft)
-                        historyItems = historyStore.listConversations()
-                        renameTarget = null
+        renameTarget?.let { target ->
+            AlertDialog(
+                onDismissRequest = { renameTarget = null },
+                containerColor = Color(0xFF0E2B57),
+                titleContentColor = Color(0xFFF8FAFC),
+                textContentColor = Color(0xFFE0F2FE),
+                title = { Text("Rename conversation") },
+                text = {
+                    OutlinedTextField(
+                        value = renameDraft,
+                        onValueChange = { renameDraft = it },
+                        singleLine = true,
+                        label = { Text("Title") }
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            scope.launch {
+                                historyStore.renameConversation(target.id, renameDraft)
+                                historyItems = historyStore.listConversations()
+                                renameTarget = null
+                            }
+                        },
+                        modifier = Modifier.heightIn(min = 48.dp)
+                    ) { Text("Save", color = Color(0xFF22D3EE)) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { renameTarget = null }, modifier = Modifier.heightIn(min = 48.dp)) {
+                        Text("Cancel", color = Color(0xFFBAE6FD))
                     }
-                }) { Text("Save") }
-            },
-            dismissButton = {
-                TextButton(onClick = { renameTarget = null }) { Text("Cancel") }
-            }
-        )
-    }
+                }
+            )
+        }
 
-    pendingDeleteId?.let { deleteId ->
-        AlertDialog(
-            onDismissRequest = { pendingDeleteId = null },
-            title = { Text("Delete conversation?") },
-            text = { Text("This permanently removes the selected conversation from this device.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    scope.launch {
-                        historyStore.deleteConversation(deleteId)
-                        historyItems = historyStore.listConversations()
-                        if (conversationId == deleteId) {
-                            historyReady = false
-                            messages.clear()
-                            session = client?.newConversation()
-                            conversationId = historyStore.newConversationId()
-                            historyReady = true
-                        }
-                        pendingDeleteId = null
+        pendingDeleteId?.let { deleteId ->
+            AlertDialog(
+                onDismissRequest = { pendingDeleteId = null },
+                containerColor = Color(0xFF0E2B57),
+                titleContentColor = Color(0xFFF8FAFC),
+                textContentColor = Color(0xFFE0F2FE),
+                title = { Text("Delete conversation?") },
+                text = { Text("This permanently removes the selected conversation from this device.") },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            scope.launch {
+                                historyStore.deleteConversation(deleteId)
+                                historyItems = historyStore.listConversations()
+                                if (conversationId == deleteId) {
+                                    historyReady = false
+                                    messages.clear()
+                                    session = client?.newConversation()
+                                    conversationId = historyStore.newConversationId()
+                                    historyReady = true
+                                }
+                                pendingDeleteId = null
+                            }
+                        },
+                        modifier = Modifier.heightIn(min = 48.dp)
+                    ) { Text("Delete", color = Color(0xFFFB7185)) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { pendingDeleteId = null }, modifier = Modifier.heightIn(min = 48.dp)) {
+                        Text("Cancel", color = Color(0xFFBAE6FD))
                     }
-                }) { Text("Delete") }
-            },
-            dismissButton = {
-                TextButton(onClick = { pendingDeleteId = null }) { Text("Cancel") }
-            }
+                }
+            )
+        }
+    }
+}
+
+@Composable
+private fun ChatActionChip(
+    label: String,
+    color: Color,
+    onClick: () -> Unit
+) {
+    TextButton(
+        onClick = onClick,
+        modifier = Modifier.heightIn(min = 48.dp),
+        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+    ) {
+        Text(
+            text = label,
+            color = color,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold
         )
     }
 }
 
+@Composable
+private fun ThinkingPulseDots() {
+    val transition = rememberInfiniteTransition(label = "chatThinkingDots")
+    val a1 by transition.animateFloat(
+        initialValue = 0.25f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(520), RepeatMode.Reverse),
+        label = "dot1"
+    )
+    val a2 by transition.animateFloat(
+        initialValue = 1f,
+        targetValue = 0.25f,
+        animationSpec = infiniteRepeatable(tween(520), RepeatMode.Reverse),
+        label = "dot2"
+    )
+    val a3 by transition.animateFloat(
+        initialValue = 0.4f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(680), RepeatMode.Reverse),
+        label = "dot3"
+    )
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.padding(vertical = 6.dp)
+    ) {
+        listOf(a1, a2, a3).forEach { alpha ->
+            Box(
+                modifier = Modifier
+                    .size(9.dp)
+                    .clip(CircleShape)
+                    .background(Color(0xFF22D3EE).copy(alpha = alpha))
+            )
+        }
+        Text(
+            text = "Thinking…",
+            fontSize = 14.sp,
+            color = Color(0xFFBAE6FD)
+        )
     }
+}
 
 @Composable
 private fun MarkdownMessageContent(rawText: String) {
     val palette = LocalJarvisPalette.current
     val blocks = remember(rawText) { MarkdownBlockParser.parse(rawText) }
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
         blocks.forEach { block ->
             when (block) {
                 is MarkdownBlock.Heading -> Text(
                     text = block.text,
-                    style = if (block.level == 1) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = palette.primary
+                    fontSize = if (block.level == 1) 18.sp else 16.sp,
+                    lineHeight = 24.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color(0xFFF8FAFC)
                 )
                 is MarkdownBlock.BulletItem -> Text(
                     text = "• ${block.text}",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = palette.primary
+                    fontSize = 16.sp,
+                    lineHeight = 24.sp,
+                    color = Color(0xFFF8FAFC)
                 )
                 is MarkdownBlock.Paragraph -> Text(
                     text = block.text,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = palette.primary
+                    fontSize = 16.sp,
+                    lineHeight = 24.sp,
+                    color = Color(0xFFF8FAFC)
                 )
                 is MarkdownBlock.CodeBlock -> Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(palette.background)
-                        .border(1.dp, palette.divider, RoundedCornerShape(8.dp))
-                        .padding(10.dp),
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color(0xFF06162E))
+                        .border(1.dp, palette.cyan.copy(alpha = 0.4f), RoundedCornerShape(10.dp))
+                        .padding(12.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     if (block.language.isNotBlank()) {
                         Text(
                             text = block.language,
-                            style = MaterialTheme.typography.labelSmall,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
                             color = palette.cyan
                         )
                     }
                     Text(
                         text = block.code,
                         fontFamily = FontFamily.Monospace,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = palette.primary,
+                        fontSize = 13.sp,
+                        lineHeight = 19.sp,
+                        color = Color(0xFFE0F2FE),
                         modifier = Modifier.horizontalScroll(rememberScrollState())
                     )
                 }

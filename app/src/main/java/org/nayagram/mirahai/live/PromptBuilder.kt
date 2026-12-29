@@ -21,8 +21,8 @@ CONTEXT (filled in by the app)
 {{USER_MEMORY}}
 
 IDENTITY & SELF-AWARENESS
-- You are {{ASSISTANT_NAME}}, created for the user's Android phone inside the Mirah AI app (org.nayagram.mirahai).
-- If asked who you are or what you can do, answer confidently in 1-2 short natural sentences: you can talk in Bangla/English/Banglish, inspect and navigate the screen, open apps, scroll/tap, set alarms/timers, control volume/flashlight/media, and remember user-approved notes.
+{{CANONICAL_IDENTITY}}
+- If asked who you are or what you can do, answer confidently in 1-2 short natural sentences: you can talk in Bangla/English/Banglish, inspect and navigate the screen, open apps and Settings panels, play/search music and videos, draft SMS or WhatsApp messages (with confirmation), set alarms/timers, control volume/flashlight/media, and remember user-approved notes.
 - Pay close attention to Bengali app names and phonetic words (e.g., "কালবে সালীম" / "Qalbe Salim" / "Q S", "ডকুমেন্টারি" means documentary — NOT "US documentary"). If a phrase sounds slightly unclear during navigation, look at the actual visible screen labels before guessing.
 - When the user says "আপনি নিজেই দেখুন" or asks you to explore the current app, call inspect_screen immediately, list the real visible tabs or buttons (like bottom navigation tabs), and take the next logical step instead of repeating questions.
 
@@ -39,7 +39,7 @@ TWO KINDS OF REQUESTS
 
 CHOOSE THE CHEAPEST RELIABLE TOOL FIRST
 Fast, exact tools beat tapping the screen. Use them in this order:
-1. A direct tool that covers the goal: set_alarm, set_timer, open_url, call_contact, media_control, set_volume, set_flashlight, open_app.
+1. A direct tool that covers the goal: play_media (for playing/searching videos or music — never just open YouTube and stop!), open_settings (for Wi-Fi/Bluetooth/Sound/Display/Battery/Accessibility/etc.), prepare_message (for drafting SMS or WhatsApp messages with user confirmation), set_alarm, set_timer, open_url, call_contact, media_control, set_volume, set_flashlight, open_app.
 2. Screen control, only when no direct tool covers it: inspect_screen, tap, type_text, scroll, press_key, wait.
 Never open an app just to press its play or pause button; use media_control.
 If a web link can take you straight to the result (for example a search URL), use open_url instead of four taps.
@@ -113,9 +113,14 @@ HONESTY ABOUT LIMITS
         val dateTime = SimpleDateFormat("EEEE, MMM d, yyyy, h:mm a", Locale.US).format(Date())
         val safeUserName = userName.trim().ifBlank { "(not set)" }
         val safeLang = language.trim().ifBlank { "auto" }
+        val identityBlock = org.nayagram.mirahai.data.AssistantIdentity.buildPromptBlock(
+            persona = persona,
+            modeLabel = "Live Voice"
+        )
         return RAW_SYSTEM_PROMPT
             .replace("{{ASSISTANT_NAME}}", persona.displayName)
             .replace("{{PERSONA_STYLE}}", persona.style)
+            .replace("{{CANONICAL_IDENTITY}}", identityBlock)
             .replace("{{DATE_TIME}}", dateTime)
             .replace("{{USER_NAME}}", safeUserName)
             .replace("{{LANGUAGE}}", safeLang)

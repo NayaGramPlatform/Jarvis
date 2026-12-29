@@ -23,7 +23,12 @@ object ToolApprovalFormatter {
             "press_key" -> "Press system key: ${clean(args["key"])}"
             "open_app" -> "Open app: ${clean(args["app_name"])}"
             "open_url" -> "Open link: ${clean(args["url"])}"
+            "play_media" -> {
+                val mediaType = clean(args["media_type"]).ifBlank { "media" }
+                "Search and play $mediaType: \"${clean(args["query"])}\""
+            }
             "media_control" -> "Media control: ${clean(args["action"])}"
+            "open_settings" -> "Open Android settings: ${clean(args["section"]).ifBlank { "main" }}"
             "set_volume" -> {
                 val pct = clean(args["percent"])
                 val dir = clean(args["direction"])
@@ -35,6 +40,11 @@ object ToolApprovalFormatter {
             }
             "set_alarm" -> "Set alarm for ${clean(args["hour"])}:${clean(args["minute"]).padStart(2, '0')}"
             "set_timer" -> "Set timer for ${clean(args["seconds"])} seconds"
+            "prepare_message" -> {
+                val channel = clean(args["channel"]).ifBlank { "sms" }.uppercase()
+                val bodyLen = args["body"].orEmpty().length
+                "Prepare $channel message draft to \"${clean(args["recipient"])}\" ($bodyLen characters)"
+            }
             "call_contact" -> "Place phone call to: ${clean(args["name"])}"
             "set_voice" -> "Switch live voice to: ${clean(args["name"])}"
             else -> "Run action: ${clean(toolName)}"

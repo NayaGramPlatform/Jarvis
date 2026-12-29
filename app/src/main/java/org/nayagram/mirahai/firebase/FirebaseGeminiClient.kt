@@ -6,6 +6,7 @@ import com.google.firebase.ai.ai
 import com.google.firebase.ai.type.Content
 import com.google.firebase.ai.type.GenerativeBackend
 import com.google.firebase.ai.type.content
+import org.nayagram.mirahai.data.AssistantIdentity
 import org.nayagram.mirahai.data.AssistantPersona
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.mapNotNull
@@ -107,11 +108,10 @@ class FirebaseGeminiClient private constructor(
                 else -> "Automatically match the user's language: reply in Bengali (বাংলা) when written in Bengali script, natural Banglish (Bengali in English letters) when written in Banglish, or English when written in English."
             }
             return buildString {
-                appendLine("You are ${persona.displayName}, a helpful, concise, privacy-conscious Android assistant created by NayaGram Platform.")
-                appendLine("Personality and response style: ${persona.style}")
+                appendLine(AssistantIdentity.buildPromptBlock(persona = persona, modeLabel = "Text Chat"))
                 appendLine(langLine)
                 appendLine("Format longer answers cleanly with Markdown headings, short bullets, and fenced code blocks when useful.")
-                appendLine("Never claim to have executed a device action without explicit user confirmation in the app UI.")
+                appendLine("Honesty rule: Never claim to have executed a device action, played a video/song, or sent a message unless a verified tool execution actually succeeded with explicit user confirmation when required.")
                 if (userName.isNotBlank()) {
                     appendLine("User's name: $userName")
                 }

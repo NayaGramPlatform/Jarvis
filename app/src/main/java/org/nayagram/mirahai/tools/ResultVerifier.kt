@@ -30,7 +30,7 @@ object ResultVerifier {
     fun idempotencyFor(toolName: String, args: Map<String, String>): ActionIdempotencyClass {
         return when (toolName.trim()) {
             "inspect_screen", "wait", "task_done" -> ActionIdempotencyClass.READ_ONLY
-            "set_volume", "set_flashlight", "set_voice", "open_app", "scroll" ->
+            "set_volume", "set_flashlight", "set_voice", "open_app", "open_settings", "play_media", "scroll" ->
                 ActionIdempotencyClass.IDEMPOTENT_STATE
             "media_control" -> when (args["action"]?.lowercase()?.trim()) {
                 "play", "pause", "stop" -> ActionIdempotencyClass.IDEMPOTENT_STATE
@@ -40,7 +40,7 @@ object ResultVerifier {
                 "enter" -> ActionIdempotencyClass.NON_IDEMPOTENT
                 else -> ActionIdempotencyClass.IDEMPOTENT_STATE
             }
-            "tap", "type_text", "set_alarm", "set_timer", "call_contact", "open_url" ->
+            "tap", "type_text", "set_alarm", "set_timer", "call_contact", "prepare_message", "open_url" ->
                 ActionIdempotencyClass.NON_IDEMPOTENT
             else -> ActionIdempotencyClass.NON_IDEMPOTENT
         }

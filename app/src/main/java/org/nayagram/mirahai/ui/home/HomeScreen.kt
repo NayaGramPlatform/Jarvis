@@ -86,6 +86,7 @@ fun HomeScreen(
     onOpenSettings: () -> Unit,
     onOpenChat: () -> Unit,
     liveVoiceState: LiveVoiceState = LiveVoiceState.DISCONNECTED,
+    phoneTaskRunning: Boolean = false,
     selectedPersonaName: String = "MIRAH AI",
     selectedVoice: String = "Kore",
     sceneTheme: MirahSceneTheme = MirahSceneTheme.DEFAULT,
@@ -99,19 +100,41 @@ fun HomeScreen(
     onOpenNeuralBrain: () -> Unit = onOpenSettings
 ) {
     val accent = sceneTheme.accentColor()
-    val glassSurface = Color(0xFF061529).copy(alpha = 0.74f)
-    val glassBorder = accent.copy(alpha = 0.36f)
-    val textPrimary = Color(0xFFEFF6FF)
-    val textSecondary = Color(0xFFCBD5E1)
+    val glassSurface = Color(0xFF0D2D59).copy(alpha = 0.78f)
+    val glassBorder = Color(0xFF38BDF8).copy(alpha = 0.50f)
+    val textPrimary = Color(0xFFF8FAFC)
+    val textSecondary = Color(0xFFBAE6FD)
 
     var debugVisible by remember { mutableStateOf(false) }
     var debugState by remember { mutableStateOf<OrbState?>(null) }
     var debugAudio by remember { mutableFloatStateOf(0.4f) }
     var pulseEnabled by remember { mutableStateOf(true) }
+    var wasTaskRunning by remember { mutableStateOf(false) }
+    var showSuccessPulse by remember { mutableStateOf(false) }
 
-    val effectiveState = debugState ?: orbState
-    val effectiveAudio = if (debugState != null) debugAudio else audioLevel.coerceIn(0f, 1f)
     val isErrorState = !transientError.isNullOrBlank() || liveVoiceState == LiveVoiceState.ERROR
+    androidx.compose.runtime.LaunchedEffect(phoneTaskRunning, isErrorState) {
+        if (wasTaskRunning && !phoneTaskRunning && !isErrorState) {
+            showSuccessPulse = true
+            kotlinx.coroutines.delay(1400L)
+            showSuccessPulse = false
+        }
+        wasTaskRunning = phoneTaskRunning
+    }
+
+    val effectiveState = when {
+        debugState != null -> debugState!!
+        isErrorState -> OrbState.ERROR
+        phoneTaskRunning -> OrbState.EXECUTING
+        showSuccessPulse -> OrbState.SUCCESS
+        else -> orbState
+    }
+    val isVoiceAudioActive = effectiveState == OrbState.LISTENING || effectiveState == OrbState.SPEAKING
+    val effectiveAudio = when {
+        debugState != null -> debugAudio
+        isVoiceAudioActive -> audioLevel.coerceIn(0f, 1f)
+        else -> 0f
+    }
     val isSessionActive = liveVoiceState.isSessionActive()
 
     // Lightweight lifecycle-paused clock strictly for circuit light pulses (28 fps)
@@ -130,21 +153,25 @@ fun HomeScreen(
 
     val stateLabel = when {
         debugState != null -> effectiveState.statusLabel().uppercase()
-        isErrorState -> LiveVoiceState.ERROR.name
+        isErrorState -> "ERROR"
+        phoneTaskRunning -> "EXECUTING"
+        showSuccessPulse -> "READY"
         else -> liveVoiceState.name
     }
-
     val statusColor = when {
-        isErrorState -> Color(0xFFF87171)
-        effectiveState == OrbState.LISTENING -> Color(0xFF10B981)
-        effectiveState == OrbState.SPEAKING -> accent
+        isErrorState -> Color(0xFFFB7185)
+        effectiveState == OrbState.LISTENING -> Color(0xFF34D399)
+        effectiveState == OrbState.SPEAKING -> Color(0xFF22D3EE)
+        effectiveState == OrbState.EXECUTING -> Color(0xFF38BDF8)
+        effectiveState == OrbState.SUCCESS -> Color(0xFF10B981)
         effectiveState == OrbState.THINKING -> Color(0xFFFBBF24)
         else -> Color(0xFF38BDF8)
     }
-
     val statusDetail = when {
         !transientError.isNullOrBlank() -> transientError
         debugState != null -> "preview: ${effectiveState.statusLabel()}"
+        phoneTaskRunning -> "Executing requested Android action..."
+        showSuccessPulse -> "Action finished — ready for next command"
         liveVoiceState == LiveVoiceState.CONNECTING -> "Establishing secure live voice session..."
         liveVoiceState == LiveVoiceState.LISTENING -> "Listening — speak Bangla, English, or Banglish"
         liveVoiceState == LiveVoiceState.THINKING -> "Processing your request..."
@@ -395,7 +422,8 @@ fun HomeScreen(
 
                 // Compact live telemetry bar indicator
                 AudioWaveformStrip(
-                    level = if (isSessionActive) effectiveAudio else (0.24f + 0.14f * sin(circuitTime * 2.5f)).coerceIn(0.1f, 0.45f),
+                    level = if (isVoiceAudioActive) effectiveAudio else 0f,
+                    active = isVoiceAudioActive,
                     color = statusColor,
                     accent = accent
                 )
@@ -459,8 +487,8 @@ fun HomeScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(18.dp))
-                    .background(Color(0xFF061529).copy(alpha = 0.84f))
-                    .border(1.dp, Color(0xFF38BDF8).copy(alpha = 0.34f), RoundedCornerShape(18.dp))
+                    .background(Color(0xFF0F315F).copy(alpha = 0.86f))
+                    .border(1.2.dp, Color(0xFF38BDF8).copy(alpha = 0.52f), RoundedCornerShape(18.dp))
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
@@ -736,27 +764,35 @@ private fun QuickActionTile(
     }
 }
 
+/**
+ * Driven strictly by real microphone or speech audio amplitude.
+ * Shows flat minimal indicators when idle so the HUD never implies fake voice activity.
+ */
 @Composable
 private fun AudioWaveformStrip(
     level: Float,
+    active: Boolean,
     color: Color,
     accent: Color
 ) {
     val weights = remember { listOf(0.42f, 0.72f, 1.0f, 0.65f, 0.90f, 0.48f) }
-    val clamped = level.coerceIn(0.12f, 1f)
+    val clamped = if (active) level.coerceIn(0f, 1f) else 0f
     Row(
         modifier = Modifier.height(16.dp),
         horizontalArrangement = Arrangement.spacedBy(3.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         weights.forEachIndexed { index, weight ->
-            val barHeight = (4f + 12f * clamped * weight).dp
+            val barHeight = if (active) (3f + 13f * clamped * weight).dp else 3.dp
             Box(
                 modifier = Modifier
-                    .width(2.5.dp)
+                    .width(2.8.dp)
                     .height(barHeight)
                     .clip(RoundedCornerShape(2.dp))
-                    .background(if (index % 2 == 0) color else accent)
+                    .background(
+                        (if (index % 2 == 0) color else accent)
+                            .copy(alpha = if (active) 0.95f else 0.40f)
+                    )
             )
         }
     }

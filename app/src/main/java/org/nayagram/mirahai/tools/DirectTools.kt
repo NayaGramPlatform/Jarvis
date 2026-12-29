@@ -8,11 +8,15 @@ import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.media.AudioManager
 import android.net.Uri
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.provider.AlarmClock
 import android.provider.ContactsContract
+import android.provider.MediaStore
+import android.provider.Settings
+import java.net.URLEncoder
 import android.view.KeyEvent
 import androidx.core.content.ContextCompat
 import com.google.gson.JsonObject
@@ -115,6 +119,222 @@ class DirectTools(
             ).toToolJson()
         }.getOrElse {
             fail("open_url", "open_url_failed", it.message ?: "Could not open URL.")
+        }
+    }
+
+    fun playMedia(query: String, mediaType: String = "any"): JsonObject {
+        val cleanQuery = query.trim()
+        if (cleanQuery.isEmpty()) {
+            return fail("play_media", "invalid_arg", "Provide a video or music search query.")
+        }
+        val mode = mediaType.trim().lowercase().ifBlank { "any" }
+        val encoded = URLEncoder.encode(cleanQuery, "UTF-8")
+        val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        val wasActive = audioManager.isMusicActive
+        val priorPkg = foregroundPackageProvider?.invoke()
+
+        val candidates: List<Pair<String, Intent>> = when (mode) {
+            "video" -> listOf(
+                "youtube_search" to Intent(
+                    Intent.ACTION_VIEW,
+                    Uri.parse("https://www.youtube.com/results?search_query=$encoded")
+                ).apply {
+                    setPackage("com.google.android.youtube")
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                },
+                "media_play_search" to Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH).apply {
+                    putExtra(android.app.SearchManager.QUERY, cleanQuery)
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                },
+                "web_video_search" to Intent(
+                    Intent.ACTION_VIEW,
+                    Uri.parse("https://www.youtube.com/results?search_query=$encoded")
+                ).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+            )
+            else -> listOf(
+                "media_play_search" to Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH).apply {
+                    putExtra(MediaStore.EXTRA_MEDIA_FOCUS, "vnd.android.cursor.item/*")
+                    putExtra(android.app.SearchManager.QUERY, cleanQuery)
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                },
+                "youtube_search" to Intent(
+                    Intent.ACTION_VIEW,
+                    Uri.parse("https://www.youtube.com/results?search_query=$encoded")
+                ).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+            )
+        }
+
+        val pm = context.packageManager
+        val chosen = candidates.firstOrNull { (_, intent) ->
+            intent.resolveActivity(pm) != null
+        } ?: return fail("play_media", "no_media_app", "No compatible media or video player app was found.")
+
+        val (strategy, intent) = chosen
+        return runCatching {
+            context.startActivity(intent)
+            val observedPkg = awaitPackageChange(priorPkg)
+            // If a media player came forward for audio playback without starting audio,
+            // issue a single standard play key event as a best-effort nudge.
+            if (mode != "video" && !audioManager.isMusicActive) {
+                val eventTime = SystemClock.uptimeMillis()
+                audioManager.dispatchMediaKeyEvent(KeyEvent(eventTime, eventTime, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY, 0))
+                audioManager.dispatchMediaKeyEvent(KeyEvent(eventTime, eventTime, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PLAY, 0))
+            }
+            val activeAfter = awaitMediaState(audioManager, wasActive, "play")
+            val playbackConfirmed = activeAfter && (mode != "video" || !wasActive || observedPkg != priorPkg)
+            VerifiedActionResult(
+                status = if (playbackConfirmed) TaskExecutionStatus.SUCCESS else TaskExecutionStatus.VERIFICATION_REQUIRED,
+                tool = "play_media",
+                actionDispatched = true,
+                verified = playbackConfirmed,
+                stateChanged = if (priorPkg != null && observedPkg != null) priorPkg != observedPkg else activeAfter != wasActive,
+                verificationNote = if (playbackConfirmed) {
+                    "Media playback appears active for '$cleanQuery' via $strategy."
+                } else {
+                    "Opened $mode destination for '$cleanQuery' ($strategy), but Android could not confirm active playback. Tap a result if playback has not started."
+                },
+                retryAllowed = false,
+                extras = buildMap {
+                    put("strategy", strategy)
+                    put("media_type", mode)
+                    put("playback_confirmed", playbackConfirmed.toString())
+                    if (!observedPkg.isNullOrBlank()) put("observed_package", observedPkg)
+                }
+            ).toToolJson()
+        }.getOrElse {
+            fail("play_media", "play_media_failed", it.message ?: "Could not open media player.")
+        }
+    }
+
+    fun openSettings(section: String): JsonObject {
+        val key = section.trim().lowercase().ifBlank { "main" }
+        val action = when (key) {
+            "wifi" -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) Settings.Panel.ACTION_WIFI else Settings.ACTION_WIFI_SETTINGS
+            "network" -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) Settings.Panel.ACTION_INTERNET_CONNECTIVITY else Settings.ACTION_WIRELESS_SETTINGS
+            "sound" -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) Settings.Panel.ACTION_VOLUME else Settings.ACTION_SOUND_SETTINGS
+            "bluetooth" -> Settings.ACTION_BLUETOOTH_SETTINGS
+            "display" -> Settings.ACTION_DISPLAY_SETTINGS
+            "battery" -> Settings.ACTION_BATTERY_SAVER_SETTINGS
+            "accessibility" -> Settings.ACTION_ACCESSIBILITY_SETTINGS
+            "language" -> Settings.ACTION_LOCALE_SETTINGS
+            "date" -> Settings.ACTION_DATE_SETTINGS
+            "apps" -> Settings.ACTION_APPLICATION_SETTINGS
+            "storage" -> Settings.ACTION_INTERNAL_STORAGE_SETTINGS
+            "main" -> Settings.ACTION_SETTINGS
+            else -> return fail("open_settings", "invalid_section", "Unsupported settings section: '$section'.")
+        }
+        val intent = Intent(action).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
+        val fallbackIntent = Intent(Settings.ACTION_SETTINGS).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
+        val finalIntent = if (intent.resolveActivity(context.packageManager) != null) intent else fallbackIntent
+        val priorPkg = foregroundPackageProvider?.invoke()
+        return runCatching {
+            context.startActivity(finalIntent)
+            val observedPkg = awaitPackageChange(priorPkg)
+            val verified = !observedPkg.isNullOrBlank() && (observedPkg.contains("settings", ignoreCase = true) || (priorPkg != null && observedPkg != priorPkg))
+            VerifiedActionResult(
+                status = if (verified) TaskExecutionStatus.SUCCESS else TaskExecutionStatus.VERIFICATION_REQUIRED,
+                tool = "open_settings",
+                actionDispatched = true,
+                verified = verified,
+                stateChanged = if (priorPkg != null && observedPkg != null) priorPkg != observedPkg else null,
+                verificationNote = if (verified) {
+                    "Opened Android '$key' settings."
+                } else {
+                    "Dispatched Android '$key' settings intent; check screen to confirm."
+                },
+                retryAllowed = false,
+                extras = buildMap {
+                    put("section", key)
+                    if (!observedPkg.isNullOrBlank()) put("observed_package", observedPkg)
+                }
+            ).toToolJson()
+        }.getOrElse {
+            fail("open_settings", "settings_failed", it.message ?: "Could not open settings.")
+        }
+    }
+
+    fun prepareMessage(recipient: String, body: String, channel: String, userConfirmed: Boolean): JsonObject {
+        val query = recipient.trim()
+        val cleanBody = body.trim()
+        val targetChannel = channel.trim().lowercase().ifBlank { "sms" }
+        if (query.isEmpty()) return fail("prepare_message", "invalid_arg", "Recipient name or number is required.")
+        if (cleanBody.isEmpty()) return fail("prepare_message", "invalid_arg", "Message body is required.")
+        if (targetChannel !in setOf("sms", "whatsapp")) {
+            return fail("prepare_message", "invalid_channel", "Channel must be 'sms' or 'whatsapp'.")
+        }
+        // Fail closed unless explicit one-time confirmation was consumed by ToolDispatcher.
+        if (!userConfirmed) {
+            return fail(
+                "prepare_message",
+                "confirmation_unavailable",
+                "Preparing a message draft requires explicit confirmation in the in-app dialog."
+            )
+        }
+        val needsContacts = !query.any(Char::isDigit)
+        if (needsContacts) {
+            val granted = runBlocking {
+                PermissionProxyActivity.ensurePermissions(context, arrayOf(Manifest.permission.READ_CONTACTS))
+            }
+            if (!granted) {
+                return fail("prepare_message", "permission_denied", "Contacts permission was denied; provide a phone number or grant Contacts access.")
+            }
+        }
+        val resolvedNumber = if (!needsContacts && query.filter { it.isDigit() || it == '+' }.length >= 5) {
+            query.filter { it.isDigit() || it == '+' }
+        } else {
+            val matches = resolveContactMatches(query)
+            when {
+                matches.size > 1 -> {
+                    val names = matches.values.distinct().take(5).joinToString(", ")
+                    return fail("prepare_message", "ambiguous_contact", "Multiple contacts match '$query' ($names). Ask the user which one.")
+                }
+                matches.size == 1 -> matches.keys.first()
+                else -> return fail("prepare_message", "contact_not_found", "No contact found matching '$query'.")
+            }
+        }
+
+        val encodedText = URLEncoder.encode(cleanBody, "UTF-8")
+        val intent = if (targetChannel == "whatsapp") {
+            val digitsOnly = resolvedNumber.filter(Char::isDigit)
+            Intent(
+                Intent.ACTION_VIEW,
+                Uri.parse("https://api.whatsapp.com/send?phone=$digitsOnly&text=$encodedText")
+            ).apply {
+                setPackage("com.whatsapp")
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+        } else {
+            Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:$resolvedNumber")).apply {
+                putExtra("sms_body", cleanBody)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+        }
+
+        if (intent.resolveActivity(context.packageManager) == null) {
+            return fail(
+                "prepare_message",
+                "app_unavailable",
+                if (targetChannel == "whatsapp") "WhatsApp is not installed or unavailable on this device." else "No SMS app available to compose this message."
+            )
+        }
+
+        return runCatching {
+            context.startActivity(intent)
+            VerifiedActionResult(
+                status = TaskExecutionStatus.VERIFICATION_REQUIRED,
+                tool = "prepare_message",
+                actionDispatched = true,
+                verified = false,
+                verificationNote = "Prepared $targetChannel message draft for '$query'. Review and tap Send manually — messages are never sent silently.",
+                retryAllowed = false,
+                extras = mapOf("channel" to targetChannel, "draft_prepared" to "true")
+            ).toToolJson()
+        }.getOrElse {
+            fail("prepare_message", "message_draft_failed", it.message ?: "Could not open message composer.")
         }
     }
 

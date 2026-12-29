@@ -12,7 +12,7 @@ class FirebaseLiveToolSchemasTest {
         val specs = FirebaseLiveToolSchemas.buildSpecs()
         val declarations = FirebaseLiveToolSchemas.buildDeclarations()
 
-        assertEquals("Tool count must match 16", 16, legacyArray.size())
+        assertEquals("Tool count must match 19", 19, legacyArray.size())
         assertEquals("Spec count must match legacy", legacyArray.size(), specs.size)
         assertEquals("Declaration count must match spec count", specs.size, declarations.size)
         assertEquals("Tool wrapper count must be 1", 1, FirebaseLiveToolSchemas.buildTools().size)

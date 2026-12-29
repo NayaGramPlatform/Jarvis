@@ -2,7 +2,7 @@
 
 Last reviewed: 2026-12-28  
 Active branch: `JMasterT`  
-Current app version: `1.0.9` (`versionCode = 11`)
+Current app version: `1.1.0` (`versionCode = 12`)
 
 Base source HEAD before final audit: `1a5ab583befefb084cbf5654a012fe0344009504` (previous source `30796e69fd803e3f35e6343f07d0e37d4f53d37e`)
 

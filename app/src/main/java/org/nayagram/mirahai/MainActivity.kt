@@ -112,6 +112,7 @@ class MainActivity : ComponentActivity() {
             val sceneTheme by controller.prefs.sceneThemeFlow.collectAsState()
             val orbState by controller.orbState.collectAsState()
             val liveVoiceState by controller.liveVoiceState.collectAsState()
+            val phoneTaskRunning by controller.phoneTaskRunning.collectAsState()
             val audioLevel by controller.audioLevel.collectAsState()
             val hasApiKey by controller.prefs.hasApiKeyFlow.collectAsState()
             val useFirebaseLiveVoice by controller.prefs.useFirebaseLiveVoiceFlow.collectAsState()
@@ -171,6 +172,7 @@ class MainActivity : ComponentActivity() {
                                 onOpenSettings = { route = Route.SETTINGS },
                                 onOpenChat = { route = Route.CHAT },
                                 liveVoiceState = liveVoiceState,
+                                phoneTaskRunning = phoneTaskRunning,
                                 selectedPersonaName = selectedPersona.displayName,
                                 selectedVoice = selectedVoice,
                                 sceneTheme = sceneTheme,
