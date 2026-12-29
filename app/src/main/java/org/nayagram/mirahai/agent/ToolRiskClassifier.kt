@@ -46,7 +46,12 @@ object ToolRiskClassifier {
         }
         return when (risk) {
             AgentActionRisk.READ_ONLY_LOCAL -> false
-            AgentActionRisk.EXTERNAL_COMMUNICATION,
+            AgentActionRisk.EXTERNAL_COMMUNICATION -> {
+                // Draft-only helpers (prepare_message opens composer draft; prepare_comment
+                // copies draft to clipboard) never send/publish silently, so in Smart Hands-Free
+                // Mode they run without an extra popup while call_contact stays protected.
+                toolName != "prepare_message" && toolName != "prepare_comment"
+            }
             AgentActionRisk.DATA_DISCLOSURE,
             AgentActionRisk.FINANCIAL_OR_ACCOUNT_ACTION -> true
             AgentActionRisk.DEVICE_CHANGE -> {

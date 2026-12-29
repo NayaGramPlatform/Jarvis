@@ -51,3 +51,9 @@ Before uploading, download the artifact from the release workflow and inspect th
 - [x] 512×512 PNG app icon (`docs/assets/mirah-ai-icon-512.png`).
 - 1024×500 PNG feature graphic.
 - At least two genuine phone screenshots, ideally Home, Chat and Settings/Privacy.
+
+## v1.6.2 (`versionCode = 19`) — Hands-Free Voice Actions & Activity Status Fix
+- **Hands-Free Everyday Actions & Drafts**: In Smart Hands-Free Mode (default), opening apps (`open_app`), searching, media controls, settings, alarm, flashlight, message composer drafts (`prepare_message`), and comment clipboard drafts (`prepare_comment`) run directly on spoken voice command without blocking popup dialogs.
+- **Safety Preserved**: Live phone calls (`call_contact`), payments, transfers, deletes, orders, and unknown tools always require explicit confirmation; users can enable Strict Mode anytime in Security Center.
+- **One-Time Policy Migration (`JarvisPreferences`)**: Ensures existing upgraded installs switch out of stuck legacy Strict Mode defaults automatically.
+- **Activity Panel Status Fix (`ToolDispatcher.kt`)**: `VERIFICATION_REQUIRED` intents (like opening YouTube) now display as calm `Info — dispatched — check screen` instead of scary red `Failed — verification required`.

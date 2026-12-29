@@ -176,7 +176,7 @@ class ToolDispatcher(
         val executionStarted = AtomicBoolean(false)
         val future = executor.submit(Callable {
             executionStarted.set(true)
-            executeTool(name, args, trustedApproved = requiresApproval)
+            executeTool(name, args, trustedApproved = requiresApproval, allowHandsFreeDraft = !confirmRoutine)
         })
         activeFuture.set(future)
         // Close the race where cancel() runs between the initial flag check and
@@ -223,7 +223,12 @@ class ToolDispatcher(
 
     fun getAuditSnapshot(): List<AuditEntry> = synchronized(auditLog) { auditLog.toList() }
 
-    private fun executeTool(name: String, args: JsonObject, trustedApproved: Boolean): JsonObject {
+    private fun executeTool(
+        name: String,
+        args: JsonObject,
+        trustedApproved: Boolean,
+        allowHandsFreeDraft: Boolean = false
+    ): JsonObject {
         return when (name) {
             "inspect_screen" -> screenInspector.inspect()
             "tap" -> screenInspector.tap(
@@ -272,7 +277,8 @@ class ToolDispatcher(
                 recipient = args.str("recipient"),
                 body = args.str("body"),
                 channel = args.str("channel", "sms"),
-                userConfirmed = trustedApproved // True only after consumed OneShotApprovalGate UI decision.
+                userConfirmed = trustedApproved, // True only after consumed OneShotApprovalGate UI decision.
+                allowHandsFreeDraft = allowHandsFreeDraft
             )
             "lookup_contact" -> directTools.lookupContact(args.str("query"))
             "search_web" -> directTools.searchWeb(
@@ -282,7 +288,8 @@ class ToolDispatcher(
             "prepare_comment" -> directTools.prepareComment(
                 platform = args.str("platform", "current app"),
                 text = args.str("text"),
-                userConfirmed = trustedApproved
+                userConfirmed = trustedApproved,
+                allowHandsFreeDraft = allowHandsFreeDraft
             )
             "open_recent_activity" -> {
                 onOpenRecentActivity()
@@ -387,14 +394,15 @@ class ToolDispatcher(
             errCode == "cancelled" -> ActivityStatus.CANCELLED
             status == TaskExecutionStatus.SUCCESS -> ActivityStatus.COMPLETED
             status == TaskExecutionStatus.PARTIAL_SUCCESS -> ActivityStatus.INFO
+            status == TaskExecutionStatus.VERIFICATION_REQUIRED -> ActivityStatus.INFO
             status == TaskExecutionStatus.NEEDS_USER_INPUT -> ActivityStatus.WAITING_CONFIRMATION
             else -> ActivityStatus.FAILED
         }
         if (tool != "wait" || actStatus == ActivityStatus.FAILED) {
-            val detail = if (actStatus == ActivityStatus.FAILED && errCode.isNotBlank()) {
-                errCode.replace('_', ' ')
-            } else {
-                status.name.lowercase().replace('_', ' ')
+            val detail = when {
+                actStatus == ActivityStatus.FAILED && errCode.isNotBlank() -> errCode.replace('_', ' ')
+                status == TaskExecutionStatus.VERIFICATION_REQUIRED -> "dispatched — check screen"
+                else -> status.name.lowercase().replace('_', ' ')
             }
             onActivityEvent?.invoke(ActivityCategory.ACTION, actStatus, formatToolTitle(tool), detail)
         }

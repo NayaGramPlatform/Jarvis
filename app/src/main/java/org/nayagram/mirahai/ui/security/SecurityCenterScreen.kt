@@ -297,7 +297,7 @@ fun SecurityCenterScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     SecurityToggleRow(
                         title = "Hands-Free Voice Send",
-                        subtitle = "Run spoken routine Send/Submit taps directly. Payments, transfers, deletes, orders, messages, comments & calls always stay protected.",
+                        subtitle = "ON by default: spoken commands, message/comment drafts & routine Send taps run without pop-ups. Real phone calls, payments, transfers, deletes & orders always stay protected.",
                         checked = handsFreeSendEnabled,
                         enabled = !confirmRoutineActions,
                         onCheckedChange = { prefs.setHandsFreeSendEnabled(it) }

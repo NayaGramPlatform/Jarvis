@@ -22,7 +22,10 @@ class SmartApprovalPolicyTest {
             "set_timer" to mapOf("seconds" to "60"),
             "set_voice" to mapOf("name" to "Kore"),
             "tap" to mapOf("number" to "1", "label" to "Search"),
-            "type_text" to mapOf("number" to "2", "label" to "Search", "text" to "cats")
+            "type_text" to mapOf("number" to "2", "label" to "Search", "text" to "cats"),
+            "search_web" to mapOf("query" to "Islamic history", "engine" to "youtube"),
+            "prepare_message" to mapOf("recipient" to "Rahim", "body" to "Assalamu Alaikum", "channel" to "whatsapp"),
+            "prepare_comment" to mapOf("platform" to "YouTube", "text" to "Great video!")
         )
         routineTools.forEach { (tool, args) ->
             assertFalse(
@@ -54,5 +57,7 @@ class SmartApprovalPolicyTest {
     fun strictModeStillRequiresConfirmationForEveryDeviceChange() {
         assertTrue(ToolRiskClassifier.requiresTrustedApproval("open_app", mapOf("app_name" to "YouTube"), confirmRoutineActions = true))
         assertTrue(ToolRiskClassifier.requiresTrustedApproval("tap", mapOf("number" to "1", "label" to "Search"), confirmRoutineActions = true))
+        assertTrue(ToolRiskClassifier.requiresTrustedApproval("prepare_message", mapOf("recipient" to "Rahim", "body" to "Hi"), confirmRoutineActions = true))
+        assertTrue(ToolRiskClassifier.requiresTrustedApproval("prepare_comment", mapOf("platform" to "YouTube", "text" to "Nice"), confirmRoutineActions = true))
     }
 }

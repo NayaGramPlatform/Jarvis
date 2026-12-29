@@ -257,7 +257,13 @@ class DirectTools(
         }
     }
 
-    fun prepareMessage(recipient: String, body: String, channel: String, userConfirmed: Boolean): JsonObject {
+    fun prepareMessage(
+        recipient: String,
+        body: String,
+        channel: String,
+        userConfirmed: Boolean,
+        allowHandsFreeDraft: Boolean = false
+    ): JsonObject {
         val query = recipient.trim()
         val cleanBody = body.trim()
         val targetChannel = channel.trim().lowercase().ifBlank { "sms" }
@@ -266,8 +272,8 @@ class DirectTools(
         if (targetChannel !in setOf("sms", "whatsapp")) {
             return fail("prepare_message", "invalid_channel", "Channel must be 'sms' or 'whatsapp'.")
         }
-        // Fail closed unless explicit one-time confirmation was consumed by ToolDispatcher.
-        if (!userConfirmed) {
+        // Draft-only composer launch never sends silently; allow hands-free Smart Mode or explicit confirmation.
+        if (!userConfirmed && !allowHandsFreeDraft) {
             return fail(
                 "prepare_message",
                 "confirmation_unavailable",
@@ -577,13 +583,18 @@ class DirectTools(
         }
     }
 
-    fun prepareComment(platform: String, text: String, userConfirmed: Boolean): JsonObject {
+    fun prepareComment(
+        platform: String,
+        text: String,
+        userConfirmed: Boolean,
+        allowHandsFreeDraft: Boolean = false
+    ): JsonObject {
         val cleanPlatform = platform.trim().ifBlank { "the current app" }
         val cleanText = text.trim()
         if (cleanText.isEmpty()) {
             return fail("prepare_comment", "invalid_arg", "Provide the exact comment text to prepare.")
         }
-        if (!userConfirmed) {
+        if (!userConfirmed && !allowHandsFreeDraft) {
             return fail(
                 "prepare_comment",
                 "confirmation_unavailable",

@@ -31,3 +31,9 @@
 - **Full Auto-Relock Reset**: `MainActivity.onResume()` now resets `appUnlocked`, `vaultUnlocked`, AND `mirahSectionUnlocked` once `lockTimeoutSeconds` elapses.
 - **Keystore Corruption Recovery**: `JarvisPreferences.createEncryptedPrefsWithRecovery()` recovers safely from `AEADBadTagException` / unreadable Keystore entries by recreating a fresh Keystore-backed encrypted store (never falling back to plaintext).
 - **Tests**: Added `Phase8StabilityTest.kt` covering digit-name classification, WhatsApp digit validation, and call/message/comment deduplication lifecycle.
+
+## v1.6.2 (`versionCode = 19`) — Hands-Free Voice Actions & Activity Status Fix
+- **Hands-Free Everyday Actions & Drafts**: In Smart Hands-Free Mode (default), opening apps (`open_app`), searching, media controls, settings, alarm, flashlight, message composer drafts (`prepare_message`), and comment clipboard drafts (`prepare_comment`) run directly on spoken voice command without blocking popup dialogs.
+- **Safety Preserved**: Live phone calls (`call_contact`), payments, transfers, deletes, orders, and unknown tools always require explicit confirmation; users can enable Strict Mode anytime in Security Center.
+- **One-Time Policy Migration (`JarvisPreferences`)**: Ensures existing upgraded installs switch out of stuck legacy Strict Mode defaults automatically.
+- **Activity Panel Status Fix (`ToolDispatcher.kt`)**: `VERIFICATION_REQUIRED` intents (like opening YouTube) now display as calm `Info — dispatched — check screen` instead of scary red `Failed — verification required`.
