@@ -95,6 +95,12 @@ fun SettingsScreen(
     onToggleBootSequence: (Boolean) -> Unit = {},
     onToggleBootSound: (Boolean) -> Unit = {},
     onToggleReducedMotion: (Boolean) -> Unit = {},
+    cursorAnimationsEnabled: Boolean = true,
+    cursorSoundEnabled: Boolean = true,
+    floatingCursorEnabled: Boolean = true,
+    onToggleCursorAnimations: (Boolean) -> Unit = {},
+    onToggleCursorSound: (Boolean) -> Unit = {},
+    onToggleFloatingCursor: (Boolean) -> Unit = {},
     sfxMuted: Boolean = false,
     buttonSoundsEnabled: Boolean = true,
     notificationSoundsEnabled: Boolean = true,
@@ -362,6 +368,27 @@ fun SettingsScreen(
                         subtitle = "Minimizes continuous animations for comfort & battery",
                         checked = reducedMotion,
                         onCheckedChange = onToggleReducedMotion
+                    )
+                    HairlineDivider()
+                    SettingsToggleRow(
+                        label = "AI Action Cursor",
+                        subtitle = "Shows a computer-style pointer for real AI actions inside Mirah AI",
+                        checked = cursorAnimationsEnabled,
+                        onCheckedChange = onToggleCursorAnimations
+                    )
+                    HairlineDivider()
+                    SettingsToggleRow(
+                        label = "Cursor Click Sound",
+                        subtitle = "Subtle audio tick when the AI pointer invokes a real tap",
+                        checked = cursorSoundEnabled,
+                        onCheckedChange = onToggleCursorSound
+                    )
+                    HairlineDivider()
+                    SettingsToggleRow(
+                        label = "Floating Cursor Over Apps",
+                        subtitle = "Uses your authorized Accessibility Service to show pointer over YouTube, Telegram & other supported apps",
+                        checked = floatingCursorEnabled,
+                        onCheckedChange = onToggleFloatingCursor
                     )
                 }
             }

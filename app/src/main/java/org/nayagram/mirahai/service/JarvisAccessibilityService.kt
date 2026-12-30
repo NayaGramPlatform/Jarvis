@@ -7,6 +7,8 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.provider.Settings
 import android.view.accessibility.AccessibilityEvent
+import org.nayagram.mirahai.cursor.AccessibilityActionCursorOverlay
+import org.nayagram.mirahai.cursor.ActionCursorEvent
 
 /**
  * Accessibility service backing ScreenInspector and screen-control tools on a dedicated HandlerThread.
@@ -24,6 +26,9 @@ class JarvisAccessibilityService : AccessibilityService() {
     @Volatile
     private var inspectorActive = false
 
+    @Volatile
+    private var cursorOverlay: AccessibilityActionCursorOverlay? = null
+
     override fun onServiceConnected() {
         super.onServiceConnected()
         // Tear down any stale dispatcher before publishing this service instance.
@@ -36,6 +41,7 @@ class JarvisAccessibilityService : AccessibilityService() {
             handlerThread = thread
             serviceHandler = Handler(thread.looper)
             inspectorActive = true
+            cursorOverlay = AccessibilityActionCursorOverlay(this)
             instance = this
         }
     }
@@ -45,12 +51,15 @@ class JarvisAccessibilityService : AccessibilityService() {
     }
 
     override fun onInterrupt() {
-        // Nothing ongoing to interrupt.
+        cursorOverlay?.hide()
     }
 
     override fun onDestroy() {
         // Invalidate queued work before shutting down the looper. quitSafely()
         // drains already-queued messages, so callers must also check this flag.
+        val overlay = cursorOverlay
+        cursorOverlay = null
+        overlay?.hide()
         val thread = synchronized(lifecycleLock) {
             inspectorActive = false
             val oldThread = handlerThread
@@ -66,6 +75,17 @@ class JarvisAccessibilityService : AccessibilityService() {
     }
 
     fun getInspectorHandler(): Handler? = serviceHandler
+
+    /** Displays a real, touch-passthrough cursor event over other apps while Accessibility is active. */
+    fun showCursorEvent(event: ActionCursorEvent) {
+        if (!inspectorActive) return
+        cursorOverlay?.showEvent(event)
+    }
+
+    /** Immediately fades out and detaches the Accessibility cursor overlay. */
+    fun hideCursor() {
+        cursorOverlay?.hide()
+    }
 
     /** True only while this exact handler belongs to the live service instance. */
     fun isInspectorHandlerCurrent(handler: Handler): Boolean = synchronized(lifecycleLock) {

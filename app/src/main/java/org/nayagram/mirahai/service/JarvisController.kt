@@ -7,6 +7,9 @@ import android.content.pm.PackageManager
 import android.os.Looper
 import androidx.core.content.ContextCompat
 import org.nayagram.mirahai.data.ActivityCategory
+import org.nayagram.mirahai.cursor.ActionCursorController
+import org.nayagram.mirahai.cursor.ActionCursorEvent
+import org.nayagram.mirahai.cursor.CursorState
 import org.nayagram.mirahai.data.ActivityStatus
 import org.nayagram.mirahai.data.JarvisPreferences
 import org.nayagram.mirahai.data.NeuralCoreState
@@ -43,6 +46,7 @@ class JarvisController private constructor(context: Context) {
     val prefs = JarvisPreferences(appContext)
     val soundEngine = org.nayagram.mirahai.audio.RoboticSoundEngine(appContext, prefs)
     val activityStore = SystemActivityStore()
+    val cursorController = ActionCursorController()
     val conversationMemory = LiveConversationMemory()
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -82,6 +86,9 @@ class JarvisController private constructor(context: Context) {
         },
         onActionExecuteCue = {
             soundEngine.play(org.nayagram.mirahai.audio.RoboticSoundCue.ACTION_EXECUTE)
+        },
+        onCursorEvent = { event ->
+            emitRealCursorEvent(event)
         }
     )
 
@@ -166,9 +173,45 @@ class JarvisController private constructor(context: Context) {
     }
 
     /** Applies a character change and asks an active Live session to adopt its prompt and voice. */
+    fun emitRealCursorEvent(event: ActionCursorEvent) {
+        val animOn = prefs.isCursorAnimationsEnabled()
+        val reduced = prefs.isReducedMotionEnabled()
+        val emitted = cursorController.emit(event, animationsEnabled = animOn, reducedMotion = reduced)
+        if (!emitted) return
+        if (event.state == CursorState.CLICKING && prefs.isCursorSoundEnabled()) {
+            soundEngine.play(org.nayagram.mirahai.audio.RoboticSoundCue.BUTTON_CLICK)
+        }
+        if (prefs.isFloatingCursorEnabled() && animOn && !reduced) {
+            JarvisAccessibilityService.instance?.showCursorEvent(event)
+        } else {
+            JarvisAccessibilityService.instance?.hideCursor()
+        }
+    }
+
+    fun dismissCursor() {
+        cursorController.clear()
+        JarvisAccessibilityService.instance?.hideCursor()
+    }
+
     fun selectAssistantPersona(persona: org.nayagram.mirahai.data.AssistantPersona) {
         prefs.setPersona(persona)
-        activityStore.record(ActivityCategory.PROFILE, ActivityStatus.INFO, "Assistant persona changed", persona.displayName)
+        val profile = org.nayagram.mirahai.agent.SharedCapabilityEngine.resolveFor(persona)
+        activityStore.record(
+            ActivityCategory.PROFILE,
+            ActivityStatus.INFO,
+            "${profile.displayName} selected",
+            "Equal capability engine active · ${profile.eligibleActionCount} tools ready"
+        )
+        emitRealCursorEvent(
+            ActionCursorEvent(
+                targetApp = "Mirah AI",
+                targetDescription = "${profile.displayName} ready",
+                actionType = "persona_switch",
+                state = CursorState.COMPLETED,
+                normalizedX = 0.5f,
+                normalizedY = 0.24f
+            )
+        )
         activeSession?.requestVoiceReconnect()
     }
 

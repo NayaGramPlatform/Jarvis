@@ -55,6 +55,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import org.nayagram.mirahai.agent.AgentActionConfirmationDialog
+import org.nayagram.mirahai.ui.components.AiActionCursorOverlay
 import org.nayagram.mirahai.firebase.MirahFirebase
 import org.nayagram.mirahai.ui.chat.FirebaseChatScreen
 import org.nayagram.mirahai.service.JarvisController
@@ -210,6 +211,10 @@ class MainActivity : FragmentActivity() {
             val bootSequenceEnabled by controller.prefs.bootSequenceEnabledFlow.collectAsState()
             val bootSoundEnabled by controller.prefs.bootSoundEnabledFlow.collectAsState()
             val reducedMotion by controller.prefs.reducedMotionFlow.collectAsState()
+            val cursorAnimationsEnabled by controller.prefs.cursorAnimationsEnabledFlow.collectAsState()
+            val cursorSoundEnabled by controller.prefs.cursorSoundEnabledFlow.collectAsState()
+            val floatingCursorEnabled by controller.prefs.floatingCursorEnabledFlow.collectAsState()
+            val currentCursorEvent by controller.cursorController.currentEventFlow.collectAsState()
             val transientError by controller.transientError.collectAsState()
             val pendingActionApproval by controller.pendingActionApproval.collectAsState()
 
@@ -408,6 +413,18 @@ class MainActivity : FragmentActivity() {
                                 onToggleBootSequence = { controller.prefs.setBootSequenceEnabled(it) },
                                 onToggleBootSound = { controller.prefs.setBootSoundEnabled(it) },
                                 onToggleReducedMotion = { controller.prefs.setReducedMotionEnabled(it) },
+                                cursorAnimationsEnabled = cursorAnimationsEnabled,
+                                cursorSoundEnabled = cursorSoundEnabled,
+                                floatingCursorEnabled = floatingCursorEnabled,
+                                onToggleCursorAnimations = {
+                                    controller.prefs.setCursorAnimationsEnabled(it)
+                                    if (!it) controller.dismissCursor()
+                                },
+                                onToggleCursorSound = { controller.prefs.setCursorSoundEnabled(it) },
+                                onToggleFloatingCursor = {
+                                    controller.prefs.setFloatingCursorEnabled(it)
+                                    if (!it) org.nayagram.mirahai.service.JarvisAccessibilityService.instance?.hideCursor()
+                                },
                                 sfxMuted = sfxMuted,
                                 buttonSoundsEnabled = buttonSoundsEnabled,
                                 notificationSoundsEnabled = notificationSoundsEnabled,
@@ -505,6 +522,13 @@ class MainActivity : FragmentActivity() {
                             )
                         }
                     }
+
+                    AiActionCursorOverlay(
+                        event = currentCursorEvent,
+                        enabled = cursorAnimationsEnabled,
+                        reducedMotion = reducedMotion,
+                        onAutoDismiss = controller::dismissCursor
+                    )
 
                     AgentActionConfirmationDialog(
                         pending = pendingActionApproval,

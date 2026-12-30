@@ -27,6 +27,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.nayagram.mirahai.data.AssistantPersona
+import org.nayagram.mirahai.agent.SharedCapabilityEngine
 import org.nayagram.mirahai.data.BrandTypography
 import org.nayagram.mirahai.ui.components.MirahGlassBackground
 import org.nayagram.mirahai.ui.components.MirahGlassCard
@@ -58,15 +59,21 @@ fun AssistantPickerScreen(
 
             MirahSectionHeader(
                 title = "Choose your AI character",
-                subtitle = "Each assistant has its own tone, avatar, and default voice."
+                subtitle = "Mirah AI, Maya AI, and Azir AI share identical tools, voice, memory, and Android actions. Only personality, artwork, and voice differ."
             )
 
             orderedPersonas.forEachIndexed { index, persona ->
                 val selected = persona == selectedPersona
+                val capProfile = SharedCapabilityEngine.resolveFor(persona)
+                val personaAccent = when (persona) {
+                    AssistantPersona.MIRAH -> palette.accent
+                    AssistantPersona.JARIF -> palette.lavender
+                    AssistantPersona.AZIR -> palette.emerald
+                }
                 MirahGlassCard(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(JarvisRadii.xl),
-                    accentBorder = if (selected) palette.accent else null,
+                    accentBorder = if (selected) personaAccent else null,
                     contentPadding = 18.dp,
                     elevation = if (selected) 10.dp else 5.dp,
                     onClick = { onSelectPersona(persona) }
@@ -141,10 +148,10 @@ fun AssistantPickerScreen(
                             )
                         }
                         Text(
-                            text = if (persona == AssistantPersona.MIRAH) "Official Logo" else "Custom Emblem",
+                            text = "Equal Power · ${capProfile.eligibleActionCount} Tools",
                             fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = if (persona == AssistantPersona.MIRAH) palette.emerald else palette.muted
+                            fontWeight = FontWeight.SemiBold,
+                            color = palette.emerald
                         )
                     }
                 }

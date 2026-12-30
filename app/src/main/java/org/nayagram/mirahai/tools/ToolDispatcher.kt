@@ -8,6 +8,8 @@ import org.nayagram.mirahai.agent.ToolRiskClassifier
 import org.nayagram.mirahai.agent.VerifiedActionResult
 import org.nayagram.mirahai.data.JarvisConstants
 import org.nayagram.mirahai.data.ActivityCategory
+import org.nayagram.mirahai.cursor.ActionCursorEvent
+import org.nayagram.mirahai.cursor.CursorState
 import org.nayagram.mirahai.data.ActivityStatus
 import org.nayagram.mirahai.data.JarvisPreferences
 import java.util.ArrayDeque
@@ -33,7 +35,8 @@ class ToolDispatcher(
     private val trustedApprovalVerifier: ((toolName: String, args: Map<String, String>) -> Boolean)? = null,
     private val onActivityEvent: ((ActivityCategory, ActivityStatus, String, String) -> Unit)? = null,
     private val onOpenRecentActivity: () -> Unit = {},
-    private val onActionExecuteCue: () -> Unit = {}
+    private val onActionExecuteCue: () -> Unit = {},
+    private val onCursorEvent: ((ActionCursorEvent) -> Unit)? = null
 ) {
 
     data class AuditEntry(
@@ -43,7 +46,7 @@ class ToolDispatcher(
         val status: String = if (ok) TaskExecutionStatus.SUCCESS.name else TaskExecutionStatus.FAILED.name,
     )
 
-    private val screenInspector = ScreenInspector(context.applicationContext)
+    private val screenInspector = ScreenInspector(context.applicationContext, onCursorEvent = onCursorEvent)
     private val directTools = DirectTools(
         context = context.applicationContext,
         foregroundPackageProvider = { screenInspector.captureCurrentPackage() },
@@ -162,12 +165,29 @@ class ToolDispatcher(
             stepsUsed++
         }
 
+        val activePersonaLabel = org.nayagram.mirahai.data.BrandTypography.formatDisplayName(prefs.getPersona().displayName)
+        val crossApp = name in setOf("open_app", "open_url", "play_media", "open_settings", "search_web")
         if (name != "wait") {
             onActivityEvent?.invoke(
                 ActivityCategory.ACTION,
                 ActivityStatus.STARTED,
-                formatToolTitle(name),
+                "$activePersonaLabel · ${formatToolTitle(name)}",
                 "Running step $stepsUsed"
+            )
+            onCursorEvent?.invoke(
+                ActionCursorEvent(
+                    targetApp = argMap["app_name"].orEmpty().ifBlank { argMap["engine"].orEmpty() },
+                    targetDescription = if (crossApp && !argMap["app_name"].isNullOrBlank()) {
+                        "Open · ${argMap["app_name"]}"
+                    } else {
+                        formatToolTitle(name)
+                    },
+                    actionType = name,
+                    state = if (crossApp) CursorState.EXECUTING else CursorState.PREPARING,
+                    normalizedX = if (crossApp) 0.5f else 0.50f,
+                    normalizedY = if (crossApp) 0.42f else 0.58f,
+                    isCrossAppTransition = crossApp
+                )
             )
         }
         if (name != "wait" && name != "inspect_screen" && name != "task_done") {
@@ -414,7 +434,31 @@ class ToolDispatcher(
                 status == TaskExecutionStatus.BLOCKED -> "Blocked by safety policy"
                 else -> status.name.lowercase().replace('_', ' ')
             }
-            onActivityEvent?.invoke(ActivityCategory.ACTION, actStatus, formatToolTitle(tool), detail)
+            val personaLabel = org.nayagram.mirahai.data.BrandTypography.formatDisplayName(prefs.getPersona().displayName)
+            onActivityEvent?.invoke(ActivityCategory.ACTION, actStatus, "$personaLabel · ${formatToolTitle(tool)}", detail)
+            val cursorState = when (actStatus) {
+                ActivityStatus.COMPLETED -> CursorState.COMPLETED
+                ActivityStatus.WAITING_CONFIRMATION -> CursorState.WAITING
+                ActivityStatus.CANCELLED -> CursorState.CANCELLED
+                ActivityStatus.FAILED -> CursorState.FAILED
+                else -> CursorState.COMPLETED
+            }
+            onCursorEvent?.invoke(
+                ActionCursorEvent(
+                    targetDescription = when (cursorState) {
+                        CursorState.COMPLETED -> "${formatToolTitle(tool)} · Done"
+                        CursorState.WAITING -> "Confirm required"
+                        CursorState.FAILED -> "Failed"
+                        CursorState.CANCELLED -> "Cancelled"
+                        else -> formatToolTitle(tool)
+                    },
+                    actionType = tool,
+                    state = cursorState,
+                    resultStatus = detail,
+                    normalizedX = 0.5f,
+                    normalizedY = 0.56f
+                )
+            )
         }
         return result
     }

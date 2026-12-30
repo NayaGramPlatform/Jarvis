@@ -188,6 +188,15 @@ class JarvisPreferences(context: Context) {
     private val _reducedMotionFlow = MutableStateFlow(isReducedMotionEnabled())
     val reducedMotionFlow: StateFlow<Boolean> = _reducedMotionFlow.asStateFlow()
 
+    private val _cursorAnimationsEnabledFlow = MutableStateFlow(isCursorAnimationsEnabled())
+    val cursorAnimationsEnabledFlow: StateFlow<Boolean> = _cursorAnimationsEnabledFlow.asStateFlow()
+
+    private val _cursorSoundEnabledFlow = MutableStateFlow(isCursorSoundEnabled())
+    val cursorSoundEnabledFlow: StateFlow<Boolean> = _cursorSoundEnabledFlow.asStateFlow()
+
+    private val _floatingCursorEnabledFlow = MutableStateFlow(isFloatingCursorEnabled())
+    val floatingCursorEnabledFlow: StateFlow<Boolean> = _floatingCursorEnabledFlow.asStateFlow()
+
     private val _dashboardLayoutFlow = MutableStateFlow(getDashboardLayout())
     val dashboardLayoutFlow: StateFlow<List<DashboardModuleState>> = _dashboardLayoutFlow.asStateFlow()
 
@@ -469,6 +478,24 @@ class JarvisPreferences(context: Context) {
         _reducedMotionFlow.value = enabled
     }
 
+    fun isCursorAnimationsEnabled(): Boolean = prefs.getBoolean(KEY_CURSOR_ANIMATIONS, true)
+    fun setCursorAnimationsEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_CURSOR_ANIMATIONS, enabled).apply()
+        _cursorAnimationsEnabledFlow.value = enabled
+    }
+
+    fun isCursorSoundEnabled(): Boolean = prefs.getBoolean(KEY_CURSOR_SOUND, true)
+    fun setCursorSoundEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_CURSOR_SOUND, enabled).apply()
+        _cursorSoundEnabledFlow.value = enabled
+    }
+
+    fun isFloatingCursorEnabled(): Boolean = prefs.getBoolean(KEY_FLOATING_CURSOR, true)
+    fun setFloatingCursorEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_FLOATING_CURSOR, enabled).apply()
+        _floatingCursorEnabledFlow.value = enabled
+    }
+
     fun getSpeechRate(): Float =
         SpeechSpeedPolicy.clamp(prefs.getFloat(KEY_SPEECH_RATE, SpeechSpeedPolicy.DEFAULT_RATE))
 
@@ -547,6 +574,9 @@ class JarvisPreferences(context: Context) {
         private const val KEY_BOOT_SEQUENCE_ENABLED = "boot_sequence_enabled"
         private const val KEY_BOOT_SOUND_ENABLED = "boot_sound_enabled"
         private const val KEY_REDUCED_MOTION = "reduced_motion"
+        private const val KEY_CURSOR_ANIMATIONS = "cursor_animations_enabled"
+        private const val KEY_CURSOR_SOUND = "cursor_sound_enabled"
+        private const val KEY_FLOATING_CURSOR = "floating_cursor_overlay_enabled"
         private const val KEY_DASHBOARD_LAYOUT = "dashboard_layout_v1"
         private const val KEY_BATTERY_PROMPT_SHOWN = "battery_prompt_shown"
     }

@@ -14,6 +14,8 @@ import android.view.accessibility.AccessibilityWindowInfo
 import com.google.gson.JsonObject
 import org.nayagram.mirahai.agent.TaskExecutionStatus
 import org.nayagram.mirahai.agent.VerifiedActionResult
+import org.nayagram.mirahai.cursor.ActionCursorEvent
+import org.nayagram.mirahai.cursor.CursorState
 import org.nayagram.mirahai.service.JarvisAccessibilityService
 import java.security.MessageDigest
 import java.util.concurrent.CountDownLatch
@@ -28,7 +30,10 @@ import java.util.concurrent.atomic.AtomicInteger
  * transitions and bounded gesture callbacks rather than treating enqueue/dispatch
  * alone as proof of completion.
  */
-class ScreenInspector(private val context: Context) {
+class ScreenInspector(
+    private val context: Context,
+    private val onCursorEvent: ((ActionCursorEvent) -> Unit)? = null
+) {
 
     data class InspectedElement(
         val index: Int,
@@ -182,6 +187,23 @@ class ScreenInspector(private val context: Context) {
         }
 
         val longPress = mode.equals("long_press", ignoreCase = true)
+        val dm = context.resources.displayMetrics
+        val sw = dm.widthPixels.coerceAtLeast(1).toFloat()
+        val sh = dm.heightPixels.coerceAtLeast(1).toFloat()
+        val tx = target.bounds.centerX().toFloat().takeIf { it > 0f }
+        val ty = target.bounds.centerY().toFloat().takeIf { it > 0f }
+        onCursorEvent?.invoke(
+            ActionCursorEvent(
+                targetApp = current.appName,
+                targetDescription = target.label.ifBlank { "Tap" },
+                actionType = if (longPress) "long_press" else "tap",
+                state = CursorState.CLICKING,
+                screenX = tx,
+                screenY = ty,
+                normalizedX = (tx?.div(sw) ?: 0.5f).coerceIn(0.06f, 0.94f),
+                normalizedY = (ty?.div(sh) ?: 0.5f).coerceIn(0.08f, 0.92f)
+            )
+        )
         val outcome = performTap(service, target, longPress)
         return when (outcome) {
             is TapOutcome.Failed -> errorJson("tap", outcome.errorCode, outcome.hint)
@@ -251,6 +273,21 @@ class ScreenInspector(private val context: Context) {
             return errorJson("type_text", "blocked_text", "Typing passwords, PINs, OTPs, or payment card numbers is blocked.")
         }
 
+        val dm = context.resources.displayMetrics
+        val tx = target.bounds.centerX().toFloat().takeIf { it > 0f }
+        val ty = target.bounds.centerY().toFloat().takeIf { it > 0f }
+        onCursorEvent?.invoke(
+            ActionCursorEvent(
+                targetApp = current.appName,
+                targetDescription = "Type · ${target.label.ifBlank { "Field" }}",
+                actionType = "type_text",
+                state = CursorState.EXECUTING,
+                screenX = tx,
+                screenY = ty,
+                normalizedX = (tx?.div(dm.widthPixels.coerceAtLeast(1)) ?: 0.5f).coerceIn(0.06f, 0.94f),
+                normalizedY = (ty?.div(dm.heightPixels.coerceAtLeast(1)) ?: 0.5f).coerceIn(0.08f, 0.92f)
+            )
+        )
         val typeOutcome = runOnServiceThread(service) {
             performTypeOnNode(service, target, text, submit, clearFirst)
         } ?: return errorJson("type_text", "type_failed", "Could not type into '${target.label}'.")
@@ -303,7 +340,18 @@ class ScreenInspector(private val context: Context) {
             return errorJson("scroll", "blocked_app", "Sensitive app is blocked.")
         }
 
-        val outcome = performScroll(service, direction.lowercase(), amount.lowercase())
+        val normDir = direction.lowercase()
+        onCursorEvent?.invoke(
+            ActionCursorEvent(
+                targetApp = pre.appName,
+                targetDescription = "Scroll $normDir",
+                actionType = "scroll",
+                state = CursorState.MOVING,
+                normalizedX = 0.5f,
+                normalizedY = if (normDir == "up") 0.34f else 0.66f
+            )
+        )
+        val outcome = performScroll(service, normDir, amount.lowercase())
         return when (outcome) {
             is ScrollOutcome.Failed -> errorJson("scroll", outcome.errorCode, outcome.hint)
             ScrollOutcome.NodeActionApplied -> settleAndVerifyAction(
@@ -361,7 +409,20 @@ class ScreenInspector(private val context: Context) {
 
             when (normalizedKey) {
                 "back" -> service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
-                "home" -> service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
+                "home" -> {
+                    onCursorEvent?.invoke(
+                        ActionCursorEvent(
+                            targetApp = "Android Home",
+                            targetDescription = "Home screen",
+                            actionType = "press_key",
+                            state = CursorState.EXECUTING,
+                            normalizedX = 0.5f,
+                            normalizedY = 0.90f,
+                            isCrossAppTransition = true
+                        )
+                    )
+                    service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
+                }
                 "recents" -> service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_RECENTS)
                 "notifications" -> service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS)
                 "enter" -> {
