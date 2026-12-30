@@ -241,7 +241,9 @@ class TaskOrchestrator(
         if (ScreenIntelligenceEngine.isVideoApp(context.packageName, context.foregroundApp)) {
             if (context.currentScreen == ScreenIntelligenceEngine.ScreenType.COMMENT_PANEL) {
                 val inputEl = context.visibleElements.firstOrNull { el ->
-                    el.isEditable || el.label.lowercase(Locale.US).contains("comment") || el.label.contains("মন্তব্য")
+                    el.isEditable
+                } ?: context.visibleElements.firstOrNull { el ->
+                    el.isClickable && (el.label.lowercase(Locale.US).contains("comment") || el.label.contains("মন্তব্য"))
                 }
                 if (inputEl != null) {
                     return "COMMENT_PANEL is OPEN and comment input is visible at [${inputEl.index}] '${inputEl.label}'. Tap/type directly — DO NOT scroll!"
