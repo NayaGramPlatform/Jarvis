@@ -624,6 +624,7 @@ class MainActivity : FragmentActivity() {
 
     override fun onStop() {
         super.onStop()
+        controller.setAppInForeground(false)
         lastBackgroundAtMs = System.currentTimeMillis()
         // Stop non-essential UI SFX when leaving foreground without claiming wake-word service stopped.
         controller.soundEngine.stopActiveTrack()
@@ -638,6 +639,7 @@ class MainActivity : FragmentActivity() {
 
     override fun onResume() {
         super.onResume()
+        controller.setAppInForeground(true)
         controller.syncWakeWordServiceState()
         if (lastBackgroundAtMs > 0L) {
             val elapsedSec = (System.currentTimeMillis() - lastBackgroundAtMs) / 1000L

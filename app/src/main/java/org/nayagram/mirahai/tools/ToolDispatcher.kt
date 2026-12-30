@@ -183,21 +183,25 @@ class ToolDispatcher(
                 "$activePersonaLabel · ${formatToolTitle(name)}",
                 "Running step $stepsUsed"
             )
-            onCursorEvent?.invoke(
-                ActionCursorEvent(
-                    targetApp = argMap["app_name"].orEmpty().ifBlank { argMap["engine"].orEmpty() },
-                    targetDescription = if (crossApp && !argMap["app_name"].isNullOrBlank()) {
-                        "Open · ${argMap["app_name"]}"
-                    } else {
-                        formatToolTitle(name)
-                    },
-                    actionType = name,
-                    state = if (crossApp) CursorState.EXECUTING else CursorState.PREPARING,
-                    normalizedX = if (crossApp) 0.5f else 0.50f,
-                    normalizedY = if (crossApp) 0.42f else 0.58f,
-                    isCrossAppTransition = crossApp
+            // Only emit pre-action cursor for real cross-app launches; ScreenInspector owns
+            // exact pixel coordinates for tap/type_text/scroll (never emit fake center clicks!).
+            if (crossApp) {
+                onCursorEvent?.invoke(
+                    ActionCursorEvent(
+                        targetApp = argMap["app_name"].orEmpty().ifBlank { argMap["engine"].orEmpty() },
+                        targetDescription = if (!argMap["app_name"].isNullOrBlank()) {
+                            "Open · ${argMap["app_name"]}"
+                        } else {
+                            formatToolTitle(name)
+                        },
+                        actionType = name,
+                        state = CursorState.EXECUTING,
+                        normalizedX = 0.5f,
+                        normalizedY = 0.48f,
+                        isCrossAppTransition = true
+                    )
                 )
-            )
+            }
         }
         if (name != "wait" && name != "inspect_screen" && name != "task_done") {
             onActionExecuteCue()
@@ -524,29 +528,24 @@ class ToolDispatcher(
             }
             val personaLabel = org.nayagram.mirahai.data.BrandTypography.formatDisplayName(prefs.getPersona().displayName)
             onActivityEvent?.invoke(ActivityCategory.ACTION, actStatus, "$personaLabel · ${formatToolTitle(tool)}", detail)
-            val cursorState = when (actStatus) {
-                ActivityStatus.COMPLETED -> CursorState.COMPLETED
-                ActivityStatus.WAITING_CONFIRMATION -> CursorState.WAITING
-                ActivityStatus.CANCELLED -> CursorState.CANCELLED
-                ActivityStatus.FAILED -> CursorState.FAILED
-                else -> CursorState.COMPLETED
-            }
-            onCursorEvent?.invoke(
-                ActionCursorEvent(
-                    targetDescription = when (cursorState) {
-                        CursorState.COMPLETED -> "${formatToolTitle(tool)} · Done"
-                        CursorState.WAITING -> "Confirm required"
-                        CursorState.FAILED -> "Failed"
-                        CursorState.CANCELLED -> "Cancelled"
-                        else -> formatToolTitle(tool)
-                    },
-                    actionType = tool,
-                    state = cursorState,
-                    resultStatus = detail,
-                    normalizedX = 0.5f,
-                    normalizedY = 0.56f
+            // Never drop a generic FAILED/Completed pill at screen center for non-coordinate
+            // tools (e.g. inspect_screen, lookup_contact, task_done). ScreenInspector emits
+            // real button-pinned completion/failure cursor events for tap & type_text.
+            val emitPostCursor = tool in setOf("open_app", "open_url", "open_settings") &&
+                actStatus == ActivityStatus.COMPLETED
+            if (emitPostCursor) {
+                onCursorEvent?.invoke(
+                    ActionCursorEvent(
+                        targetDescription = "${formatToolTitle(tool)} · Done",
+                        actionType = tool,
+                        state = CursorState.COMPLETED,
+                        resultStatus = detail,
+                        normalizedX = 0.5f,
+                        normalizedY = 0.48f,
+                        isCrossAppTransition = true
+                    )
                 )
-            )
+            }
         }
         return result
     }

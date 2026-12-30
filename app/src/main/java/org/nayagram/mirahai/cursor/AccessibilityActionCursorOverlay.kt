@@ -10,6 +10,7 @@ import android.graphics.Path
 import android.graphics.PixelFormat
 import android.graphics.RectF
 import android.graphics.Shader
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
@@ -58,6 +59,9 @@ class AccessibilityActionCursorOverlay(private val context: Context) {
                     PixelFormat.TRANSLUCENT
                 ).apply {
                     gravity = Gravity.TOP or Gravity.START
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                        layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                    }
                 }
                 val ok = runCatching { wm.addView(view, params) }.isSuccess
                 if (!ok) return@post
@@ -66,7 +70,11 @@ class AccessibilityActionCursorOverlay(private val context: Context) {
             view.alpha = 1f
             view.applyEvent(event)
             if (event.state.isTerminal) {
-                val delayMs = if (event.state == CursorState.COMPLETED) 1_100L else 1_500L
+                val delayMs = when (event.state) {
+                    CursorState.COMPLETED -> 950L
+                    CursorState.FAILED -> 850L
+                    else -> 750L
+                }
                 mainHandler.postDelayed(hideRunnable, delayMs)
             }
         }
@@ -136,14 +144,14 @@ class AccessibilityActionCursorOverlay(private val context: Context) {
         }
         private val badgeBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.FILL
-            color = Color.argb(215, 11, 29, 59)
+            color = Color.argb(212, 255, 255, 255)
         }
         private val badgeBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             strokeWidth = 1.2f * density
         }
         private val badgeTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.WHITE
+            color = Color.rgb(15, 23, 42)
             textSize = 11.5f * density
             isFakeBoldText = true
         }
@@ -153,10 +161,22 @@ class AccessibilityActionCursorOverlay(private val context: Context) {
 
         fun applyEvent(event: ActionCursorEvent) {
             state = event.state
-            val w = max(width, context.resources.displayMetrics.widthPixels).toFloat()
-            val h = max(height, context.resources.displayMetrics.heightPixels).toFloat()
-            val nextX = event.screenX?.takeIf { it > 0f } ?: (event.normalizedX * w)
-            val nextY = event.screenY?.takeIf { it > 0f } ?: (event.normalizedY * h)
+            val dm = android.util.DisplayMetrics()
+            val wm = context.getSystemService(Context.WINDOW_SERVICE) as? WindowManager
+            val (realW, realH) = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && wm != null) {
+                val b = wm.currentWindowMetrics.bounds
+                b.width().toFloat() to b.height().toFloat()
+            } else {
+                @Suppress("DEPRECATION")
+                runCatching { wm?.defaultDisplay?.getRealMetrics(dm) }
+                dm.widthPixels.toFloat() to dm.heightPixels.toFloat()
+            }
+            val w = max(width.toFloat(), max(realW, context.resources.displayMetrics.widthPixels.toFloat())).coerceAtLeast(1f)
+            val h = max(height.toFloat(), max(realH, context.resources.displayMetrics.heightPixels.toFloat())).coerceAtLeast(1f)
+            val loc = IntArray(2)
+            getLocationOnScreen(loc)
+            val nextX = event.screenX?.takeIf { it > 0f }?.minus(loc[0]) ?: (event.normalizedX * w)
+            val nextY = event.screenY?.takeIf { it > 0f }?.minus(loc[1]) ?: (event.normalizedY * h)
 
             badgeLabel = buildBadgeLabel(event)
             animateTo(nextX.coerceIn(24f, w - 24f), nextY.coerceIn(48f, h - 48f))
@@ -296,6 +316,12 @@ class AccessibilityActionCursorOverlay(private val context: Context) {
 
                 dotPaint.color = accent
                 canvas.drawCircle(left + 10f * density, top + pillH / 2f, 3.2f * density, dotPaint)
+                badgeTextPaint.color = when (state) {
+                    CursorState.FAILED -> Color.rgb(220, 38, 38)
+                    CursorState.COMPLETED -> Color.rgb(4, 120, 87)
+                    CursorState.WAITING -> Color.rgb(180, 83, 9)
+                    else -> Color.rgb(15, 23, 42)
+                }
                 canvas.drawText(
                     badgeLabel,
                     left + 18f * density,

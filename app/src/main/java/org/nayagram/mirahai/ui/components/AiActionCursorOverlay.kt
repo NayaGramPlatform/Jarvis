@@ -80,7 +80,13 @@ fun AiActionCursorOverlay(
             ripple.animateTo(1f, tween(380, easing = FastOutSlowInEasing))
         }
         if (event.state.isTerminal) {
-            delay(if (event.state == CursorState.COMPLETED) 1_100L else 1_500L)
+            delay(
+                when (event.state) {
+                    CursorState.COMPLETED -> 950L
+                    CursorState.FAILED -> 850L
+                    else -> 750L
+                }
+            )
             onAutoDismiss()
         }
     }
@@ -179,25 +185,31 @@ fun AiActionCursorOverlay(
                     .coerceAtMost((widthPx - with(density) { 164.dp.toPx() }).coerceAtLeast(12f))
                 val pillY = (cy + with(density) { 22.dp.toPx() })
                     .coerceAtMost((heightPx - with(density) { 42.dp.toPx() }).coerceAtLeast(12f))
+                val labelTextColor = when (event.state) {
+                    CursorState.FAILED -> Color(0xFFDC2626)
+                    CursorState.COMPLETED -> Color(0xFF047857)
+                    CursorState.WAITING -> Color(0xFFB45309)
+                    else -> Color(0xFF0F172A)
+                }
                 Row(
                     modifier = Modifier
                         .offset { IntOffset(pillX.roundToInt(), pillY.roundToInt()) }
                         .clip(RoundedCornerShape(JarvisRadii.pill))
-                        .background(Color(0xD80B1D3B))
-                        .border(1.dp, accent.copy(alpha = 0.72f), RoundedCornerShape(JarvisRadii.pill))
-                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                        .background(Color(0xD4FFFFFF))
+                        .border(1.dp, accent.copy(alpha = 0.55f), RoundedCornerShape(JarvisRadii.pill))
+                        .padding(horizontal = 9.dp, vertical = 3.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(7.dp)
+                            .size(6.5.dp)
                             .clip(CircleShape)
                             .background(accent)
                     )
                     Text(
                         text = badgeText,
-                        color = Color.White,
+                        color = labelTextColor,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,

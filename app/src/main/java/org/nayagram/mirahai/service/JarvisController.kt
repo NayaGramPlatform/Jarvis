@@ -173,6 +173,19 @@ class JarvisController private constructor(context: Context) {
     }
 
     /** Applies a character change and asks an active Live session to adopt its prompt and voice. */
+    @Volatile
+    private var appInForeground: Boolean = true
+
+    fun setAppInForeground(inForeground: Boolean) {
+        appInForeground = inForeground
+        if (inForeground) {
+            // Prevent duplicate overlapping cursors while Mirah AI itself is visible.
+            JarvisAccessibilityService.instance?.hideCursor()
+        } else {
+            cursorController.clear()
+        }
+    }
+
     fun emitRealCursorEvent(event: ActionCursorEvent) {
         val animOn = prefs.isCursorAnimationsEnabled()
         val reduced = prefs.isReducedMotionEnabled()
@@ -181,9 +194,12 @@ class JarvisController private constructor(context: Context) {
         if (event.state == CursorState.CLICKING && prefs.isCursorSoundEnabled()) {
             soundEngine.play(org.nayagram.mirahai.audio.RoboticSoundCue.BUTTON_CLICK)
         }
-        if (prefs.isFloatingCursorEnabled() && animOn && !reduced) {
+        if (!appInForeground && prefs.isFloatingCursorEnabled() && animOn && !reduced) {
+            // Outside Mirah AI: render only the global Accessibility pointer overlay.
+            cursorController.clear()
             JarvisAccessibilityService.instance?.showCursorEvent(event)
         } else {
+            // Inside Mirah AI: render only the in-app Compose pointer (never double-draw).
             JarvisAccessibilityService.instance?.hideCursor()
         }
     }

@@ -392,13 +392,11 @@ fun MirahCharacterStage(
                 .fillMaxSize(1f)
                 .background(
                     Brush.verticalGradient(
-                        0.0f to Color(0xB0072046),
-                        0.18f to Color(0x3D092A5A),
-                        0.36f to Color.Transparent,
-                        0.52f to Color.Transparent,
-                        0.68f to Color(0x8A082148),
-                        0.84f to Color(0xC8071D3E),
-                        1.0f to Color(0xEA061935)
+                        0.0f to Color(0x42072046),
+                        0.12f to Color.Transparent,
+                        0.72f to Color.Transparent,
+                        0.86f to Color(0x66071D3E),
+                        1.0f to Color(0xB8061935)
                     )
                 )
         )

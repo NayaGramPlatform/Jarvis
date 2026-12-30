@@ -36,7 +36,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -182,11 +184,11 @@ fun HomeScreen(
                     .background(
                         Brush.verticalGradient(
                             colorStops = arrayOf(
-                                0.0f to (if (palette.isDark) Color(0x9A081730) else Color(0x6EF5FAFF)),
-                                0.16f to Color.Transparent,
-                                0.50f to Color.Transparent,
-                                0.72f to (if (palette.isDark) Color(0xC20A1D3D) else Color(0xC8F4F9FF)),
-                                1.0f to (if (palette.isDark) Color(0xF20A1D3D) else Color(0xF2F4F9FF))
+                                0.0f to (if (palette.isDark) Color(0x5A081730) else Color(0x40F5FAFF)),
+                                0.13f to Color.Transparent,
+                                0.62f to Color.Transparent,
+                                0.79f to (if (palette.isDark) Color(0x9A0A1D3D) else Color(0xA6F4F9FF)),
+                                1.0f to (if (palette.isDark) Color(0xEC0A1D3D) else Color(0xECF4F9FF))
                             )
                         )
                     )
@@ -202,15 +204,15 @@ fun HomeScreen(
         ) {
             val compactHeight = maxHeight < 680.dp
             val heroButtonSize = when {
-                compactHeight && hasPortraitStage -> 76.dp
-                hasPortraitStage -> 86.dp
+                compactHeight && hasPortraitStage -> 72.dp
+                hasPortraitStage -> 80.dp
                 compactHeight -> 108.dp
-                else -> 136.dp
+                else -> 132.dp
             }
-            // Dynamically reserve generous upper breathing space for Mirah's face/headset/hijab
-            // while ensuring the entire lower command deck stays visible above the navigation bar.
+            // Reserve generous open space so Mirah's face, smile, hijab, hands, and outfit
+            // stay crisp and unobstructed while the compact command deck sits neatly above nav bar.
             val portraitClearance = when {
-                hasPortraitStage -> (maxHeight - 526.dp).coerceIn(if (compactHeight) 82.dp else 128.dp, 268.dp)
+                hasPortraitStage -> (maxHeight - 470.dp).coerceIn(if (compactHeight) 110.dp else 185.dp, 340.dp)
                 compactHeight -> 22.dp
                 else -> 48.dp
             }
@@ -231,29 +233,21 @@ fun HomeScreen(
                     MirahGlassCard(
                         shape = RoundedCornerShape(JarvisRadii.pill),
                         elevation = 6.dp,
-                        contentPadding = 5.dp,
+                        contentPadding = 4.dp,
+                        accentBorder = palette.cyan.copy(alpha = if (palette.isDark) 0.55f else 0.42f),
                         onClick = onOpenProfile
                     ) {
                         Row(
-                            modifier = Modifier.padding(end = 10.dp),
+                            modifier = Modifier.padding(end = 13.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(9.dp)
                         ) {
-                            PersonaAvatarBadge(persona = selectedPersona, size = 36.dp)
-                            Column {
-                                MirahBrandTitle(
-                                    rawName = assistantAlias.ifBlank { formattedPersonaName },
-                                    fontSize = 15.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Text(
-                                    text = "$selectedVoice · ${sceneTheme.title}",
-                                    color = palette.secondary,
-                                    fontSize = 11.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
+                            PersonaAvatarBadge(persona = selectedPersona, size = 34.dp)
+                            MirahBrandTitle(
+                                rawName = assistantAlias.ifBlank { formattedPersonaName },
+                                fontSize = 17.sp,
+                                fontWeight = FontWeight.ExtraBold
+                            )
                         }
                     }
 
@@ -290,28 +284,28 @@ fun HomeScreen(
                         userName.isNotBlank() -> "Assalamu Alaikum, ${userName.trim()}."
                         else -> "Assalamu Alaikum! How can I help?"
                     }
-                    // Subtle glass backdrop ensures greeting stays readable over bright portraits
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(JarvisRadii.pill))
-                            .background(
-                                if (hasPortraitStage) Color(0x880B1D3B) else Color.Transparent
-                            )
-                            .padding(
-                                horizontal = if (hasPortraitStage) 14.dp else 4.dp,
-                                vertical = if (hasPortraitStage) 4.dp else 0.dp
-                            )
-                    ) {
-                        Text(
-                            text = greetingText,
-                            color = if (hasPortraitStage) Color.White else palette.primary,
-                            fontSize = if (hasPortraitStage) 15.sp else 21.sp,
-                            fontWeight = FontWeight.Bold,
-                            textAlign = TextAlign.Center,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
+                    // Clean floating greeting with soft shadow — no dark box covering Mirah's outfit!
+                    Text(
+                        text = greetingText,
+                        color = if (hasPortraitStage) Color.White else palette.primary,
+                        fontSize = if (hasPortraitStage) 17.sp else 21.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        style = androidx.compose.ui.text.TextStyle(
+                            shadow = if (hasPortraitStage) {
+                                Shadow(
+                                    color = Color(0xB8081730),
+                                    offset = Offset(0f, 2f),
+                                    blurRadius = 10f
+                                )
+                            } else {
+                                null
+                            }
+                        ),
+                        modifier = Modifier.padding(horizontal = 8.dp)
+                    )
 
                     // Prominent Dimensional Glass Voice Hero Button (positioned over hands/lap area)
                     MirahVoiceHeroButton(
@@ -364,21 +358,25 @@ fun HomeScreen(
                             enter = fadeIn(),
                             exit = fadeOut()
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(JarvisRadii.pill))
-                                    .background(if (hasPortraitStage) Color(0x700B1D3B) else Color.Transparent)
-                                    .padding(horizontal = 12.dp, vertical = 4.dp)
-                            ) {
-                                Text(
-                                    text = "Tap the mic to talk with ${assistantAlias.ifBlank { formattedPersonaName }}",
-                                    color = if (hasPortraitStage) Color(0xFFF0F9FF) else palette.secondary,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                            Text(
+                                text = "Tap the mic to talk with ${assistantAlias.ifBlank { formattedPersonaName }}",
+                                color = if (hasPortraitStage) Color(0xFFF8FAFC) else palette.secondary,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                style = androidx.compose.ui.text.TextStyle(
+                                    shadow = if (hasPortraitStage) {
+                                        Shadow(
+                                            color = Color(0xB0081730),
+                                            offset = Offset(0f, 1.5f),
+                                            blurRadius = 8f
+                                        )
+                                    } else {
+                                        null
+                                    }
                                 )
-                            }
+                            )
                         }
 
                         androidx.compose.animation.AnimatedVisibility(
@@ -412,12 +410,12 @@ fun HomeScreen(
 
                 // ── Bottom Luxury Glass Command Deck ──
                 Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 2.dp),
+                    verticalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
                     // Neural Core Preview Card
                     MirahGlassCard(
-                        contentPadding = 12.dp,
+                        contentPadding = 10.dp,
                         elevation = 6.dp,
                         accentBorder = palette.cyan.copy(alpha = if (palette.isDark) 0.45f else 0.35f),
                         onClick = onOpenNeuralBrain
@@ -537,9 +535,9 @@ private fun QuickDeckTile(
 ) {
     val palette = LocalJarvisPalette.current
     MirahGlassCard(
-        modifier = modifier.heightIn(min = 56.dp),
-        shape = RoundedCornerShape(15.dp),
-        contentPadding = 10.dp,
+        modifier = modifier.heightIn(min = 50.dp),
+        shape = RoundedCornerShape(14.dp),
+        contentPadding = 9.dp,
         elevation = 4.dp,
         accentBorder = accent.copy(alpha = if (palette.isDark) 0.35f else 0.25f),
         onClick = onClick

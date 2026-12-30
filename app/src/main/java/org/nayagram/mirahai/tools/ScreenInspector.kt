@@ -10,6 +10,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.view.accessibility.AccessibilityNodeInfo
+import android.view.WindowManager
 import android.view.accessibility.AccessibilityWindowInfo
 import com.google.gson.JsonArray
 import com.google.gson.JsonObject
@@ -255,9 +256,7 @@ class ScreenInspector(
         }
 
         val longPress = mode.equals("long_press", ignoreCase = true)
-        val dm = context.resources.displayMetrics
-        val sw = dm.widthPixels.coerceAtLeast(1).toFloat()
-        val sh = dm.heightPixels.coerceAtLeast(1).toFloat()
+        val (sw, sh) = getRealScreenSize()
         val tx = target.bounds.centerX().toFloat().takeIf { it > 0f }
         val ty = target.bounds.centerY().toFloat().takeIf { it > 0f }
         onCursorEvent?.invoke(
@@ -274,7 +273,21 @@ class ScreenInspector(
         )
         val outcome = performTap(service, target, longPress)
         return when (outcome) {
-            is TapOutcome.Failed -> errorJson("tap", outcome.errorCode, outcome.hint)
+            is TapOutcome.Failed -> {
+                onCursorEvent?.invoke(
+                    ActionCursorEvent(
+                        targetApp = current.appName,
+                        targetDescription = "Failed",
+                        actionType = if (longPress) "long_press" else "tap",
+                        state = CursorState.FAILED,
+                        screenX = tx,
+                        screenY = ty,
+                        normalizedX = (tx?.div(sw) ?: 0.5f).coerceIn(0.06f, 0.94f),
+                        normalizedY = (ty?.div(sh) ?: 0.5f).coerceIn(0.08f, 0.92f)
+                    )
+                )
+                errorJson("tap", outcome.errorCode, outcome.hint)
+            }
             TapOutcome.NodeActionApplied -> settleAndVerifyAction(
                 tool = "tap",
                 service = service,
@@ -344,7 +357,7 @@ class ScreenInspector(
             return errorJson("type_text", "blocked_text", "Typing passwords, PINs, OTPs, or payment card numbers is blocked.")
         }
 
-        val dm = context.resources.displayMetrics
+        val (sw, sh) = getRealScreenSize()
         val tx = target.bounds.centerX().toFloat().takeIf { it > 0f }
         val ty = target.bounds.centerY().toFloat().takeIf { it > 0f }
         onCursorEvent?.invoke(
@@ -355,8 +368,8 @@ class ScreenInspector(
                 state = CursorState.EXECUTING,
                 screenX = tx,
                 screenY = ty,
-                normalizedX = (tx?.div(dm.widthPixels.coerceAtLeast(1)) ?: 0.5f).coerceIn(0.06f, 0.94f),
-                normalizedY = (ty?.div(dm.heightPixels.coerceAtLeast(1)) ?: 0.5f).coerceIn(0.08f, 0.92f)
+                normalizedX = (tx?.div(sw) ?: 0.5f).coerceIn(0.06f, 0.94f),
+                normalizedY = (ty?.div(sh) ?: 0.5f).coerceIn(0.08f, 0.92f)
             )
         )
         val typeOutcome = runOnServiceThread(service) {
@@ -1370,6 +1383,27 @@ class ScreenInspector(
         if (node.isFocused) flags.add("focused")
         if (node.isSelected) flags.add("selected")
         return flags.joinToString(",")
+    }
+
+    /** Full physical display pixels matching AccessibilityNodeInfo.getBoundsInScreen(). */
+    private fun getRealScreenSize(): Pair<Float, Float> {
+        val wm = context.getSystemService(Context.WINDOW_SERVICE) as? WindowManager
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && wm != null) {
+            val bounds = runCatching { wm.currentWindowMetrics.bounds }.getOrNull()
+            if (bounds != null && bounds.width() > 0 && bounds.height() > 0) {
+                return bounds.width().toFloat() to bounds.height().toFloat()
+            }
+        }
+        if (wm != null) {
+            val dm = android.util.DisplayMetrics()
+            @Suppress("DEPRECATION")
+            runCatching { wm.defaultDisplay?.getRealMetrics(dm) }
+            if (dm.widthPixels > 0 && dm.heightPixels > 0) {
+                return dm.widthPixels.toFloat() to dm.heightPixels.toFloat()
+            }
+        }
+        val fallback = context.resources.displayMetrics
+        return fallback.widthPixels.coerceAtLeast(1).toFloat() to fallback.heightPixels.coerceAtLeast(1).toFloat()
     }
 
     private fun inferPosition(rect: Rect, screenW: Int, screenH: Int): String {
