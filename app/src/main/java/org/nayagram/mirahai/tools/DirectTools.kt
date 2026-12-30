@@ -25,6 +25,7 @@ import com.google.gson.JsonObject
 import kotlinx.coroutines.runBlocking
 import org.nayagram.mirahai.agent.TaskExecutionStatus
 import org.nayagram.mirahai.agent.VerifiedActionResult
+import org.nayagram.mirahai.intelligence.ScreenIntelligenceEngine
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
@@ -58,12 +59,22 @@ class DirectTools(
         val mainIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         val candidates = pm.queryIntentActivities(mainIntent, PackageManager.MATCH_ALL)
 
+        val queryLower = query.lowercase()
+        val isTelegramAlias = queryLower.contains("telegram") || query.contains("টেলিগ্রাম")
         val matched = candidates.firstOrNull { ri ->
             val label = ri.loadLabel(pm)?.toString().orEmpty()
             label.equals(query, ignoreCase = true)
         } ?: candidates.firstOrNull { ri ->
             val label = ri.loadLabel(pm)?.toString().orEmpty()
             label.contains(query, ignoreCase = true)
+        } ?: if (isTelegramAlias) {
+            candidates.firstOrNull { ri ->
+                val pkg = ri.activityInfo.packageName.orEmpty()
+                val label = ri.loadLabel(pm)?.toString().orEmpty()
+                ScreenIntelligenceEngine.isTelegramFamilyApp(pkg, label)
+            }
+        } else {
+            null
         } ?: return fail("open_app", "app_not_found", "No launcher app matching '$query'.")
 
         val pkg = matched.activityInfo.packageName
@@ -818,26 +829,35 @@ class DirectTools(
     /** Returns normalized-number -> display-name for up to 5 distinct numbers. */
     private fun resolveContactMatches(query: String): Map<String, String> {
         val matches = LinkedHashMap<String, String>()
-        val cursor = context.contentResolver.query(
-            ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
-            arrayOf(
-                ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
-                ContactsContract.CommonDataKinds.Phone.NUMBER
-            ),
-            "${ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME} LIKE ?",
-            arrayOf("%$query%"),
-            null
-        ) ?: return matches
+        val stripped = ScreenIntelligenceEngine.stripHonorifics(query)
+        val phonetic = ScreenIntelligenceEngine.toLatinPhonetic(stripped)
+        val terms = listOf(query.trim(), stripped, phonetic)
+            .filter { it.isNotBlank() }
+            .distinct()
+        for (term in terms) {
+            if (matches.size >= 5) break
+            val cursor = context.contentResolver.query(
+                ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                arrayOf(
+                    ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+                    ContactsContract.CommonDataKinds.Phone.NUMBER
+                ),
+                "${ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME} LIKE ?",
+                arrayOf("%$term%"),
+                null
+            ) ?: continue
 
-        cursor.use { c ->
-            while (c.moveToNext() && matches.size < 5) {
-                val displayName = c.getString(0)?.trim().orEmpty().ifBlank { query }
-                val rawNumber = c.getString(1)?.trim().orEmpty()
-                val normalized = rawNumber.filter { it.isDigit() || it == '+' }
-                if (normalized.isNotEmpty() && normalized !in matches) {
-                    matches[normalized] = displayName
+            cursor.use { c ->
+                while (c.moveToNext() && matches.size < 5) {
+                    val displayName = c.getString(0)?.trim().orEmpty().ifBlank { term }
+                    val rawNumber = c.getString(1)?.trim().orEmpty()
+                    val normalized = rawNumber.filter { it.isDigit() || it == '+' }
+                    if (normalized.isNotEmpty() && normalized !in matches) {
+                        matches[normalized] = displayName
+                    }
                 }
             }
+            if (matches.isNotEmpty()) break
         }
         return matches
     }

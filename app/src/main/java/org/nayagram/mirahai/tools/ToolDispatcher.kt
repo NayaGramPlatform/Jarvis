@@ -10,6 +10,8 @@ import org.nayagram.mirahai.data.JarvisConstants
 import org.nayagram.mirahai.data.ActivityCategory
 import org.nayagram.mirahai.cursor.ActionCursorEvent
 import org.nayagram.mirahai.cursor.CursorState
+import org.nayagram.mirahai.intelligence.ScreenIntelligenceEngine
+import org.nayagram.mirahai.intelligence.TaskContextManager
 import org.nayagram.mirahai.data.ActivityStatus
 import org.nayagram.mirahai.data.JarvisPreferences
 import java.util.ArrayDeque
@@ -53,6 +55,7 @@ class ToolDispatcher(
     )
     private val executor = Executors.newSingleThreadExecutor()
     private val dedupLedger = ActionDeduplicationLedger()
+    private val taskContextManager = TaskContextManager()
 
     private val cancelled = AtomicBoolean(false)
     private val activeFuture = AtomicReference<Future<JsonObject>?>(null)
@@ -85,6 +88,7 @@ class ToolDispatcher(
         partialSteps = 0
         dedupLedger.clear(rotateKey = true)
         directTools.resetTaskState()
+        taskContextManager.clear()
     }
 
     fun cancel() {
@@ -106,6 +110,7 @@ class ToolDispatcher(
         val argMap = args.entrySet().associate { (k, v) ->
             k to (if (v.isJsonNull) "" else runCatching { v.asString }.getOrDefault(v.toString()))
         }
+        taskContextManager.clearExpired()
         val confirmRoutine = prefs.isConfirmRoutineActionsEnabled()
         val allowVoiceSend = prefs.isHandsFreeSendEnabled()
         val isConsequential = ToolRiskClassifier.requiresTrustedApproval(name)
@@ -238,6 +243,22 @@ class ToolDispatcher(
             dedupLedger.record(dedupDigest, name, dispatched = true, status = status)
         }
 
+        if (name in setOf("inspect_screen", "scroll", "tap", "type_text", "wait")) {
+            screenInspector.currentScreenContext()?.let { ctx ->
+                if (taskContextManager.current() == null) {
+                    taskContextManager.startTask(
+                        originalRequest = formatToolTitle(name),
+                        targetApp = ctx.foregroundApp,
+                        currentAction = name
+                    )
+                }
+                taskContextManager.updateScreen(ctx)
+                val summary = taskContextManager.summaryForPrompt()
+                if (summary.isNotBlank()) {
+                    result.addProperty("task_context", summary)
+                }
+            }
+        }
         return recordAndReturn(name, result, trackOutcome = name != "task_done" && isConsequential)
     }
 
@@ -273,7 +294,15 @@ class ToolDispatcher(
             "press_key" -> screenInspector.pressKey(args.str("key"))
             "wait" -> screenInspector.waitAndInspect(args.long("ms", 800L))
 
-            "open_app" -> directTools.openApp(args.str("app_name"))
+            "open_app" -> {
+                val app = args.str("app_name")
+                taskContextManager.startTask(
+                    originalRequest = "Open $app",
+                    targetApp = app,
+                    currentAction = "open_app"
+                )
+                directTools.openApp(app)
+            }
             "open_url" -> directTools.openUrl(args.str("url"))
             "play_media" -> directTools.playMedia(
                 query = args.str("query"),
@@ -302,7 +331,30 @@ class ToolDispatcher(
                 userConfirmed = trustedApproved, // True only after consumed OneShotApprovalGate UI decision.
                 allowHandsFreeDraft = allowHandsFreeDraft
             )
-            "lookup_contact" -> directTools.lookupContact(args.str("query"))
+            "lookup_contact" -> {
+                val query = args.str("query")
+                val res = directTools.lookupContact(query)
+                val matchCount = res.get("match_count")?.takeIf { !it.isJsonNull }?.let { runCatching { it.asString.toIntOrNull() }.getOrNull() } ?: -1
+                val curCtx = screenInspector.currentScreenContext()
+                if (matchCount == 0 && curCtx != null && ScreenIntelligenceEngine.isMessagingApp(curCtx.packageName, curCtx.foregroundApp)) {
+                    val onScreen = ScreenIntelligenceEngine.resolveVisibleRecipient(curCtx, query)
+                    if (onScreen.status == ScreenIntelligenceEngine.ResolutionStatus.RESOLVED && onScreen.candidate != null) {
+                        res.addProperty("on_screen_match_index", onScreen.candidate.index)
+                        res.addProperty("on_screen_match_name", onScreen.candidate.displayName)
+                        res.addProperty(
+                            "verification_note",
+                            "No phonebook contact matched '$query', BUT visible chat row [${onScreen.candidate.index}] '${onScreen.candidate.displayName}' IS ON SCREEN in ${curCtx.foregroundApp}. Tap that row instead of asking for a phone number!"
+                        )
+                    } else if (onScreen.status == ScreenIntelligenceEngine.ResolutionStatus.AMBIGUOUS) {
+                        val names = onScreen.alternatives.joinToString(", ") { it.displayName }
+                        res.addProperty(
+                            "verification_note",
+                            "Multiple matching chats are visible on screen ($names). Ask the user which one."
+                        )
+                    }
+                }
+                res
+            }
             "search_web" -> directTools.searchWeb(
                 query = args.str("query"),
                 engine = args.str("engine", "google")
