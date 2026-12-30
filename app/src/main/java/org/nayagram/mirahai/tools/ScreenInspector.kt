@@ -14,6 +14,7 @@ import android.view.accessibility.AccessibilityWindowInfo
 import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import org.nayagram.mirahai.intelligence.ScreenIntelligenceEngine
+import org.nayagram.mirahai.intelligence.TaskOrchestrator
 import org.nayagram.mirahai.agent.TaskExecutionStatus
 import org.nayagram.mirahai.agent.VerifiedActionResult
 import org.nayagram.mirahai.cursor.ActionCursorEvent
@@ -230,16 +231,19 @@ class ScreenInspector(
             lastSnapshot = null
             return errorJson("tap", "blocked_app", "Sensitive app is blocked.")
         }
-        if (current.signature != prev.signature) {
-            lastSnapshot = current
-            return errorJson("tap", "stale_screen", "Screen changed since last inspect; read the new list.")
-        }
-
-        val target = prev.elements.getOrNull(number - 1)
+        val prevTarget = prev.elements.getOrNull(number - 1)
             ?: return errorJson("tap", "stale_screen", "Element [$number] does not exist.")
 
-        if (!labelsMatch(target.label, label)) {
-            return errorJson("tap", "label_mismatch", "Element [$number] is '${target.label}', not '$label'.")
+        if (!labelsMatch(prevTarget.label, label)) {
+            return errorJson("tap", "label_mismatch", "Element [$number] is '${prevTarget.label}', not '$label'.")
+        }
+
+        val target = if (current.signature != prev.signature) {
+            val rebound = resolveLiveTarget(prev, current, number, label)
+            lastSnapshot = current
+            rebound ?: return errorJson("tap", "stale_screen", "Screen changed since last inspect; read the new list.")
+        } else {
+            prevTarget
         }
 
         if (BlockedApps.isRiskyTapLabel(target.label, includeSendLabels = !allowVoiceSendTaps) && !userConfirmed) {
@@ -321,16 +325,19 @@ class ScreenInspector(
             lastSnapshot = null
             return errorJson("type_text", "blocked_app", "Sensitive app is blocked.")
         }
-        if (current.signature != prev.signature) {
-            lastSnapshot = current
-            return errorJson("type_text", "stale_screen", "Screen changed since last inspect.")
-        }
-
-        val target = prev.elements.getOrNull(number - 1)
+        val prevTarget = prev.elements.getOrNull(number - 1)
             ?: return errorJson("type_text", "stale_screen", "Element [$number] does not exist.")
 
-        if (!labelsMatch(target.label, label)) {
-            return errorJson("type_text", "label_mismatch", "Element [$number] is '${target.label}', not '$label'.")
+        if (!labelsMatch(prevTarget.label, label)) {
+            return errorJson("type_text", "label_mismatch", "Element [$number] is '${prevTarget.label}', not '$label'.")
+        }
+
+        val target = if (current.signature != prev.signature) {
+            val rebound = resolveLiveTarget(prev, current, number, label)
+            lastSnapshot = current
+            rebound ?: return errorJson("type_text", "stale_screen", "Screen changed since last inspect.")
+        } else {
+            prevTarget
         }
 
         if (BlockedApps.isSensitiveTextInput(target.isPassword, target.label, text)) {
@@ -1293,7 +1300,8 @@ class ScreenInspector(
         val digest = MessageDigest.getInstance("SHA-256")
         digest.update("$pkg|$title|$keyboardOpen|$hasProgressBar|$scrollableAbove|$scrollableBelow".toByteArray())
         for (el in elements.take(MAX_ELEMENTS)) {
-            val line = "|${el.role}:${el.label}:${el.bounds.left / 16},${el.bounds.top / 16},${el.bounds.right / 16},${el.bounds.bottom / 16}" +
+            val stableLabel = TaskOrchestrator.normalizeVolatileLabel(el.label)
+            val line = "|${el.role}:$stableLabel:${el.bounds.left / 16},${el.bounds.top / 16},${el.bounds.right / 16},${el.bounds.bottom / 16}" +
                 ":c=${el.isChecked},e=${el.isEnabled},f=${el.isFocused},ed=${el.isEditable}"
             digest.update(line.toByteArray())
         }
@@ -1302,6 +1310,36 @@ class ScreenInspector(
 
     private fun labelsMatch(expected: String, provided: String): Boolean {
         return expected.trim().equals(provided.trim(), ignoreCase = true)
+    }
+
+    /**
+     * Revalidates a previously inspected target when the full-screen signature
+     * drifted (for example, while a YouTube video timer ticks in the background).
+     * Returns the fresh live [InspectedElement] only when package, role, label,
+     * enabled/editable flags, and approximate bounds remain uniquely valid.
+     */
+    private fun resolveLiveTarget(
+        prev: ScreenSnapshot,
+        current: ScreenSnapshot,
+        number: Int,
+        label: String
+    ): InspectedElement? {
+        val oldEl = prev.elements.getOrNull(number - 1) ?: return null
+        if (!labelsMatch(oldEl.label, label)) return null
+        if (current.signature == prev.signature) {
+            return current.elements.getOrNull(number - 1) ?: oldEl
+        }
+        if (current.packageName != prev.packageName) return null
+        val curSummaries = current.screenContext?.visibleElements ?: return null
+        val rebound = TaskOrchestrator.rebindTargetIfStable(
+            prevRole = oldEl.role,
+            prevLabel = oldEl.label,
+            prevCenterY = oldEl.bounds.centerY(),
+            prevEditable = oldEl.isEditable,
+            prevPassword = oldEl.isPassword,
+            currentElements = curSummaries
+        ) ?: return null
+        return current.elements.getOrNull(rebound.index - 1)
     }
 
     private fun inferRole(

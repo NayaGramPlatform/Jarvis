@@ -12,6 +12,7 @@ import org.nayagram.mirahai.cursor.ActionCursorEvent
 import org.nayagram.mirahai.cursor.CursorState
 import org.nayagram.mirahai.intelligence.ScreenIntelligenceEngine
 import org.nayagram.mirahai.intelligence.TaskContextManager
+import org.nayagram.mirahai.intelligence.TaskOrchestrator
 import org.nayagram.mirahai.data.ActivityStatus
 import org.nayagram.mirahai.data.JarvisPreferences
 import java.util.ArrayDeque
@@ -56,6 +57,7 @@ class ToolDispatcher(
     private val executor = Executors.newSingleThreadExecutor()
     private val dedupLedger = ActionDeduplicationLedger()
     private val taskContextManager = TaskContextManager()
+    private val taskOrchestrator = TaskOrchestrator()
 
     private val cancelled = AtomicBoolean(false)
     private val activeFuture = AtomicReference<Future<JsonObject>?>(null)
@@ -89,10 +91,12 @@ class ToolDispatcher(
         dedupLedger.clear(rotateKey = true)
         directTools.resetTaskState()
         taskContextManager.clear()
+        taskOrchestrator.clear()
     }
 
     fun cancel() {
         cancelled.set(true)
+        taskOrchestrator.cancel("Cancelled by user.")
         // Best-effort interruption of the currently executing tool. Tools must
         // still validate cancellation around their own Android side effects.
         activeFuture.getAndSet(null)?.cancel(true)
@@ -253,6 +257,32 @@ class ToolDispatcher(
                     )
                 }
                 taskContextManager.updateScreen(ctx)
+                if (taskOrchestrator.current() == null) {
+                    val inferredIntent = when {
+                        ScreenIntelligenceEngine.isCommentContext(ctx) -> TaskOrchestrator.IntentKind.COMMENT_ON_CURRENT_VIDEO
+                        ScreenIntelligenceEngine.isMessagingApp(ctx.packageName, ctx.foregroundApp) -> TaskOrchestrator.IntentKind.SEND_MESSAGE
+                        ScreenIntelligenceEngine.isVideoApp(ctx.packageName, ctx.foregroundApp) -> TaskOrchestrator.IntentKind.PLAY_SCREEN_VIDEO
+                        else -> TaskOrchestrator.IntentKind.GENERIC_MULTI_STEP
+                    }
+                    taskOrchestrator.startTask(
+                        request = formatToolTitle(name),
+                        persona = prefs.getPersona(),
+                        targetApp = ctx.foregroundApp,
+                        explicitIntent = inferredIntent
+                    )
+                }
+                if (name == "scroll") {
+                    taskOrchestrator.recordScroll()
+                }
+                taskOrchestrator.recordObservation(ctx, screenInspector.currentSnapshotSignature())
+                taskOrchestrator.current()?.let { curTask ->
+                    result.addProperty("task_state", curTask.state.name)
+                    result.addProperty("task_intent", curTask.intent.name)
+                }
+                val hint = taskOrchestrator.buildGuidanceHint(ctx)
+                if (hint.isNotBlank()) {
+                    result.addProperty("orchestration_hint", hint)
+                }
                 val summary = taskContextManager.summaryForPrompt()
                 if (summary.isNotBlank()) {
                     result.addProperty("task_context", summary)
@@ -300,6 +330,12 @@ class ToolDispatcher(
                     originalRequest = "Open $app",
                     targetApp = app,
                     currentAction = "open_app"
+                )
+                taskOrchestrator.startTask(
+                    request = "Open $app",
+                    persona = prefs.getPersona(),
+                    targetApp = app,
+                    explicitIntent = TaskOrchestrator.IntentKind.OPEN_APP
                 )
                 directTools.openApp(app)
             }
