@@ -231,7 +231,7 @@ object ScreenIntelligenceEngine {
         "search", "cast", "create", "all", "related", "for you", "new to you",
         "live", "music", "gaming", "share", "download", "clip", "save", "remix",
         "subscribe", "subscribed", "like", "dislike", "more", "navigate up",
-        "back", "close", "dismiss", "pause", "play", "next", "previous",
+        "back", "close", "dismiss", "pause", "pause video", "play", "play video", "like this video", "dislike this video", "next", "previous",
         "expand", "minimize", "mute", "unmute", "captions", "settings", "auto",
         "comments", "comment", "add a comment...", "add a comment", "top", "newest",
         "reply", "replies", "show more", "send", "post", "(no label)"
@@ -470,9 +470,12 @@ object ScreenIntelligenceEngine {
         }
 
         val labelsLower = elements.map { it.label.lowercase(Locale.US) }
-        val hasCommentsPanel = labelsLower.any {
-            it == "comments" || it.startsWith("comments ") || it.contains("add a comment") ||
-                it.contains("মন্তব্য যোগ") || it.contains("কমেন্ট")
+        val hasCommentsPanel = elements.any { el ->
+            val l = el.label.lowercase(Locale.US)
+            el.isEditable && (l.contains("comment") || l.contains("মন্তব্য") || l.contains("কমেন্ট"))
+        } || labelsLower.any {
+            it.contains("add a comment") || it.contains("মন্তব্য যোগ") || it.contains("close comments") ||
+                it.contains("sort comments")
         }
         val hasPlayButton = labelsLower.any { it == "play" || it == "play video" || it.contains("চালু") }
         val hasPauseButton = labelsLower.any { it == "pause" || it == "pause video" || it.contains("বিরতি") }
