@@ -1,6 +1,6 @@
 # Mirah AI — Implementation Status
 
-Current source version: `1.5.0` (`versionCode = 16`)
+Current release baseline: `v1.12.0` (`versionCode = 27`, commit `f3667298f390b039a36ceee9754b13e7fc8b1a27`) + Phase 17 maintenance updates
 Package ID: `org.nayagram.mirahai`
 Target branch: `JMasterT`
 
@@ -77,3 +77,20 @@ Target branch: `JMasterT`
 - **Safety Preserved**: Live phone calls (`call_contact`), payments, transfers, deletes, orders, and unknown tools always require explicit confirmation; users can enable Strict Mode anytime in Security Center.
 - **One-Time Policy Migration (`JarvisPreferences`)**: Ensures existing upgraded installs switch out of stuck legacy Strict Mode defaults automatically.
 - **Activity Panel Status Fix (`ToolDispatcher.kt`)**: `VERIFICATION_REQUIRED` intents (like opening YouTube) now display as calm `Info — dispatched — check screen` instead of scary red `Failed — verification required`.
+
+
+## Phases 13–15 (`v1.11.0` → `v1.12.0`, `versionCode = 26` → `27`)
+- **Phase 13 (`v1.11.0`, `versionCode = 26`)**: Unified `VoiceSessionManager` with live subtitles, balanced 3-button Home dock (`Chat · Voice · Camera`), CameraX single-capture Vision (`CameraVisionScreen.kt`, `CameraVisionPolicy.kt`), manual cursor takeover (`CursorControlEngine.kt`), and 11-section `SettingsScreen.kt`.
+- **Phase 14 (`v1.12.0`, `versionCode = 27`)**: Native integrated AI Browser (`AiBrowserScreen.kt`, `AiBrowserEngine.kt`, `BrowserSecurityPolicy.kt`, `BrowserStorage.kt`, `WebActionRegistry.kt`) with per-tab `WebView` pool, Safe Browsing, zero `@JavascriptInterface` bridges, strict SSL cancellation, cookie/cache/history clearing, and confirmation strips for external links and downloads.
+- **Phase 15 (`v1.12.0`, `versionCode = 27`)**: `UnifiedAgentEngine.kt` cross-modal coordinator linking screen, browser, and camera observations with freshness validation in `ToolDispatcher.kt`, `BROWSER`/`CAMERA` activity timeline categories with secret scrubbing, audio focus yield fix (`AudioSessionRouter.kt`), CameraX disposal race guard, and `Phase14BrowserTest` / `Phase15UnifiedAgentTest`.
+
+## Phase 17 — Maintenance & Lifecycle Integration (on `v1.12.0` baseline)
+- **Connectivity Monitor (`NetworkConnectivityMonitor.kt`, `AndroidManifest.xml`, `JarvisController.kt`, `MainActivity.kt`)**: Added install-time `ACCESS_NETWORK_STATE` permission and idempotent `ConnectivityManager.NetworkCallback` bridge reporting validated network changes to `UnifiedAgentEngine.onNetworkChanged(available)`, registered in `MainActivity.onCreate()` and unregistered in `onDestroy()`. *Automated-test / CI verified (live network toggling requires physical-device testing).*
+- **Browser Form Confirmation UI (`AiBrowserScreen.kt`, `AiBrowserEngine.kt`)**: Rendered a `ConfirmationStrip` for `uiState.pendingFormConfirmation` with strict `BrowserSecurityPolicy.classifyNavigation()` validation before navigating, plus `form_confirm` / `form_cleared` observer events. *Automated-test / CI verified (live WebView confirmation display requires physical-device testing).*
+- **Unified Agent Lifecycle Wiring (`JarvisController.kt`, `ToolDispatcher.kt`, `CameraVisionScreen.kt`, `Phase17MaintenanceTest.kt`)**: Wired `beginTask()` and `transitionStage()` across voice (`CONNECTING`/`LISTENING`/`THINKING`/`SPEAKING`/`ERROR`/`DISCONNECTED`), browser (`navigate`/`loaded`/`error`/`form_confirm`/`form_cleared`/`Reading webpage`/`Webpage summary ready`), camera (`permission`/`Analyzing`/`completed`/error), and `ToolDispatcher` (`browser_action`, screen tools, `task_done`), respecting `PAUSED_USER_CONTROL`, `CANCELLED`, and `NETWORK_INTERRUPTED` locks. *Automated-test / CI verified (live end-to-end flows require physical-device testing).*
+- **Documentation Sync (`README.md`, `docs/IMPLEMENTATION-STATUS.md`)**: Updated baseline version, architecture overview, and automated vs physical-device verification boundary.
+- **R8 Mapping File Policy (`.github/workflows/android-release.yml`)**: Documented that `MirahAI-<tag>-mapping.txt` is hashed into `release-checksums.sha256` and archived strictly inside the 30-day CI workflow artifact (`mirah-ai-release-<tag>`), intentionally omitted from public GitHub Release assets.
+
+## Verification Boundary Reminder
+- **Automated-test / CI verified** never implies physical-device pass.
+- Physical-device QA remains pending for microphone/Bluetooth routing, storytelling prosody, CameraX OEM behavior, Accessibility overlay cursor alignment, live WebView interactions, and real network-callback transitions.

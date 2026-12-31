@@ -60,13 +60,60 @@ class JarvisController private constructor(context: Context) {
     val cursorControlState: StateFlow<org.nayagram.mirahai.cursor.CursorControlEngine.CursorControlState> =
         cursorControlEngine.stateFlow
     val unifiedAgentEngine = org.nayagram.mirahai.agent.UnifiedAgentEngine()
+    private val networkMonitor = org.nayagram.mirahai.agent.NetworkConnectivityMonitor(appContext) { available ->
+        unifiedAgentEngine.onNetworkChanged(available)
+        refreshNeuralCoreState()
+    }
     val browserStorage = org.nayagram.mirahai.browser.BrowserStorage(appContext)
     val browserEngine: org.nayagram.mirahai.browser.AiBrowserEngine = org.nayagram.mirahai.browser.AiBrowserEngine(
         onStateObserver = { event, detail, tabId ->
             when (event) {
-                "navigate" -> activityStore.record(ActivityCategory.BROWSER, ActivityStatus.STARTED, "Opening website", detail)
-                "loaded" -> activityStore.record(ActivityCategory.BROWSER, ActivityStatus.COMPLETED, "Loaded webpage", detail)
-                "error" -> activityStore.record(ActivityCategory.BROWSER, ActivityStatus.FAILED, "Browser error", detail)
+                "navigate" -> {
+                    unifiedAgentEngine.beginTask(
+                        request = "Open $detail",
+                        modality = org.nayagram.mirahai.agent.UnifiedAgentEngine.Modality.BROWSER,
+                        persona = prefs.getPersona(),
+                        allowDuplicate = true
+                    )
+                    transitionUnifiedStageIfAllowed(
+                        org.nayagram.mirahai.agent.UnifiedAgentEngine.LifecycleStage.EXECUTE,
+                        "Loading $detail"
+                    )
+                    activityStore.record(ActivityCategory.BROWSER, ActivityStatus.STARTED, "Opening website", detail)
+                }
+                "loaded" -> {
+                    transitionUnifiedStageIfAllowed(
+                        org.nayagram.mirahai.agent.UnifiedAgentEngine.LifecycleStage.COMPLETED,
+                        "Loaded $detail",
+                        requiredModality = org.nayagram.mirahai.agent.UnifiedAgentEngine.Modality.BROWSER
+                    )
+                    activityStore.record(ActivityCategory.BROWSER, ActivityStatus.COMPLETED, "Loaded webpage", detail)
+                }
+                "error" -> {
+                    transitionUnifiedStageIfAllowed(
+                        org.nayagram.mirahai.agent.UnifiedAgentEngine.LifecycleStage.FAILED,
+                        detail,
+                        requiredModality = org.nayagram.mirahai.agent.UnifiedAgentEngine.Modality.BROWSER
+                    )
+                    activityStore.record(ActivityCategory.BROWSER, ActivityStatus.FAILED, "Browser error", detail)
+                }
+                "form_confirm" -> {
+                    unifiedAgentEngine.transitionStage(
+                        org.nayagram.mirahai.agent.UnifiedAgentEngine.LifecycleStage.WAITING_CONFIRMATION,
+                        "Confirm form action: $detail"
+                    )
+                    activityStore.record(ActivityCategory.BROWSER, ActivityStatus.INFO, "Form confirmation required", detail)
+                }
+                "form_cleared" -> {
+                    if (unifiedAgentEngine.stateFlow.value.stage ==
+                        org.nayagram.mirahai.agent.UnifiedAgentEngine.LifecycleStage.WAITING_CONFIRMATION
+                    ) {
+                        unifiedAgentEngine.transitionStage(
+                            org.nayagram.mirahai.agent.UnifiedAgentEngine.LifecycleStage.OBSERVE,
+                            detail
+                        )
+                    }
+                }
                 "takeover" -> {
                     unifiedAgentEngine.onUserTakeover(detail)
                     activityStore.record(ActivityCategory.BROWSER, ActivityStatus.INFO, "Manual browser control", detail)
@@ -240,6 +287,30 @@ class JarvisController private constructor(context: Context) {
     @Volatile
     private var appInForeground: Boolean = true
 
+    fun startNetworkMonitoring() {
+        networkMonitor.start()
+    }
+
+    fun stopNetworkMonitoring() {
+        networkMonitor.stop()
+    }
+
+    private fun transitionUnifiedStageIfAllowed(
+        stage: org.nayagram.mirahai.agent.UnifiedAgentEngine.LifecycleStage,
+        message: String,
+        requiredModality: org.nayagram.mirahai.agent.UnifiedAgentEngine.Modality? = null
+    ) {
+        val snap = unifiedAgentEngine.stateFlow.value
+        if (requiredModality != null && snap.activeModality != requiredModality) return
+        val lockedStages = setOf(
+            org.nayagram.mirahai.agent.UnifiedAgentEngine.LifecycleStage.PAUSED_USER_CONTROL,
+            org.nayagram.mirahai.agent.UnifiedAgentEngine.LifecycleStage.CANCELLED,
+            org.nayagram.mirahai.agent.UnifiedAgentEngine.LifecycleStage.NETWORK_INTERRUPTED
+        )
+        if (snap.stage in lockedStages) return
+        unifiedAgentEngine.transitionStage(stage, message)
+    }
+
     fun setAppInForeground(inForeground: Boolean) {
         appInForeground = inForeground
         if (inForeground) {
@@ -253,6 +324,61 @@ class JarvisController private constructor(context: Context) {
     }
 
     fun recordCameraActivity(title: String, detail: String, isError: Boolean) {
+        when (title) {
+            "Camera permission needed" -> {
+                unifiedAgentEngine.beginTask(
+                    request = "Camera vision",
+                    modality = org.nayagram.mirahai.agent.UnifiedAgentEngine.Modality.CAMERA,
+                    persona = prefs.getPersona(),
+                    allowDuplicate = true
+                )
+                unifiedAgentEngine.transitionStage(
+                    org.nayagram.mirahai.agent.UnifiedAgentEngine.LifecycleStage.WAITING_PERMISSION,
+                    detail
+                )
+            }
+            "Camera permission granted" -> {
+                if (unifiedAgentEngine.stateFlow.value.stage ==
+                    org.nayagram.mirahai.agent.UnifiedAgentEngine.LifecycleStage.WAITING_PERMISSION
+                ) {
+                    unifiedAgentEngine.transitionStage(
+                        org.nayagram.mirahai.agent.UnifiedAgentEngine.LifecycleStage.OBSERVE,
+                        detail
+                    )
+                }
+            }
+            "Analyzing camera image" -> {
+                unifiedAgentEngine.beginTask(
+                    request = "Analyze camera snapshot",
+                    modality = org.nayagram.mirahai.agent.UnifiedAgentEngine.Modality.CAMERA,
+                    persona = prefs.getPersona(),
+                    allowDuplicate = true
+                )
+                transitionUnifiedStageIfAllowed(
+                    org.nayagram.mirahai.agent.UnifiedAgentEngine.LifecycleStage.EXECUTE,
+                    detail
+                )
+            }
+            "Camera analysis completed" -> {
+                transitionUnifiedStageIfAllowed(
+                    org.nayagram.mirahai.agent.UnifiedAgentEngine.LifecycleStage.VERIFY,
+                    "Camera summary ready",
+                    requiredModality = org.nayagram.mirahai.agent.UnifiedAgentEngine.Modality.CAMERA
+                )
+                transitionUnifiedStageIfAllowed(
+                    org.nayagram.mirahai.agent.UnifiedAgentEngine.LifecycleStage.COMPLETED,
+                    title,
+                    requiredModality = org.nayagram.mirahai.agent.UnifiedAgentEngine.Modality.CAMERA
+                )
+            }
+            else -> if (isError) {
+                transitionUnifiedStageIfAllowed(
+                    org.nayagram.mirahai.agent.UnifiedAgentEngine.LifecycleStage.FAILED,
+                    detail,
+                    requiredModality = org.nayagram.mirahai.agent.UnifiedAgentEngine.Modality.CAMERA
+                )
+            }
+        }
         activityStore.record(
             ActivityCategory.CAMERA,
             if (isError) ActivityStatus.FAILED else ActivityStatus.INFO,
@@ -266,6 +392,42 @@ class JarvisController private constructor(context: Context) {
     }
 
     fun recordBrowserActivity(title: String, detail: String, isError: Boolean) {
+        when (title) {
+            "Reading webpage" -> {
+                unifiedAgentEngine.beginTask(
+                    request = "Summarize $detail",
+                    modality = org.nayagram.mirahai.agent.UnifiedAgentEngine.Modality.BROWSER,
+                    persona = prefs.getPersona(),
+                    allowDuplicate = true
+                )
+                transitionUnifiedStageIfAllowed(
+                    org.nayagram.mirahai.agent.UnifiedAgentEngine.LifecycleStage.OBSERVE,
+                    "Reading $detail"
+                )
+            }
+            "Webpage summary ready" -> {
+                transitionUnifiedStageIfAllowed(
+                    org.nayagram.mirahai.agent.UnifiedAgentEngine.LifecycleStage.VERIFY,
+                    "Webpage summary ready",
+                    requiredModality = org.nayagram.mirahai.agent.UnifiedAgentEngine.Modality.BROWSER
+                )
+                transitionUnifiedStageIfAllowed(
+                    org.nayagram.mirahai.agent.UnifiedAgentEngine.LifecycleStage.COMPLETED,
+                    "Summary ready: $detail",
+                    requiredModality = org.nayagram.mirahai.agent.UnifiedAgentEngine.Modality.BROWSER
+                )
+            }
+            "Form action cancelled" -> {
+                unifiedAgentEngine.cancelActiveTask("Form action cancelled")
+            }
+            else -> if (isError) {
+                transitionUnifiedStageIfAllowed(
+                    org.nayagram.mirahai.agent.UnifiedAgentEngine.LifecycleStage.FAILED,
+                    detail,
+                    requiredModality = org.nayagram.mirahai.agent.UnifiedAgentEngine.Modality.BROWSER
+                )
+            }
+        }
         activityStore.record(
             ActivityCategory.BROWSER,
             if (isError) ActivityStatus.FAILED else ActivityStatus.INFO,
@@ -558,6 +720,12 @@ class JarvisController private constructor(context: Context) {
 
     private fun startLiveSessionInternal() {
         if (activeSession != null) return
+        unifiedAgentEngine.beginTask(
+            request = "Live voice session",
+            modality = org.nayagram.mirahai.agent.UnifiedAgentEngine.Modality.VOICE,
+            persona = prefs.getPersona(),
+            allowDuplicate = true
+        )
         val session = LiveVoiceSession(
             context = appContext,
             prefs = prefs,
@@ -596,16 +764,37 @@ class JarvisController private constructor(context: Context) {
                 )
                 soundEngine.setLiveVoiceBusy(state == LiveVoiceState.LISTENING || state == LiveVoiceState.SPEAKING)
                 when (state) {
-                    LiveVoiceState.CONNECTING -> voiceSessionManager.setDiagnosticState(
-                        org.nayagram.mirahai.voice.VoiceSessionManager.VoiceDiagnosticState.RECOVERING,
-                        "Connecting voice…"
-                    )
-                    LiveVoiceState.LISTENING -> voiceSessionManager.setDiagnosticState(
-                        org.nayagram.mirahai.voice.VoiceSessionManager.VoiceDiagnosticState.LISTENING
-                    )
-                    LiveVoiceState.THINKING -> voiceSessionManager.setDiagnosticState(
-                        org.nayagram.mirahai.voice.VoiceSessionManager.VoiceDiagnosticState.PROCESSING
-                    )
+                    LiveVoiceState.CONNECTING -> {
+                        voiceSessionManager.setDiagnosticState(
+                            org.nayagram.mirahai.voice.VoiceSessionManager.VoiceDiagnosticState.RECOVERING,
+                            "Connecting voice…"
+                        )
+                        transitionUnifiedStageIfAllowed(
+                            org.nayagram.mirahai.agent.UnifiedAgentEngine.LifecycleStage.OBSERVE,
+                            "Connecting voice session",
+                            requiredModality = org.nayagram.mirahai.agent.UnifiedAgentEngine.Modality.VOICE
+                        )
+                    }
+                    LiveVoiceState.LISTENING -> {
+                        voiceSessionManager.setDiagnosticState(
+                            org.nayagram.mirahai.voice.VoiceSessionManager.VoiceDiagnosticState.LISTENING
+                        )
+                        transitionUnifiedStageIfAllowed(
+                            org.nayagram.mirahai.agent.UnifiedAgentEngine.LifecycleStage.OBSERVE,
+                            "Listening for voice command",
+                            requiredModality = org.nayagram.mirahai.agent.UnifiedAgentEngine.Modality.VOICE
+                        )
+                    }
+                    LiveVoiceState.THINKING -> {
+                        voiceSessionManager.setDiagnosticState(
+                            org.nayagram.mirahai.voice.VoiceSessionManager.VoiceDiagnosticState.PROCESSING
+                        )
+                        transitionUnifiedStageIfAllowed(
+                            org.nayagram.mirahai.agent.UnifiedAgentEngine.LifecycleStage.PLAN,
+                            "Understanding voice request",
+                            requiredModality = org.nayagram.mirahai.agent.UnifiedAgentEngine.Modality.VOICE
+                        )
+                    }
                     LiveVoiceState.SPEAKING -> {
                         if (voiceSessionManager.stateFlow.value.diagnosticState !=
                             org.nayagram.mirahai.voice.VoiceSessionManager.VoiceDiagnosticState.SPEAKING
@@ -615,6 +804,11 @@ class JarvisController private constructor(context: Context) {
                                 persona = prefs.getPersona()
                             )
                         }
+                        transitionUnifiedStageIfAllowed(
+                            org.nayagram.mirahai.agent.UnifiedAgentEngine.LifecycleStage.EXECUTE,
+                            "Responding by voice",
+                            requiredModality = org.nayagram.mirahai.agent.UnifiedAgentEngine.Modality.VOICE
+                        )
                     }
                     LiveVoiceState.ERROR -> {
                         if (voiceSessionManager.stateFlow.value.diagnosticState !=
@@ -624,9 +818,21 @@ class JarvisController private constructor(context: Context) {
                                 org.nayagram.mirahai.voice.VoiceSessionManager.VoiceDiagnosticState.FAILED
                             )
                         }
+                        transitionUnifiedStageIfAllowed(
+                            org.nayagram.mirahai.agent.UnifiedAgentEngine.LifecycleStage.FAILED,
+                            "Voice session interrupted",
+                            requiredModality = org.nayagram.mirahai.agent.UnifiedAgentEngine.Modality.VOICE
+                        )
                     }
                     LiveVoiceState.DISCONNECTED -> {
-                        if (previous.isSessionActive()) voiceSessionManager.clearToIdle()
+                        if (previous.isSessionActive()) {
+                            voiceSessionManager.clearToIdle()
+                            transitionUnifiedStageIfAllowed(
+                                org.nayagram.mirahai.agent.UnifiedAgentEngine.LifecycleStage.COMPLETED,
+                                "Voice session ended",
+                                requiredModality = org.nayagram.mirahai.agent.UnifiedAgentEngine.Modality.VOICE
+                            )
+                        }
                     }
                 }
                 when {

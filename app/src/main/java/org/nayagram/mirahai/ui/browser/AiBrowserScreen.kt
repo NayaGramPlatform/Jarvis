@@ -761,6 +761,58 @@ fun AiBrowserScreen(
                 )
             }
 
+            // ── Sensitive Form Action Confirmation ──
+            uiState.pendingFormConfirmation?.let { formReq ->
+                val detailText = buildString {
+                    if (formReq.summary.isNotBlank()) append(formReq.summary.trim())
+                    if (formReq.targetUrl.isNotBlank()) {
+                        if (isNotEmpty()) append(" · ")
+                        append(formReq.targetUrl.trim())
+                    }
+                }.ifBlank { "Review before continuing." }
+                ConfirmationStrip(
+                    title = formReq.actionLabel.ifBlank { "Confirm form action?" },
+                    detail = detailText,
+                    confirmLabel = "Allow",
+                    onCancel = {
+                        engine.setPendingFormConfirmation(null)
+                        onActivityEvent?.invoke(
+                            "Form action cancelled",
+                            formReq.actionLabel.ifBlank { "Sensitive form" }.take(60),
+                            false
+                        )
+                    },
+                    onConfirm = {
+                        engine.setPendingFormConfirmation(null)
+                        val target = formReq.targetUrl.trim()
+                        if (target.isEmpty()) {
+                            onActivityEvent?.invoke(
+                                "Form action confirmed",
+                                formReq.actionLabel.ifBlank { "Sensitive form" }.take(60),
+                                false
+                            )
+                        } else when (BrowserSecurityPolicy.classifyNavigation(target)) {
+                            BrowserSecurityPolicy.NavigationDecision.ALLOW_IN_APP -> {
+                                engine.navigate(target, fromAi = false)
+                                onActivityEvent?.invoke(
+                                    "Form action confirmed",
+                                    BrowserSecurityPolicy.extractHostDisplay(target),
+                                    false
+                                )
+                            }
+                            else -> {
+                                toastNote = "Blocked unsafe form target address"
+                                onActivityEvent?.invoke(
+                                    "Unsafe form target blocked",
+                                    target.take(60),
+                                    true
+                                )
+                            }
+                        }
+                    }
+                )
+            }
+
             // ── Main Content: Start Page or Isolated Per-Tab WebView ──
             Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                 if (activeTab == null || activeTab.url == BrowserSecurityPolicy.START_PAGE_URL) {

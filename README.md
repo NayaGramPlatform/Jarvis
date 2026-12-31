@@ -1,8 +1,8 @@
 # Mirah AI — NayaGramPlatform
 
-Mirah AI is a native Android voice-assistant project built with Kotlin and Jetpack Compose.
+Mirah AI is a native Android multimodal personal AI assistant built with Kotlin and Jetpack Compose.
 
-> **Brand migration status:** The Android app label, Gradle root project, Kotlin package, namespace, and application ID have been migrated to Mirah AI.
+> **Current baseline:** `v1.12.0` (`versionCode = 27`, commit `f3667298f390b039a36ceee9754b13e7fc8b1a27`) on branch `JMasterT`, plus **Phase 17** maintenance updates (`NetworkConnectivityMonitor`, `pendingFormConfirmation` UI strip, `UnifiedAgentEngine` lifecycle wiring, and documentation sync).
 
 ## Android project
 
@@ -10,7 +10,18 @@ Mirah AI is a native Android voice-assistant project built with Kotlin and Jetpa
 - **Module:** `:app`
 - **Toolchain:** JDK 17, Gradle 8.9, Android Gradle Plugin 8.7.2, Kotlin 2.0.20
 - **SDK:** compileSdk 36, minSdk 26, targetSdk 36
-- **Voice:** Gemini Live network voice session and on-device Vosk wake-word model
+- **Personas:** Equal-capability multi-persona engine shared across **Mirah AI** (`Kore`), **Maya AI** (`Aoede`), and **Azir AI** (`Fenrir`)
+- **Voice:** Gemini Live network voice session, unified `VoiceSessionManager` with live subtitles, audio focus handling, 0.95× natural default speech speed, storytelling delivery mode, and on-device Vosk wake-word model
+- **Integrated AI Browser (Phase 14):** Native in-app browser with isolated per-tab `WebView` pool, Safe Browsing, zero `@JavascriptInterface` bridges, disabled file/content/mixed-content/geolocation access, third-party cookies blocked, strict SSL cancellation, cookie/cache/history clearing, and confirmation strips for external links, downloads, and sensitive form actions (`pendingFormConfirmation`)
+- **Camera Vision (Phase 13):** CameraX single-capture snapshot vision with explicit runtime `CAMERA` permission, torch reset, and clean lifecycle disposal
+- **Screen Intelligence & Action Cursor (Phases 10–13):** `ScreenIntelligenceEngine`, `TaskOrchestrator`, and non-touch-blocking `TYPE_ACCESSIBILITY_OVERLAY` cursor with instant manual user takeover
+- **Unified Multimodal Agent Engine (Phases 15 & 17):** `UnifiedAgentEngine` coordinates voice, screen, browser, and camera observations with freshness checks, `NetworkConnectivityMonitor` (`ConnectivityManager.NetworkCallback`), and `beginTask()`/`transitionStage()` lifecycle wiring across entry points
+
+## Verification boundary
+
+- **Automated-test / CI verified:** Kotlin compilation, JVM unit tests (including `Phase14BrowserTest`, `Phase15UnifiedAgentTest`, and `Phase17MaintenanceTest`), debug APK build, and signed release APK/AAB builds with `apksigner` verification in GitHub Actions.
+- **Physical-device testing pending:** Live microphone/Bluetooth routing, storytelling prosody, CameraX sensors across OEMs, Accessibility cursor alignment, live WebView browsing/form confirmation UI, and real `ConnectivityManager` transitions require testing on a physical Android phone.
+- **Platform limitations:** Android restricts silent SMS sending, unrestricted background camera/screen capture, DRM/`FLAG_SECURE` screenshots, and third-party app internal layouts.
 
 ## Build
 
@@ -28,15 +39,20 @@ GitHub Actions builds a debug APK and uploads it with a SHA-256 checksum as a te
 
 The signed release workflow is [android-release.yml](.github/workflows/android-release.yml). It expects the repository Actions secrets `KEYSTORE_BASE64`, `KEY_ALIAS`, `KEY_PASSWORD`, and `KEY_PASSWORD_2`. `KEY_PASSWORD` is the keystore password; `KEY_PASSWORD_2` is the private-key password. Never commit the keystore or secret values.
 
+### R8 mapping file policy
+
+In [android-release.yml](.github/workflows/android-release.yml), `MirahAI-<tag>-mapping.txt` is generated during the signed release build, hashed into `release-checksums.sha256`, and archived **only inside the 30-day CI workflow artifact** (`mirah-ai-release-<tag>`). It is intentionally omitted from public GitHub Release downloads so R8 deobfuscation symbols stay accessible to repository maintainers (for crash analysis and Play Console upload) without exposing internal symbol maps publicly.
+
 ## Firebase AI Logic foundation
 
-The repository includes the Firebase AI Logic Android SDK, a build-aware App Check initializer, and an initial text/streaming client. The Firebase Android client configuration is present at `app/google-services.json`; restrict its Android API key to the app package, signing fingerprints, and required APIs. The Firebase text client now exposes an in-memory multi-turn chat session with serialized streaming requests, but it is not yet connected to a chat UI or persistent history. The existing Gemini Live WebSocket voice path has not yet been migrated. See [Firebase AI Logic setup](docs/FIREBASE-AI-LOGIC-SETUP.md) for the required console configuration and current migration boundary.
+The repository includes the Firebase AI Logic Android SDK, a build-aware App Check initializer (`MirahFirebase.kt`), and a text/streaming client (`FirebaseGeminiClient.kt`, default `gemini-4-hydrogen`) alongside the fallback direct REST client (`DirectGeminiChatClient.kt`). The public Firebase Android client configuration is stored at `app/google-services.json`; restrict its Android API key in Google Cloud Console to package `org.nayagram.mirahai`, your debug/release signing SHA-1/SHA-256 fingerprints, and required APIs only, with App Check (Play Integrity) enforced. See [Firebase AI Logic setup](docs/FIREBASE-AI-LOGIC-SETUP.md).
 
-## Agent safety foundation
+## Agent safety & security
 
-The `agent/` package contains a typed tool registry, risk policy, one-shot approval gate, and reusable Compose confirmation dialog. These are foundational components; **they are not yet wired into the legacy Gemini Live `ToolDispatcher`**.
-
-The legacy dispatcher no longer trusts model-supplied `user_confirmed` values: risky screen taps are blocked, and contact calling fails closed before requesting sensitive permissions. Trusted UI confirmation is not wired into the dispatcher, so these actions remain unavailable until exact-action approval and executable tests are complete.
+- API keys and salted PBKDF2-HMAC-SHA256 PIN hashes (120,000 iterations, random 16-byte salt, constant-time verification) are stored exclusively in Keystore-backed `EncryptedSharedPreferences` (`AES256_SIV` keys, `AES256_GCM` values) — never falling back to plaintext preferences.
+- `android:allowBackup="false"`, dynamic `FLAG_SECURE` protection on sensitive screens and lock overlays, and a banking/payment app blocklist (`BlockedApps.kt`).
+- `OneShotApprovalGate` and `AgentAuthorizationPolicy` block model-supplied `user_confirmed` bypasses: live calls and strict-mode actions require explicit trusted in-app confirmation, and messages/comments stay draft-only (no `SEND_SMS` permission requested).
+- No `SYSTEM_ALERT_WINDOW` permission requested (cursor uses `TYPE_ACCESSIBILITY_OVERLAY`).
 
 See:
 - [Agent architecture](docs/ANDROID-AGENT-ARCHITECTURE.md)
@@ -45,7 +61,7 @@ See:
 
 ## Privacy and permissions
 
-Gemini Live sends microphone audio to Google's Generative Language service. The Vosk wake-word model is on-device; the overall assistant is not fully offline. Review [Privacy and permissions](docs/PRIVACY-AND-PERMISSIONS.md) before enabling microphone, contacts, phone, or Accessibility features.
+Gemini Live sends microphone audio to Google's Generative Language service. Camera Vision sends a single compressed JPEG only when the user explicitly taps capture. The Vosk wake-word model is on-device; the overall assistant is not fully offline. Review [Privacy and permissions](docs/PRIVACY-AND-PERMISSIONS.md) before enabling microphone, camera, contacts, phone, or Accessibility features.
 
 ## Documentation
 

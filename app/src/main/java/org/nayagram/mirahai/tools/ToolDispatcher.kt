@@ -298,11 +298,40 @@ class ToolDispatcher(
                 taskContextManager.updateScreen(ctx)
                 val obsSig = screenInspector.currentSnapshotSignature()
                 cursorControlEngine?.updateObservation(ctx.foregroundApp, obsSig, rotation = 0)
-                unifiedAgentEngine?.recordScreenObservation(
-                    foregroundApp = ctx.foregroundApp,
-                    screenSignature = obsSig,
-                    screenSummary = ctx.currentScreen.name
-                )
+                unifiedAgentEngine?.let { eng ->
+                    val curStage = eng.stateFlow.value.stage
+                    if (curStage in setOf(
+                            org.nayagram.mirahai.agent.UnifiedAgentEngine.LifecycleStage.IDLE,
+                            org.nayagram.mirahai.agent.UnifiedAgentEngine.LifecycleStage.COMPLETED,
+                            org.nayagram.mirahai.agent.UnifiedAgentEngine.LifecycleStage.FAILED
+                        )
+                    ) {
+                        eng.beginTask(
+                            request = formatToolTitle(name),
+                            modality = org.nayagram.mirahai.agent.UnifiedAgentEngine.Modality.SCREEN,
+                            persona = prefs.getPersona(),
+                            allowDuplicate = true
+                        )
+                    }
+                    eng.recordScreenObservation(
+                        foregroundApp = ctx.foregroundApp,
+                        screenSignature = obsSig,
+                        screenSummary = ctx.currentScreen.name
+                    )
+                    val nextStage = when (name) {
+                        "inspect_screen", "wait" -> org.nayagram.mirahai.agent.UnifiedAgentEngine.LifecycleStage.OBSERVE
+                        "tap", "type_text", "scroll" -> org.nayagram.mirahai.agent.UnifiedAgentEngine.LifecycleStage.VERIFY
+                        else -> null
+                    }
+                    if (nextStage != null && eng.stateFlow.value.stage !in setOf(
+                            org.nayagram.mirahai.agent.UnifiedAgentEngine.LifecycleStage.PAUSED_USER_CONTROL,
+                            org.nayagram.mirahai.agent.UnifiedAgentEngine.LifecycleStage.CANCELLED,
+                            org.nayagram.mirahai.agent.UnifiedAgentEngine.LifecycleStage.NETWORK_INTERRUPTED
+                        )
+                    ) {
+                        eng.transitionStage(nextStage, formatToolTitle(name))
+                    }
+                }
                 if (taskOrchestrator.current() == null) {
                     val inferredIntent = when {
                         ScreenIntelligenceEngine.isCommentContext(ctx) -> TaskOrchestrator.IntentKind.COMMENT_ON_CURRENT_VIDEO
@@ -454,10 +483,48 @@ class ToolDispatcher(
                 if (callback == null) {
                     fail("browser_action", "browser_unavailable", "Integrated AI Browser is not connected right now.")
                 } else {
+                    val browserGate = unifiedAgentEngine?.validateExecution(
+                        modality = org.nayagram.mirahai.agent.UnifiedAgentEngine.Modality.BROWSER
+                    )
+                    if (browserGate is org.nayagram.mirahai.agent.UnifiedAgentEngine.ActionGateDecision.Blocked) {
+                        return fail("browser_action", "agent_paused", browserGate.reason)
+                    }
+                    unifiedAgentEngine?.let { eng ->
+                        val curStage = eng.stateFlow.value.stage
+                        if (curStage in setOf(
+                                org.nayagram.mirahai.agent.UnifiedAgentEngine.LifecycleStage.IDLE,
+                                org.nayagram.mirahai.agent.UnifiedAgentEngine.LifecycleStage.COMPLETED,
+                                org.nayagram.mirahai.agent.UnifiedAgentEngine.LifecycleStage.FAILED
+                            )
+                        ) {
+                            eng.beginTask(
+                                request = "Browser: $action $value".trim(),
+                                modality = org.nayagram.mirahai.agent.UnifiedAgentEngine.Modality.BROWSER,
+                                persona = prefs.getPersona(),
+                                allowDuplicate = true
+                            )
+                        }
+                        if (eng.stateFlow.value.stage !=
+                            org.nayagram.mirahai.agent.UnifiedAgentEngine.LifecycleStage.NETWORK_INTERRUPTED
+                        ) {
+                            eng.transitionStage(
+                                org.nayagram.mirahai.agent.UnifiedAgentEngine.LifecycleStage.EXECUTE,
+                                "Browser action: $action"
+                            )
+                        }
+                    }
                     val outcome = callback(action, value)
                     val blocked = outcome.startsWith("Blocked", ignoreCase = true) ||
                         outcome.startsWith("Unknown", ignoreCase = true) ||
                         outcome.startsWith("Rejected", ignoreCase = true)
+                    unifiedAgentEngine?.transitionStage(
+                        if (blocked) {
+                            org.nayagram.mirahai.agent.UnifiedAgentEngine.LifecycleStage.FAILED
+                        } else {
+                            org.nayagram.mirahai.agent.UnifiedAgentEngine.LifecycleStage.VERIFY
+                        },
+                        outcome.take(100)
+                    )
                     VerifiedActionResult(
                         status = if (blocked) TaskExecutionStatus.BLOCKED else TaskExecutionStatus.SUCCESS,
                         tool = "browser_action",
@@ -494,7 +561,25 @@ class ToolDispatcher(
                     partial = partialSteps,
                 )
                 resetTaskState()
-                ResultVerifier.verifyTaskDone(summary, snapshot).toToolJson()
+                val verifiedResult = ResultVerifier.verifyTaskDone(summary, snapshot)
+                unifiedAgentEngine?.let { eng ->
+                    if (eng.stateFlow.value.stage !in setOf(
+                            org.nayagram.mirahai.agent.UnifiedAgentEngine.LifecycleStage.PAUSED_USER_CONTROL,
+                            org.nayagram.mirahai.agent.UnifiedAgentEngine.LifecycleStage.CANCELLED,
+                            org.nayagram.mirahai.agent.UnifiedAgentEngine.LifecycleStage.NETWORK_INTERRUPTED
+                        )
+                    ) {
+                        eng.transitionStage(
+                            if (verifiedResult.status == TaskExecutionStatus.SUCCESS) {
+                                org.nayagram.mirahai.agent.UnifiedAgentEngine.LifecycleStage.COMPLETED
+                            } else {
+                                org.nayagram.mirahai.agent.UnifiedAgentEngine.LifecycleStage.FAILED
+                            },
+                            summary.ifBlank { verifiedResult.status.name }.take(100)
+                        )
+                    }
+                }
+                verifiedResult.toToolJson()
             }
             else -> fail(name, "unknown_tool", "Unknown tool: $name")
         }

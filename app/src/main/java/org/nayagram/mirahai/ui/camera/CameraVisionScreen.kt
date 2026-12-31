@@ -137,9 +137,11 @@ fun CameraVisionScreen(
         hasCameraPermission = granted
         if (!granted) {
             errorText = "Camera permission is required for live vision preview."
+            onActivityEvent?.invoke("Camera permission needed", "Grant camera access to use live vision", true)
         } else {
             errorText = ""
             cameraActive = true
+            onActivityEvent?.invoke("Camera permission granted", "Live vision ready", false)
         }
     }
 

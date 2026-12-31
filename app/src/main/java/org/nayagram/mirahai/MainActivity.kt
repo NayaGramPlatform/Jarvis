@@ -127,6 +127,7 @@ class MainActivity : FragmentActivity() {
         // This is a no-op when the developer has not added google-services.json yet.
         MirahFirebase.initialize(applicationContext)
         controller = JarvisController.getInstance(applicationContext)
+        controller.startNetworkMonitoring()
         pendingLaunchAction = intent?.getStringExtra(JarvisWidgetProvider.EXTRA_LAUNCH_ACTION)
         appUnlocked = !(controller.prefs.isAppLockEnabled() && (controller.prefs.hasPin() || controller.prefs.isBiometricLockEnabled()))
         requestStartupPermissions()
@@ -686,6 +687,7 @@ class MainActivity : FragmentActivity() {
     }
 
     override fun onDestroy() {
+        controller.stopNetworkMonitoring()
         if (isFinishing) {
             controller.soundEngine.play(org.nayagram.mirahai.audio.RoboticSoundCue.SHUTDOWN, ignoreLiveVoiceGuard = true)
         }

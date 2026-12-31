@@ -485,6 +485,11 @@ class AiBrowserEngine(
             pendingFormConfirmation = req,
             controlStatus = if (req != null) BrowserControlStatus.AI_WAITING_FOR_USER else BrowserControlStatus.USER_CONTROLLED
         )
+        if (req != null) {
+            onStateObserver?.invoke("form_confirm", req.actionLabel.take(60), _state.value.activeTabId)
+        } else {
+            onStateObserver?.invoke("form_cleared", "Form confirmation cleared", _state.value.activeTabId)
+        }
     }
 
     fun clearHistoryAndData() = synchronized(lock) {
