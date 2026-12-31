@@ -119,7 +119,7 @@ fun HomeScreen(
     subtitleState: VoiceSessionManager.VoiceSubtitleState = VoiceSessionManager.VoiceSubtitleState()
 ) {
     val palette = LocalJarvisPalette.current
-    val hasPortraitStage = sceneTheme.hasCharacterPortrait
+    val hasPortraitStage = sceneTheme.isPortraitScene
     val formattedPersonaName = BrandTypography.formatDisplayName(selectedPersonaName)
     val shortPersonaName = BrandTypography.shortFirstName(selectedPersona.displayName)
 
