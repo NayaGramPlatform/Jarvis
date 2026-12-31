@@ -517,8 +517,11 @@ class ToolDispatcher(
                     val blocked = outcome.startsWith("Blocked", ignoreCase = true) ||
                         outcome.startsWith("Unknown", ignoreCase = true) ||
                         outcome.startsWith("Rejected", ignoreCase = true)
+                    val failed = outcome.startsWith("No tabs", ignoreCase = true) ||
+                        outcome.startsWith("Failed", ignoreCase = true) ||
+                        outcome.startsWith("Error", ignoreCase = true)
                     unifiedAgentEngine?.transitionStage(
-                        if (blocked) {
+                        if (blocked || failed) {
                             org.nayagram.mirahai.agent.UnifiedAgentEngine.LifecycleStage.FAILED
                         } else {
                             org.nayagram.mirahai.agent.UnifiedAgentEngine.LifecycleStage.VERIFY
@@ -526,10 +529,14 @@ class ToolDispatcher(
                         outcome.take(100)
                     )
                     VerifiedActionResult(
-                        status = if (blocked) TaskExecutionStatus.BLOCKED else TaskExecutionStatus.SUCCESS,
+                        status = when {
+                            blocked -> TaskExecutionStatus.BLOCKED
+                            failed -> TaskExecutionStatus.FAILED
+                            else -> TaskExecutionStatus.SUCCESS
+                        },
                         tool = "browser_action",
-                        actionDispatched = !blocked,
-                        verified = !blocked,
+                        actionDispatched = !blocked && !failed,
+                        verified = !blocked && !failed,
                         verificationNote = outcome
                     ).toToolJson()
                 }

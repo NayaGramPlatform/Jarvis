@@ -4,14 +4,14 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
-import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Lightweight Android ConnectivityManager.NetworkCallback bridge that reports
- * real validated connectivity transitions to UnifiedAgentEngine.onNetworkChanged().
+ * Reference-counted Android ConnectivityManager.NetworkCallback bridge that reports
+ * validated connectivity transitions to UnifiedAgentEngine.onNetworkChanged().
  *
  * Lifecycle: call [start] from Activity onCreate and [stop] from onDestroy.
- * Both methods are idempotent and guard against duplicate registration/unregistration.
+ * Reference counting prevents Activity A's onDestroy() during rotation/recreation
+ * from unregistering the singleton callback while Activity B is still active.
  */
 class NetworkConnectivityMonitor(
     context: Context,
@@ -20,12 +20,17 @@ class NetworkConnectivityMonitor(
     private val appContext = context.applicationContext
     private val connectivityManager =
         appContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
-    private val registered = AtomicBoolean(false)
-    private val lastReported = AtomicBoolean(true)
+    private val lock = Any()
+    private var activeClients = 0
+    private var isRegistered = false
+    private var lastReported: Boolean? = null
 
     private val callback = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
-            dispatchIfChanged(isNetworkValidated(connectivityManager?.getNetworkCapabilities(network)))
+            val cm = connectivityManager ?: return
+            val valid = runCatching { isNetworkValidated(cm.getNetworkCapabilities(network)) }
+                .getOrDefault(false)
+            dispatchIfChanged(valid)
         }
 
         override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) {
@@ -43,22 +48,44 @@ class NetworkConnectivityMonitor(
 
     fun start() {
         val cm = connectivityManager ?: return
-        if (!registered.compareAndSet(false, true)) return
-        val initial = queryCurrentAvailability()
-        lastReported.set(initial)
-        onConnectivityChanged(initial)
-        runCatching {
-            cm.registerDefaultNetworkCallback(callback)
-        }.onFailure {
-            registered.set(false)
+        val shouldSync: Boolean
+        val initial: Boolean
+        synchronized(lock) {
+            activeClients += 1
+            if (isRegistered) return
+            initial = queryCurrentAvailability()
+            lastReported = initial
+            shouldSync = true
+            val ok = runCatching {
+                cm.registerDefaultNetworkCallback(callback)
+                true
+            }.getOrDefault(false)
+            isRegistered = ok
+            if (!ok) {
+                activeClients = (activeClients - 1).coerceAtLeast(0)
+            }
+        }
+        if (shouldSync) {
+            onConnectivityChanged(initial)
         }
     }
 
     fun stop() {
         val cm = connectivityManager ?: return
-        if (!registered.compareAndSet(true, false)) return
-        runCatching {
-            cm.unregisterNetworkCallback(callback)
+        val shouldUnregister: Boolean
+        synchronized(lock) {
+            if (activeClients <= 0) return
+            activeClients -= 1
+            if (activeClients == 0 && isRegistered) {
+                isRegistered = false
+                lastReported = null
+                shouldUnregister = true
+            } else {
+                shouldUnregister = false
+            }
+        }
+        if (shouldUnregister) {
+            runCatching { cm.unregisterNetworkCallback(callback) }
         }
     }
 
@@ -79,7 +106,16 @@ class NetworkConnectivityMonitor(
     }
 
     private fun dispatchIfChanged(available: Boolean) {
-        if (lastReported.getAndSet(available) != available) {
+        val changed = synchronized(lock) {
+            if (!isRegistered) return
+            if (lastReported == available) {
+                false
+            } else {
+                lastReported = available
+                true
+            }
+        }
+        if (changed) {
             onConnectivityChanged(available)
         }
     }

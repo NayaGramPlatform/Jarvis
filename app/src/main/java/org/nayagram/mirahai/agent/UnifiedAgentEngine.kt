@@ -180,8 +180,26 @@ class UnifiedAgentEngine(
         ActionGateDecision.Allowed
     }
 
+    /**
+     * Transitions the active task stage while protecting user-authoritative and
+     * interrupted states. PAUSED_USER_CONTROL, CANCELLED, and NETWORK_INTERRUPTED
+     * can only be exited via explicit beginTask(), resumeAfterRefresh(),
+     * onNetworkChanged(true), or resetToIdle().
+     */
     fun transitionStage(stage: LifecycleStage, message: String = "") = synchronized(lock) {
         val cur = _state.value
+        if (cur.stage in LOCKED_STAGES && stage != cur.stage && stage !in TERMINAL_STAGES) {
+            return@synchronized
+        }
+        if (cur.stage == LifecycleStage.CANCELLED && stage != LifecycleStage.CANCELLED) {
+            return@synchronized
+        }
+        if (cur.stage == LifecycleStage.PAUSED_USER_CONTROL &&
+            stage != LifecycleStage.PAUSED_USER_CONTROL &&
+            stage != LifecycleStage.CANCELLED
+        ) {
+            return@synchronized
+        }
         val safeMsg = ActionCursorSanitizer.cleanDescription(message).take(120)
             .ifBlank { stage.activityLabel }
         val nextHistory = (cur.stageHistory + stage).takeLast(MAX_HISTORY)
@@ -290,9 +308,9 @@ class UnifiedAgentEngine(
                     )
                 else -> Unit
             }
-            if (!cur.networkAvailable && modality == Modality.CAMERA) {
+            if (!cur.networkAvailable && modality in setOf(Modality.CAMERA, Modality.BROWSER, Modality.VOICE)) {
                 return@synchronized ActionGateDecision.Blocked(
-                    "Network unavailable for visual analysis.",
+                    "Network unavailable for ${modality.name.lowercase(Locale.US)}.",
                     LifecycleStage.NETWORK_INTERRUPTED
                 )
             }
@@ -360,6 +378,9 @@ class UnifiedAgentEngine(
     /** Safe bounded retry check. Returns true if another retry is permitted. */
     fun tryConsumeRetry(reason: String = "Retrying safely"): Boolean = synchronized(lock) {
         val cur = _state.value
+        if (cur.stage in LOCKED_STAGES) {
+            return@synchronized false
+        }
         if (cur.retryCount >= cur.maxRetries) {
             _state.value = cur.copy(
                 stage = LifecycleStage.FAILED,
@@ -396,27 +417,38 @@ class UnifiedAgentEngine(
     fun onNetworkChanged(available: Boolean) = synchronized(lock) {
         val cur = _state.value
         if (available && cur.stage == LifecycleStage.NETWORK_INTERRUPTED) {
+            // Force fresh observation after reconnect; never reuse stale screen/camera targets.
             _state.value = cur.copy(
                 networkAvailable = true,
                 stage = LifecycleStage.OBSERVE,
                 requiresContextRefresh = true,
+                lastScreen = null,
+                lastCamera = null,
                 statusMessage = "Connection restored — refreshing context",
+                stageHistory = (cur.stageHistory + LifecycleStage.OBSERVE).takeLast(MAX_HISTORY),
                 updatedAtMs = clockMs()
             )
         } else if (!available) {
-            val nextStage = if (cur.stage !in TERMINAL_STAGES && cur.stage != LifecycleStage.IDLE) {
-                LifecycleStage.NETWORK_INTERRUPTED
-            } else cur.stage
+            // Never overwrite user-authoritative pause, cancellation, waiting gates, or terminal states.
+            val canPauseForNetwork = cur.stage !in PROTECTED_STAGES && cur.stage != LifecycleStage.IDLE
+            val nextStage = if (canPauseForNetwork) LifecycleStage.NETWORK_INTERRUPTED else cur.stage
+            val nextHistory = if (nextStage != cur.stage) {
+                (cur.stageHistory + nextStage).takeLast(MAX_HISTORY)
+            } else cur.stageHistory
             _state.value = cur.copy(
                 networkAvailable = false,
                 stage = nextStage,
-                statusMessage = if (nextStage == LifecycleStage.NETWORK_INTERRUPTED) {
+                requiresContextRefresh = true,
+                lastScreen = null,
+                lastCamera = null,
+                statusMessage = if (nextStage == LifecycleStage.NETWORK_INTERRUPTED && nextStage != cur.stage) {
                     "Network lost — paused safely"
                 } else cur.statusMessage,
+                stageHistory = nextHistory,
                 updatedAtMs = clockMs()
             )
         } else {
-            _state.value = cur.copy(networkAvailable = available, updatedAtMs = clockMs())
+            _state.value = cur.copy(networkAvailable = true, updatedAtMs = clockMs())
         }
     }
 
@@ -516,6 +548,18 @@ class UnifiedAgentEngine(
             LifecycleStage.COMPLETED,
             LifecycleStage.FAILED,
             LifecycleStage.CANCELLED
+        )
+
+        private val LOCKED_STAGES = setOf(
+            LifecycleStage.PAUSED_USER_CONTROL,
+            LifecycleStage.CANCELLED,
+            LifecycleStage.NETWORK_INTERRUPTED
+        )
+
+        private val PROTECTED_STAGES = TERMINAL_STAGES + setOf(
+            LifecycleStage.PAUSED_USER_CONTROL,
+            LifecycleStage.WAITING_PERMISSION,
+            LifecycleStage.WAITING_CONFIRMATION
         )
     }
 }

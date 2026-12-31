@@ -98,7 +98,7 @@ class JarvisController private constructor(context: Context) {
                     activityStore.record(ActivityCategory.BROWSER, ActivityStatus.FAILED, "Browser error", detail)
                 }
                 "form_confirm" -> {
-                    unifiedAgentEngine.transitionStage(
+                    transitionUnifiedStageIfAllowed(
                         org.nayagram.mirahai.agent.UnifiedAgentEngine.LifecycleStage.WAITING_CONFIRMATION,
                         "Confirm form action: $detail"
                     )

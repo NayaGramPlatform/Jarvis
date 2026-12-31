@@ -94,3 +94,22 @@ Target branch: `JMasterT`
 ## Verification Boundary Reminder
 - **Automated-test / CI verified** never implies physical-device pass.
 - Physical-device QA remains pending for microphone/Bluetooth routing, storytelling prosody, CameraX OEM behavior, Accessibility overlay cursor alignment, live WebView interactions, and real network-callback transitions.
+
+## Phase 18 — Reliability & Integration Hardening (on `v1.12.0` baseline)
+- **Reference-Counted Network Monitor (`NetworkConnectivityMonitor.kt`)**: Added `activeClients` reference counting so Activity recreation (rotation/config change) never lets old Activity `onDestroy()` unregister the singleton callback while the new Activity is active.
+- **Protected-State Invariants (`UnifiedAgentEngine.kt`, `JarvisController.kt`)**:
+  - `onNetworkChanged(false)` no longer overwrites `PAUSED_USER_CONTROL`, `WAITING_PERMISSION`, `WAITING_CONFIRMATION`, or terminal states; it clears stale `lastScreen` / `lastCamera` observations and sets `requiresContextRefresh = true`.
+  - `onNetworkChanged(true)` from `NETWORK_INTERRUPTED` transitions to `OBSERVE`, forces context refresh, and clears stale observations.
+  - `transitionStage()` and `tryConsumeRetry()` now enforce locked-state protection (`PAUSED_USER_CONTROL`, `CANCELLED`, `NETWORK_INTERRUPTED`).
+  - `validateExecution()` now blocks `Modality.BROWSER` and `Modality.VOICE` as well as `Modality.CAMERA` while offline.
+  - `JarvisController` `"form_confirm"` now routes through `transitionUnifiedStageIfAllowed()`.
+- **Atomic Browser Form Confirmation (`AiBrowserEngine.kt`, `AiBrowserScreen.kt`)**: Added `consumePendingFormConfirmation()` to prevent duplicate double-tap submissions, cleared stale confirmations on tab switch/close/takeover/clear-data, stopped spurious `"form_cleared"` events when already null, and reported rejected navigation truthfully.
+- **Honest Tool Outcome Reporting (`ToolDispatcher.kt`)**: `browser_action` now reports `FAILED` truthfully on `"No tabs..."`, `"Failed..."`, or `"Error..."` outcomes instead of false `SUCCESS`.
+- **Deterministic Tests (`Phase18ReliabilityTest.kt`)**: Added pure-JVM regression tests for every confirmed Phase 18 defect.
+
+### Five-Category Status Separation (Phase 18)
+1. **Automated tests verified**: Pure-JVM unit tests (incl. `Phase14BrowserTest`, `Phase15UnifiedAgentTest`, `Phase17MaintenanceTest`, `Phase18ReliabilityTest`) pass in GitHub Actions.
+2. **CI build verified**: Debug APK, signed Release APK/AAB, and `apksigner` checks pass in GitHub Actions.
+3. **Physical-device testing verified**: **DEVICE TEST REQUIRED** (no physical Android device or emulator was available during Phase 18).
+4. **Platform/API limitations**: Android restricts silent SMS sending, background unrestricted camera/screen access, DRM/`FLAG_SECURE` captures, and third-party app internal layouts.
+5. **Owner actions still required**: Revoke/rotate any GitHub PAT shared in chat; verify Google Cloud Android API key restrictions & Firebase App Check (Play Integrity) enforcement; complete physical-device QA before tagging a new public release or publishing to Google Play.

@@ -108,7 +108,8 @@ class AiBrowserEngine(
                 statusMessage = if (fromAi) "AI opened new tab" else "New tab ready",
                 findQuery = "",
                 aiResponse = "",
-                aiError = ""
+                aiError = "",
+                pendingFormConfirmation = null
             )
             if (resolvedUrl != BrowserSecurityPolicy.START_PAGE_URL) {
                 _commands.tryEmit(BrowserCommand.LoadUrl(tab.id, resolvedUrl))
@@ -133,7 +134,8 @@ class AiBrowserEngine(
                 controlStatus = BrowserControlStatus.USER_CONTROLLED,
                 statusMessage = "Ready to browse",
                 aiResponse = "",
-                aiError = ""
+                aiError = "",
+                pendingFormConfirmation = null
             )
             onStateObserver?.invoke("close_tab", fresh.title, fresh.id)
         } else {
@@ -144,7 +146,8 @@ class AiBrowserEngine(
                 controlStatus = BrowserControlStatus.USER_CONTROLLED,
                 statusMessage = "Switched tab",
                 aiResponse = "",
-                aiError = ""
+                aiError = "",
+                pendingFormConfirmation = null
             )
             _commands.tryEmit(BrowserCommand.ExtractPageContext(nextActive))
             onStateObserver?.invoke("switch_tab", nextActive, nextActive)
@@ -160,7 +163,8 @@ class AiBrowserEngine(
             statusMessage = "Active tab changed — context refreshed",
             aiResponse = "",
             aiError = "",
-            findQuery = ""
+            findQuery = "",
+            pendingFormConfirmation = null
         )
         _commands.tryEmit(BrowserCommand.ExtractPageContext(tabId))
         onStateObserver?.invoke("switch_tab", tabId, tabId)
@@ -240,10 +244,11 @@ class AiBrowserEngine(
 
     fun onUserTakeover(reason: String = "You control the browser") = synchronized(lock) {
         val cur = _state.value
-        if (cur.controlStatus != BrowserControlStatus.USER_CONTROLLED) {
+        if (cur.controlStatus != BrowserControlStatus.USER_CONTROLLED || cur.pendingFormConfirmation != null) {
             _state.value = cur.copy(
                 controlStatus = BrowserControlStatus.USER_CONTROLLED,
-                statusMessage = reason
+                statusMessage = reason,
+                pendingFormConfirmation = null
             )
             onStateObserver?.invoke("takeover", reason, cur.activeTabId)
         }
@@ -481,15 +486,27 @@ class AiBrowserEngine(
     }
 
     fun setPendingFormConfirmation(req: PendingFormConfirmation?) = synchronized(lock) {
+        val prev = _state.value.pendingFormConfirmation
         _state.value = _state.value.copy(
             pendingFormConfirmation = req,
             controlStatus = if (req != null) BrowserControlStatus.AI_WAITING_FOR_USER else BrowserControlStatus.USER_CONTROLLED
         )
         if (req != null) {
             onStateObserver?.invoke("form_confirm", req.actionLabel.take(60), _state.value.activeTabId)
-        } else {
+        } else if (prev != null) {
             onStateObserver?.invoke("form_cleared", "Form confirmation cleared", _state.value.activeTabId)
         }
+    }
+
+    /** Atomically reads and clears any pending form confirmation so duplicate taps cannot double-submit. */
+    fun consumePendingFormConfirmation(): PendingFormConfirmation? = synchronized(lock) {
+        val current = _state.value.pendingFormConfirmation ?: return@synchronized null
+        _state.value = _state.value.copy(
+            pendingFormConfirmation = null,
+            controlStatus = BrowserControlStatus.USER_CONTROLLED
+        )
+        onStateObserver?.invoke("form_cleared", "Form confirmation handled", _state.value.activeTabId)
+        current
     }
 
     fun clearHistoryAndData() = synchronized(lock) {
@@ -497,7 +514,8 @@ class AiBrowserEngine(
             history = emptyList(),
             aiResponse = "",
             aiError = "",
-            statusMessage = "Browsing data cleared"
+            statusMessage = "Browsing data cleared",
+            pendingFormConfirmation = null
         )
         _commands.tryEmit(BrowserCommand.ClearWebData)
     }

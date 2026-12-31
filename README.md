@@ -2,7 +2,7 @@
 
 Mirah AI is a native Android multimodal personal AI assistant built with Kotlin and Jetpack Compose.
 
-> **Current baseline:** `v1.12.0` (`versionCode = 27`, commit `f3667298f390b039a36ceee9754b13e7fc8b1a27`) on branch `JMasterT`, plus **Phase 17** maintenance updates (`NetworkConnectivityMonitor`, `pendingFormConfirmation` UI strip, `UnifiedAgentEngine` lifecycle wiring, and documentation sync).
+> **Current baseline:** `v1.12.0` (`versionCode = 27`, commit `f3667298f390b039a36ceee9754b13e7fc8b1a27`) on branch `JMasterT`, plus **Phase 17–18** maintenance & reliability hardening (reference-counted `NetworkConnectivityMonitor`, atomic `pendingFormConfirmation` UI confirmation, protected-state `UnifiedAgentEngine` invariants, honest `browser_action` error reporting, and documentation sync).
 
 ## Android project
 
@@ -19,7 +19,7 @@ Mirah AI is a native Android multimodal personal AI assistant built with Kotlin 
 
 ## Verification boundary
 
-- **Automated-test / CI verified:** Kotlin compilation, JVM unit tests (including `Phase14BrowserTest`, `Phase15UnifiedAgentTest`, and `Phase17MaintenanceTest`), debug APK build, and signed release APK/AAB builds with `apksigner` verification in GitHub Actions.
+- **Automated-test / CI verified:** Kotlin compilation, JVM unit tests (including `Phase14BrowserTest`, `Phase15UnifiedAgentTest`, `Phase17MaintenanceTest`, and `Phase18ReliabilityTest`), debug APK build, and signed release APK/AAB builds with `apksigner` verification in GitHub Actions.
 - **Physical-device testing pending:** Live microphone/Bluetooth routing, storytelling prosody, CameraX sensors across OEMs, Accessibility cursor alignment, live WebView browsing/form confirmation UI, and real `ConnectivityManager` transitions require testing on a physical Android phone.
 - **Platform limitations:** Android restricts silent SMS sending, unrestricted background camera/screen capture, DRM/`FLAG_SECURE` screenshots, and third-party app internal layouts.
 

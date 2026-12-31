@@ -775,30 +775,39 @@ fun AiBrowserScreen(
                     detail = detailText,
                     confirmLabel = "Allow",
                     onCancel = {
-                        engine.setPendingFormConfirmation(null)
+                        val consumed = engine.consumePendingFormConfirmation() ?: return@ConfirmationStrip
                         onActivityEvent?.invoke(
                             "Form action cancelled",
-                            formReq.actionLabel.ifBlank { "Sensitive form" }.take(60),
+                            consumed.actionLabel.ifBlank { "Sensitive form" }.take(60),
                             false
                         )
                     },
                     onConfirm = {
-                        engine.setPendingFormConfirmation(null)
-                        val target = formReq.targetUrl.trim()
+                        val consumed = engine.consumePendingFormConfirmation() ?: return@ConfirmationStrip
+                        val target = consumed.targetUrl.trim()
                         if (target.isEmpty()) {
                             onActivityEvent?.invoke(
                                 "Form action confirmed",
-                                formReq.actionLabel.ifBlank { "Sensitive form" }.take(60),
+                                consumed.actionLabel.ifBlank { "Sensitive form" }.take(60),
                                 false
                             )
                         } else when (BrowserSecurityPolicy.classifyNavigation(target)) {
                             BrowserSecurityPolicy.NavigationDecision.ALLOW_IN_APP -> {
-                                engine.navigate(target, fromAi = false)
-                                onActivityEvent?.invoke(
-                                    "Form action confirmed",
-                                    BrowserSecurityPolicy.extractHostDisplay(target),
-                                    false
-                                )
+                                val navResult = engine.navigate(target, fromAi = false)
+                                if (navResult is BrowserSecurityPolicy.ResolvedInput.Rejected) {
+                                    toastNote = navResult.reason
+                                    onActivityEvent?.invoke(
+                                        "Form navigation rejected",
+                                        navResult.reason.take(60),
+                                        true
+                                    )
+                                } else {
+                                    onActivityEvent?.invoke(
+                                        "Form action confirmed",
+                                        BrowserSecurityPolicy.extractHostDisplay(target),
+                                        false
+                                    )
+                                }
                             }
                             else -> {
                                 toastNote = "Blocked unsafe form target address"
