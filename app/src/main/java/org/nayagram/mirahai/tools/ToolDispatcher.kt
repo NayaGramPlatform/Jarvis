@@ -142,7 +142,8 @@ class ToolDispatcher(
         val isScreenMutating = name in setOf("tap", "type_text", "scroll", "press_key")
         if (isScreenMutating) {
             val owner = cursorControlEngine?.stateFlow?.value?.owner
-            if (owner == org.nayagram.mirahai.cursor.CursorControlEngine.ControlOwner.USER_CONTROLLED ||
+            if (owner == org.nayagram.mirahai.cursor.CursorControlEngine.ControlOwner.USER ||
+                owner == org.nayagram.mirahai.cursor.CursorControlEngine.ControlOwner.PAUSED ||
                 owner == org.nayagram.mirahai.cursor.CursorControlEngine.ControlOwner.STOPPED
             ) {
                 return recordAndReturn(

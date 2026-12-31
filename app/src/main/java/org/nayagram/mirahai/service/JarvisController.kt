@@ -54,6 +54,11 @@ class JarvisController private constructor(context: Context) {
     // The approval gate is owned by the controller so only trusted app UI
     // callbacks can approve or cancel pending model-requested actions.
     private val actionApprovalGate = OneShotApprovalGate()
+    val cursorControlEngine = org.nayagram.mirahai.cursor.CursorControlEngine().also { eng ->
+        eng.setManualMode(prefs.isManualCursorModeEnabled())
+    }
+    val cursorControlState: StateFlow<org.nayagram.mirahai.cursor.CursorControlEngine.CursorControlState> =
+        cursorControlEngine.stateFlow
     val unifiedAgentEngine = org.nayagram.mirahai.agent.UnifiedAgentEngine()
     val browserStorage = org.nayagram.mirahai.browser.BrowserStorage(appContext)
     val browserEngine: org.nayagram.mirahai.browser.AiBrowserEngine = org.nayagram.mirahai.browser.AiBrowserEngine(
@@ -171,11 +176,6 @@ class JarvisController private constructor(context: Context) {
     val voiceSubtitleState: StateFlow<org.nayagram.mirahai.voice.VoiceSessionManager.VoiceSubtitleState> =
         voiceSessionManager.stateFlow
 
-    val cursorControlEngine = org.nayagram.mirahai.cursor.CursorControlEngine().also { eng ->
-        eng.setManualMode(prefs.isManualCursorModeEnabled())
-    }
-    val cursorControlState: StateFlow<org.nayagram.mirahai.cursor.CursorControlEngine.CursorControlState> =
-        cursorControlEngine.stateFlow
 
     private fun refreshNeuralCoreState() {
         _neuralCoreState.value = NeuralCoreState.resolve(

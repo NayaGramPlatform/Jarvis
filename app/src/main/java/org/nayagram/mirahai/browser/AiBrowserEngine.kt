@@ -34,7 +34,9 @@ class AiBrowserEngine(
         data class FindInPage(override val tabId: String, val query: String) : BrowserCommand
         data class ExtractPageContext(override val tabId: String) : BrowserCommand
         data class SetDesktopMode(override val tabId: String, val desktop: Boolean) : BrowserCommand
-        data object ClearWebData : BrowserCommand
+        data object ClearWebData : BrowserCommand {
+            override val tabId: String = ""
+        }
     }
 
     private val lock = Any()
@@ -506,14 +508,14 @@ class AiBrowserEngine(
                 val res = navigate(arg.ifBlank { BrowserSecurityPolicy.START_PAGE_URL }, fromAi = fromAi)
                 when (res) {
                     is BrowserSecurityPolicy.ResolvedInput.WebUrl -> "Opened ${BrowserSecurityPolicy.extractHostDisplay(res.url)} in AI Browser."
-                    is BrowserSecurityPolicy.ResolvedInput.SearchQuery -> "Searching for "${res.query}" in AI Browser."
+                    is BrowserSecurityPolicy.ResolvedInput.SearchQuery -> "Searching for \"${res.query}\" in AI Browser."
                     is BrowserSecurityPolicy.ResolvedInput.Rejected -> "Rejected: ${res.reason}"
                 }
             }
             WebActionRegistry.WebActionType.SEARCH -> {
                 val res = navigate(arg, fromAi = fromAi)
                 when (res) {
-                    is BrowserSecurityPolicy.ResolvedInput.SearchQuery -> "Searching web for "${res.query}" inside AI Browser."
+                    is BrowserSecurityPolicy.ResolvedInput.SearchQuery -> "Searching web for \"${res.query}\" inside AI Browser."
                     is BrowserSecurityPolicy.ResolvedInput.WebUrl -> "Opened ${res.url} inside AI Browser."
                     is BrowserSecurityPolicy.ResolvedInput.Rejected -> "Rejected: ${res.reason}"
                 }
@@ -539,7 +541,7 @@ class AiBrowserEngine(
                 val target = if (idx != null && idx in tabs.indices) tabs[idx] else tabs.lastOrNull()
                 if (target != null) { switchTab(target.id); "Switched to tab: ${target.title}." } else "No tabs open."
             }
-            WebActionRegistry.WebActionType.FIND_TEXT -> { findInPage(arg); "Highlighting "$arg" on current page." }
+            WebActionRegistry.WebActionType.FIND_TEXT -> { findInPage(arg); "Highlighting \"$arg\" on current page." }
             WebActionRegistry.WebActionType.READ_SUMMARIZE -> {
                 requestExtractContext()
                 setControlStatus(BrowserControlStatus.AI_READING, "Reading current webpage…")
