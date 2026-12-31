@@ -113,6 +113,21 @@ class JarvisController private constructor(context: Context) {
     private val _neuralCoreState = MutableStateFlow(NeuralCoreState.IDLE)
     val neuralCoreState: StateFlow<NeuralCoreState> = _neuralCoreState.asStateFlow()
 
+    val voiceSessionManager = org.nayagram.mirahai.voice.VoiceSessionManager().also { mgr ->
+        val savedMode = runCatching {
+            org.nayagram.mirahai.voice.VoiceSessionManager.DeliveryMode.valueOf(prefs.getVoiceDeliveryMode())
+        }.getOrDefault(org.nayagram.mirahai.voice.VoiceSessionManager.DeliveryMode.CONVERSATION)
+        mgr.setDeliveryMode(savedMode)
+    }
+    val voiceSubtitleState: StateFlow<org.nayagram.mirahai.voice.VoiceSessionManager.VoiceSubtitleState> =
+        voiceSessionManager.stateFlow
+
+    val cursorControlEngine = org.nayagram.mirahai.cursor.CursorControlEngine().also { eng ->
+        eng.setManualMode(prefs.isManualCursorModeEnabled())
+    }
+    val cursorControlState: StateFlow<org.nayagram.mirahai.cursor.CursorControlEngine.CursorControlState> =
+        cursorControlEngine.stateFlow
+
     private fun refreshNeuralCoreState() {
         _neuralCoreState.value = NeuralCoreState.resolve(
             liveVoiceState = _liveVoiceState.value,
@@ -207,6 +222,27 @@ class JarvisController private constructor(context: Context) {
     fun dismissCursor() {
         cursorController.clear()
         JarvisAccessibilityService.instance?.hideCursor()
+    }
+
+    fun setVoiceDeliveryMode(mode: org.nayagram.mirahai.voice.VoiceSessionManager.DeliveryMode) {
+        prefs.setVoiceDeliveryMode(mode.name)
+        voiceSessionManager.setDeliveryMode(mode)
+        activeSession?.requestVoiceReconnect()
+    }
+
+    fun setManualCursorMode(enabled: Boolean) {
+        prefs.setManualCursorModeEnabled(enabled)
+        cursorControlEngine.setManualMode(enabled)
+    }
+
+    fun onUserCursorTakeover(normX: Float, normY: Float) {
+        cursorControlEngine.onUserTakeover(normX, normY)
+        toolDispatcher.cancel()
+    }
+
+    fun resumeAiCursor() {
+        prefs.setManualCursorModeEnabled(false)
+        cursorControlEngine.resumeAi()
     }
 
     fun selectAssistantPersona(persona: org.nayagram.mirahai.data.AssistantPersona) {
@@ -397,12 +433,15 @@ class JarvisController private constructor(context: Context) {
 
     /** Interrupts Mirah's current spoken reply while keeping the live session connected. */
     fun stopSpeaking() {
+        voiceSessionManager.interrupt()
         activeSession?.stopSpeaking()
     }
 
     fun stopAll() {
         clearActionApproval()
         toolDispatcher.cancel()
+        cursorControlEngine.stopAll()
+        voiceSessionManager.clearToIdle()
         micExecutor.execute {
             activeSession?.stop()
             activeSession = null
@@ -451,7 +490,13 @@ class JarvisController private constructor(context: Context) {
                     JarvisForegroundService.updateNotificationState(appContext, taskRunning = running)
                 }
             },
-            onError = { err -> showTransientError(err) },
+            onError = { err ->
+                voiceSessionManager.setDiagnosticState(
+                    org.nayagram.mirahai.voice.VoiceSessionManager.VoiceDiagnosticState.FAILED,
+                    err
+                )
+                showTransientError(err)
+            },
             onSessionFinished = { handleSessionFinished() },
             onLiveStateChanged = { state ->
                 val previous = _liveVoiceState.value
@@ -469,6 +514,40 @@ class JarvisController private constructor(context: Context) {
                     }
                 )
                 soundEngine.setLiveVoiceBusy(state == LiveVoiceState.LISTENING || state == LiveVoiceState.SPEAKING)
+                when (state) {
+                    LiveVoiceState.CONNECTING -> voiceSessionManager.setDiagnosticState(
+                        org.nayagram.mirahai.voice.VoiceSessionManager.VoiceDiagnosticState.RECOVERING,
+                        "Connecting voice…"
+                    )
+                    LiveVoiceState.LISTENING -> voiceSessionManager.setDiagnosticState(
+                        org.nayagram.mirahai.voice.VoiceSessionManager.VoiceDiagnosticState.LISTENING
+                    )
+                    LiveVoiceState.THINKING -> voiceSessionManager.setDiagnosticState(
+                        org.nayagram.mirahai.voice.VoiceSessionManager.VoiceDiagnosticState.PROCESSING
+                    )
+                    LiveVoiceState.SPEAKING -> {
+                        if (voiceSessionManager.stateFlow.value.diagnosticState !=
+                            org.nayagram.mirahai.voice.VoiceSessionManager.VoiceDiagnosticState.SPEAKING
+                        ) {
+                            voiceSessionManager.beginOutput(
+                                engine = org.nayagram.mirahai.voice.VoiceSessionManager.OutputEngine.GEMINI_LIVE,
+                                persona = prefs.getPersona()
+                            )
+                        }
+                    }
+                    LiveVoiceState.ERROR -> {
+                        if (voiceSessionManager.stateFlow.value.diagnosticState !=
+                            org.nayagram.mirahai.voice.VoiceSessionManager.VoiceDiagnosticState.FAILED
+                        ) {
+                            voiceSessionManager.setDiagnosticState(
+                                org.nayagram.mirahai.voice.VoiceSessionManager.VoiceDiagnosticState.FAILED
+                            )
+                        }
+                    }
+                    LiveVoiceState.DISCONNECTED -> {
+                        if (previous.isSessionActive()) voiceSessionManager.clearToIdle()
+                    }
+                }
                 when {
                     state == LiveVoiceState.LISTENING && previous == LiveVoiceState.CONNECTING ->
                         soundEngine.play(org.nayagram.mirahai.audio.RoboticSoundCue.LISTENING, ignoreLiveVoiceGuard = true)
@@ -491,7 +570,14 @@ class JarvisController private constructor(context: Context) {
             onActivityEvent = { cat, st, title, detail ->
                 activityStore.record(cat, st, title, detail)
             },
-            conversationMemory = conversationMemory
+            conversationMemory = conversationMemory,
+            onSubtitleChunk = { isUser, text ->
+                if (isUser) {
+                    voiceSessionManager.onUserSpeechChunk(text)
+                } else {
+                    voiceSessionManager.onAssistantSpeechChunk(text)
+                }
+            }
         )
         activeSession = session
         session.start()
@@ -507,6 +593,7 @@ class JarvisController private constructor(context: Context) {
             _orbState.value = OrbState.STANDBY
             if (_liveVoiceState.value != LiveVoiceState.ERROR) {
                 _liveVoiceState.value = LiveVoiceState.DISCONNECTED
+                voiceSessionManager.clearToIdle()
             }
             _audioLevel.value = 0f
             _phoneTaskRunning.value = false

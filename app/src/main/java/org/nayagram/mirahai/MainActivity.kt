@@ -101,7 +101,8 @@ class MainActivity : FragmentActivity() {
         ACCESSIBILITY_EXPLAINER,
         CAPABILITY_DASHBOARD,
         INTEGRATION_MANAGER,
-        RECENT_ACTIVITY
+        RECENT_ACTIVITY,
+        CAMERA_VISION
     }
 
     private lateinit var controller: JarvisController
@@ -215,6 +216,15 @@ class MainActivity : FragmentActivity() {
             val cursorSoundEnabled by controller.prefs.cursorSoundEnabledFlow.collectAsState()
             val floatingCursorEnabled by controller.prefs.floatingCursorEnabledFlow.collectAsState()
             val currentCursorEvent by controller.cursorController.currentEventFlow.collectAsState()
+            val voiceSubtitleState by controller.voiceSubtitleState.collectAsState()
+            val cursorControlState by controller.cursorControlState.collectAsState()
+            val voiceDeliveryModeName by controller.prefs.voiceDeliveryModeFlow.collectAsState()
+            val voiceDeliveryMode = remember(voiceDeliveryModeName) {
+                runCatching { org.nayagram.mirahai.voice.VoiceSessionManager.DeliveryMode.valueOf(voiceDeliveryModeName) }
+                    .getOrDefault(org.nayagram.mirahai.voice.VoiceSessionManager.DeliveryMode.CONVERSATION)
+            }
+            val manualCursorMode by controller.prefs.manualCursorModeFlow.collectAsState()
+            val cameraUseFrontDefault by controller.prefs.cameraUseFrontDefaultFlow.collectAsState()
             val transientError by controller.transientError.collectAsState()
             val pendingActionApproval by controller.pendingActionApproval.collectAsState()
 
@@ -224,7 +234,7 @@ class MainActivity : FragmentActivity() {
                 route = when (route) {
                     Route.API_VAULT, Route.SECURITY_CENTER, Route.DASHBOARD_CUSTOMIZE -> Route.PROFILE
                     Route.API_KEY, Route.VOICE_PICKER, Route.ASSISTANT_PICKER, Route.MEMORY_PRIVACY, Route.ACCESSIBILITY_EXPLAINER, Route.CAPABILITY_DASHBOARD, Route.INTEGRATION_MANAGER, Route.RECENT_ACTIVITY -> Route.SETTINGS
-                    Route.CHAT, Route.PROFILE, Route.SETTINGS, Route.THEME_PICKER, Route.NEURAL_BRAIN -> Route.HOME
+                    Route.CHAT, Route.PROFILE, Route.SETTINGS, Route.THEME_PICKER, Route.NEURAL_BRAIN, Route.CAMERA_VISION -> Route.HOME
                     Route.HOME -> Route.HOME
                 }
             }
@@ -354,12 +364,14 @@ class MainActivity : FragmentActivity() {
                                 onOpenThemePicker = { route = Route.THEME_PICKER },
                                 onOpenNeuralBrain = { route = Route.NEURAL_BRAIN },
                                 onOpenProfile = { route = Route.PROFILE },
+                                onOpenCamera = { route = Route.CAMERA_VISION },
                                 selectedPersona = selectedPersona,
                                 reducedMotion = reducedMotion,
                                 userName = userName,
                                 assistantAlias = assistantAlias,
                                 profileGreeting = profileGreeting,
-                                waitingForConfirmation = pendingActionApproval != null
+                                waitingForConfirmation = pendingActionApproval != null,
+                                subtitleState = voiceSubtitleState
                             )
 
                             Route.SETTINGS -> SettingsScreen(
@@ -443,7 +455,15 @@ class MainActivity : FragmentActivity() {
                                 onChangeCategoryVolume = { cat, vol -> controller.prefs.setCategoryVolume(cat, vol) },
                                 onPreviewSound = { cue -> controller.soundEngine.play(cue, ignoreLiveVoiceGuard = true, preview = true) },
                                 themeMode = themeMode,
-                                onSelectThemeMode = { mode -> controller.prefs.setThemeMode(mode) }
+                                onSelectThemeMode = { mode -> controller.prefs.setThemeMode(mode) },
+                                voiceDeliveryMode = voiceDeliveryMode,
+                                onSelectVoiceDeliveryMode = { controller.setVoiceDeliveryMode(it) },
+                                manualCursorMode = manualCursorMode,
+                                onToggleManualCursorMode = { controller.setManualCursorMode(it) },
+                                cameraUseFrontDefault = cameraUseFrontDefault,
+                                onToggleCameraUseFrontDefault = { controller.prefs.setCameraUseFrontDefault(it) },
+                                onOpenCameraVision = { route = Route.CAMERA_VISION },
+                                voiceSubtitleState = voiceSubtitleState
                             )
                             Route.MEMORY_PRIVACY -> MemoryPrivacyScreen(
                                 prefs = controller.prefs,
@@ -520,6 +540,13 @@ class MainActivity : FragmentActivity() {
                                 loadEntries = controller::getRecentToolActivity,
                                 onBack = { route = Route.SETTINGS }
                             )
+                            Route.CAMERA_VISION -> org.nayagram.mirahai.ui.camera.CameraVisionScreen(
+                                prefs = controller.prefs,
+                                selectedPersona = selectedPersona,
+                                hasApiKey = hasApiKey,
+                                onOpenApiKey = { route = Route.API_KEY },
+                                onBack = { route = Route.HOME }
+                            )
                         }
                     }
 
@@ -527,7 +554,14 @@ class MainActivity : FragmentActivity() {
                         event = currentCursorEvent,
                         enabled = cursorAnimationsEnabled,
                         reducedMotion = reducedMotion,
-                        onAutoDismiss = controller::dismissCursor
+                        onAutoDismiss = controller::dismissCursor,
+                        controlState = cursorControlState,
+                        onUserTakeover = controller::onUserCursorTakeover,
+                        onResumeAi = controller::resumeAiCursor,
+                        onStopAutomation = {
+                            controller.setManualCursorMode(false)
+                            controller.stopAll()
+                        }
                     )
 
                     AgentActionConfirmationDialog(

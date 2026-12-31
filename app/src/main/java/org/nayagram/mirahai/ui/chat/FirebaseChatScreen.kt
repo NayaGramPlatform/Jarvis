@@ -389,6 +389,7 @@ fun FirebaseChatScreen(
         if (speakingMessageId == item.id) {
             tts.stop()
             speakingMessageId = null
+            runCatching { org.nayagram.mirahai.service.JarvisController.getInstance(context).voiceSessionManager.clearToIdle() }
             return
         }
         val localeTag = LanguageDetector.detectLocaleTag(item.text, preferredLanguage)
@@ -399,6 +400,15 @@ fun FirebaseChatScreen(
             } else {
                 "Selected voice pack unavailable; using device default voice."
             }
+        }
+        runCatching {
+            val ctrl = org.nayagram.mirahai.service.JarvisController.getInstance(context)
+            ctrl.stopSpeaking()
+            ctrl.voiceSessionManager.beginOutput(
+                engine = org.nayagram.mirahai.voice.VoiceSessionManager.OutputEngine.ANDROID_TTS,
+                persona = prefs.getPersona(),
+                textPreview = item.text.take(120)
+            )
         }
         speakingMessageId = item.id
         tts.speak(item.text.take(3500), TextToSpeech.QUEUE_FLUSH, null, "mirah-${item.id}")

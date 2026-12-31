@@ -36,7 +36,8 @@ class LiveVoiceSession(
     private val onLiveStateChanged: (LiveVoiceState) -> Unit = {},
     private val onRecovering: (Boolean, String?) -> Unit = { _, _ -> },
     private val onActivityEvent: (ActivityCategory, ActivityStatus, String, String) -> Unit = { _, _, _, _ -> },
-    private val conversationMemory: LiveConversationMemory = LiveConversationMemory()
+    private val conversationMemory: LiveConversationMemory = LiveConversationMemory(),
+    private val onSubtitleChunk: (isUser: Boolean, text: String) -> Unit = { _, _ -> }
 ) {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -221,13 +222,17 @@ class LiveVoiceSession(
         val memoryContext = runCatching {
             org.nayagram.mirahai.data.MirahMemoryStore(context).buildPromptContext()
         }.getOrDefault("")
+        val deliveryMode = runCatching {
+            org.nayagram.mirahai.voice.VoiceSessionManager.DeliveryMode.valueOf(prefs.getVoiceDeliveryMode())
+        }.getOrDefault(org.nayagram.mirahai.voice.VoiceSessionManager.DeliveryMode.CONVERSATION)
         val prompt = PromptBuilder.build(
             userName = prefs.getUserName(),
             language = languagePref,
             persona = prefs.getPersona(),
             userMemoryContext = memoryContext,
             userSkillsContext = prefs.getUserSkillsContext(),
-            recentConversation = conversationMemory.buildPromptContext()
+            recentConversation = conversationMemory.buildPromptContext(),
+            deliveryMode = deliveryMode
         )
 
         newClient.connect(
@@ -300,12 +305,14 @@ class LiveVoiceSession(
                     if (client !== newClient) return
                     markActivity()
                     appendTranscript(isUser = true, text = text)
+                    onSubtitleChunk(true, text)
                 }
 
                 override fun onOutputTranscription(text: String) {
                     if (client !== newClient) return
                     markActivity()
                     appendTranscript(isUser = false, text = text)
+                    onSubtitleChunk(false, text)
                 }
 
                 override fun onToolCalls(calls: List<GeminiLiveClient.FunctionCallItem>) {

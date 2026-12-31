@@ -36,8 +36,8 @@ android {
         applicationId = "org.nayagram.mirahai"
         minSdk = 26
         targetSdk = 36
-        versionCode = 25
-        versionName = "1.10.1"
+        versionCode = 26
+        versionName = "1.11.0"
     }
 
     signingConfigs {
@@ -104,6 +104,10 @@ dependencies {
     implementation("androidx.compose.material3:material3")
 
     implementation("androidx.core:core-ktx:1.13.1")
+    implementation("androidx.camera:camera-core:1.4.1")
+    implementation("androidx.camera:camera-camera2:1.4.1")
+    implementation("androidx.camera:camera-lifecycle:1.4.1")
+    implementation("androidx.camera:camera-view:1.4.1")
     implementation("androidx.activity:activity-compose:1.9.3")
     implementation("androidx.fragment:fragment-ktx:1.8.5")
     implementation("androidx.biometric:biometric:1.1.0")

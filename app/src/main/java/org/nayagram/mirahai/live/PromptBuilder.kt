@@ -138,7 +138,8 @@ HONESTY ABOUT LIMITS
         persona: org.nayagram.mirahai.data.AssistantPersona = org.nayagram.mirahai.data.AssistantPersona.MIRAH,
         userMemoryContext: String = "",
         userSkillsContext: String = "",
-        recentConversation: String = ""
+        recentConversation: String = "",
+        deliveryMode: org.nayagram.mirahai.voice.VoiceSessionManager.DeliveryMode = org.nayagram.mirahai.voice.VoiceSessionManager.DeliveryMode.CONVERSATION
     ): String {
         val dateTime = SimpleDateFormat("EEEE, MMM d, yyyy, h:mm a", Locale.US).format(Date())
         val safeUserName = userName.trim().ifBlank { "(not set — do not invent or guess the user's name)" }
@@ -156,6 +157,8 @@ HONESTY ABOUT LIMITS
             .replace("{{LANGUAGE}}", safeLang)
             .replace("{{USER_MEMORY}}", userMemoryContext.trim().ifBlank { "(none saved yet)" })
             .replace("{{USER_SKILLS_CONTEXT}}", userSkillsContext.trim().ifBlank { "(none set yet)" })
-            .replace("{{RECENT_CONVERSATION}}", recentConversation.trim().ifBlank { "(starting a fresh conversation)" })
+            .replace("{{RECENT_CONVERSATION}}", recentConversation.trim().ifBlank { "(starting a fresh conversation)" }) +
+            "\n\n" +
+            org.nayagram.mirahai.voice.VoiceSessionManager.buildDeliveryPromptBlock(persona, deliveryMode)
     }
 }

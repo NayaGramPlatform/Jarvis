@@ -1,5 +1,7 @@
 package org.nayagram.mirahai.ui.settings
 
+import android.Manifest
+import android.content.pm.PackageManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -36,6 +38,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -55,8 +58,25 @@ import org.nayagram.mirahai.ui.components.MirahThemeModeSelector
 import org.nayagram.mirahai.ui.theme.JarvisRadii
 import org.nayagram.mirahai.ui.theme.JarvisTypography
 import org.nayagram.mirahai.ui.theme.LocalJarvisPalette
+import org.nayagram.mirahai.vision.CameraVisionPolicy
+import org.nayagram.mirahai.voice.VoiceSessionManager
 
-/** Categorized luxury glassmorphism Settings screen with Light / Dark / System mode selector. */
+/**
+ * Phase 13 Premium 11-Section Control Center (Light Mode First, zero dead toggles).
+ *
+ * Sections:
+ * 1. Appearance
+ * 2. Voice & Personas
+ * 3. AI Model & Connection
+ * 4. Camera & Vision
+ * 5. Cursor & Computer Use
+ * 6. Permissions & Privacy
+ * 7. Memory
+ * 8. Notifications & Sounds
+ * 9. Security
+ * 10. Diagnostics
+ * 11. About Mirah AI
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(
@@ -119,7 +139,15 @@ fun SettingsScreen(
     onChangeCategoryVolume: (SoundCategory, Float) -> Unit = { _, _ -> },
     onPreviewSound: (RoboticSoundCue) -> Unit = {},
     themeMode: ThemeMode = if (isDarkTheme) ThemeMode.DARK else ThemeMode.LIGHT,
-    onSelectThemeMode: (ThemeMode) -> Unit = { mode -> onToggleTheme(mode == ThemeMode.DARK) }
+    onSelectThemeMode: (ThemeMode) -> Unit = { mode -> onToggleTheme(mode == ThemeMode.DARK) },
+    voiceDeliveryMode: VoiceSessionManager.DeliveryMode = VoiceSessionManager.DeliveryMode.CONVERSATION,
+    onSelectVoiceDeliveryMode: (VoiceSessionManager.DeliveryMode) -> Unit = {},
+    manualCursorMode: Boolean = false,
+    onToggleManualCursorMode: (Boolean) -> Unit = {},
+    cameraUseFrontDefault: Boolean = false,
+    onToggleCameraUseFrontDefault: (Boolean) -> Unit = {},
+    onOpenCameraVision: () -> Unit = {},
+    voiceSubtitleState: VoiceSessionManager.VoiceSubtitleState = VoiceSessionManager.VoiceSubtitleState()
 ) {
     val palette = LocalJarvisPalette.current
     val context = LocalContext.current
@@ -127,10 +155,26 @@ fun SettingsScreen(
     var accessibilityOn by remember {
         mutableStateOf(JarvisAccessibilityService.isEnabled(context))
     }
+    var cameraGranted by remember {
+        mutableStateOf(
+            ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
+                PackageManager.PERMISSION_GRANTED
+        )
+    }
+    var micGranted by remember {
+        mutableStateOf(
+            ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+                PackageManager.PERMISSION_GRANTED
+        )
+    }
     DisposableEffect(lifecycleOwner, context) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 accessibilityOn = JarvisAccessibilityService.isEnabled(context)
+                cameraGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
+                    PackageManager.PERMISSION_GRANTED
+                micGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+                    PackageManager.PERMISSION_GRANTED
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -163,14 +207,14 @@ fun SettingsScreen(
                 Text("Make Mirah AI yours", style = JarvisTypography.titleLight.copy(fontSize = 22.sp), color = palette.primary)
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    "Personalize appearance, voice audio, AI provider, privacy, and device automation.",
+                    "Personalize appearance, voice delivery, camera vision, cursor control, privacy, and diagnostics.",
                     style = JarvisTypography.bodyMuted,
                     color = palette.secondary
                 )
             }
 
             // 1. Appearance
-            MirahSectionHeader(title = "Appearance", subtitle = "Choose your preferred visual polarity.")
+            MirahSectionHeader(title = "Appearance", subtitle = "Choose your preferred visual polarity and character scene.")
             MirahGlassCard(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(JarvisRadii.lg), contentPadding = 16.dp) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     MirahThemeModeSelector(
@@ -178,25 +222,72 @@ fun SettingsScreen(
                         onSelectMode = onSelectThemeMode
                     )
                     HairlineDivider()
-                    SettingsActionRow(
-                        label = "Character Theme",
-                        value = sceneThemeTitle,
-                        onClick = onOpenThemePicker
-                    )
+                    SettingsActionRow(label = "Character Theme", value = sceneThemeTitle, onClick = onOpenThemePicker)
                     HairlineDivider()
-                    SettingsActionRow(
-                        label = "Home Dashboard Layout",
-                        value = "Customize",
-                        onClick = onOpenDashboardCustomize
+                    SettingsActionRow(label = "Home Dashboard Layout", value = "Customize", onClick = onOpenDashboardCustomize)
+                    HairlineDivider()
+                    SettingsToggleRow(
+                        label = "Reduced Motion",
+                        subtitle = "Minimizes continuous animations for comfort & battery",
+                        checked = reducedMotion,
+                        onCheckedChange = onToggleReducedMotion
                     )
                 }
             }
 
-            // 2. AI Provider & Assistant
-            MirahSectionHeader(title = "AI Provider")
+            // 2. Voice & Personas
+            MirahSectionHeader(title = "Voice & Personas", subtitle = "All three personas share identical intelligence, tools, and vision.")
             MirahGlassCard(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(JarvisRadii.lg), contentPadding = 16.dp) {
                 Column {
-                    SettingsActionRow(label = "API Key (Live Voice)", value = maskedApiKey, onClick = onOpenApiKey)
+                    SettingsActionRow(label = "Assistant Character", value = selectedPersona.displayName, onClick = onOpenPersonaPicker)
+                    HairlineDivider()
+                    SettingsActionRow(label = "Voice", value = selectedVoice, onClick = onOpenVoicePicker)
+                    HairlineDivider()
+                    Column(modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = "Voice Delivery Mode",
+                            style = JarvisTypography.bodyLight.copy(fontSize = 15.sp, fontWeight = FontWeight.Medium),
+                            color = palette.primary
+                        )
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            VoiceSessionManager.DeliveryMode.entries.forEach { mode ->
+                                val selected = mode == voiceDeliveryMode
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(JarvisRadii.pill))
+                                        .background(if (selected) palette.accent else palette.surfaceElevated)
+                                        .border(
+                                            1.dp,
+                                            if (selected) palette.accent else palette.divider,
+                                            RoundedCornerShape(JarvisRadii.pill)
+                                        )
+                                        .clickable(role = Role.RadioButton) { onSelectVoiceDeliveryMode(mode) }
+                                        .padding(horizontal = 13.dp, vertical = 7.dp)
+                                ) {
+                                    Text(
+                                        text = mode.displayLabel,
+                                        color = if (selected) androidx.compose.ui.graphics.Color.White else palette.primary,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    HairlineDivider()
+                    SettingsActionRow(label = "Language", value = MemoryPolicy.languageDisplayLabel(selectedLanguage), onClick = onCycleLanguage)
+                    HairlineDivider()
+                    SettingsToggleRow(label = "Wake Word", checked = wakeWordEnabled, onCheckedChange = onToggleWakeWord)
+                    HairlineDivider()
+                    SettingsActionRow(label = "Profile & AI Skills", value = "Open", onClick = onOpenProfile)
+                }
+            }
+
+            // 3. AI Model & Connection
+            MirahSectionHeader(title = "AI Model & Connection")
+            MirahGlassCard(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(JarvisRadii.lg), contentPadding = 16.dp) {
+                Column {
+                    SettingsActionRow(label = "API Key (Voice & Vision)", value = maskedApiKey, onClick = onOpenApiKey)
                     HairlineDivider()
                     SettingsToggleRow(
                         label = "Firebase Live (Beta)",
@@ -205,21 +296,105 @@ fun SettingsScreen(
                         onCheckedChange = onToggleFirebaseLiveVoice
                     )
                     HairlineDivider()
-                    SettingsActionRow(label = "Assistant Character", value = selectedPersona.displayName, onClick = onOpenPersonaPicker)
-                    HairlineDivider()
-                    SettingsActionRow(label = "Profile & AI Skills", value = "Open", onClick = onOpenProfile)
-                    HairlineDivider()
-                    SettingsActionRow(label = "Language", value = MemoryPolicy.languageDisplayLabel(selectedLanguage), onClick = onCycleLanguage)
+                    SettingsActionRow(label = "Capability Dashboard", value = "View", onClick = onOpenCapabilityDashboard)
                 }
             }
 
-            // 3. Voice & Audio
-            MirahSectionHeader(title = "Voice & Audio", subtitle = "Control voice selection, robotic cues, and per-category volume.")
+            // 4. Camera & Vision
+            MirahSectionHeader(title = "Camera & Vision")
+            MirahGlassCard(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(JarvisRadii.lg), contentPadding = 16.dp) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    SettingsActionRow(label = "Open Camera Vision", value = "Launch", onClick = onOpenCameraVision)
+                    HairlineDivider()
+                    SettingsToggleRow(
+                        label = "Start With Front Camera",
+                        subtitle = "Opens selfie lens by default instead of rear camera",
+                        checked = cameraUseFrontDefault,
+                        onCheckedChange = onToggleCameraUseFrontDefault
+                    )
+                    HairlineDivider()
+                    Text(
+                        text = CameraVisionPolicy.PRIVACY_NOTICE,
+                        style = JarvisTypography.caption,
+                        color = palette.secondary,
+                        modifier = Modifier.padding(top = 8.dp)
+                    )
+                }
+            }
+
+            // 5. Cursor & Computer Use
+            MirahSectionHeader(title = "Cursor & Computer Use")
             MirahGlassCard(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(JarvisRadii.lg), contentPadding = 16.dp) {
                 Column {
-                    SettingsActionRow(label = "Voice", value = selectedVoice, onClick = onOpenVoicePicker)
+                    SettingsToggleRow(
+                        label = "Manual Cursor Mode",
+                        subtitle = "Drag the pointer to pause AI immediately with Resume AI & Stop controls",
+                        checked = manualCursorMode,
+                        onCheckedChange = onToggleManualCursorMode
+                    )
                     HairlineDivider()
-                    SettingsToggleRow(label = "Wake Word", checked = wakeWordEnabled, onCheckedChange = onToggleWakeWord)
+                    SettingsToggleRow(
+                        label = "AI Action Cursor",
+                        subtitle = "Shows a computer-style pointer for real AI actions inside Mirah AI",
+                        checked = cursorAnimationsEnabled,
+                        onCheckedChange = onToggleCursorAnimations
+                    )
+                    HairlineDivider()
+                    SettingsToggleRow(
+                        label = "Cursor Click Sound",
+                        subtitle = "Subtle audio tick when the AI pointer invokes a real tap",
+                        checked = cursorSoundEnabled,
+                        onCheckedChange = onToggleCursorSound
+                    )
+                    HairlineDivider()
+                    SettingsToggleRow(
+                        label = "Floating Cursor Over Apps",
+                        subtitle = "Uses your authorized Accessibility Service to show pointer over supported apps",
+                        checked = floatingCursorEnabled,
+                        onCheckedChange = onToggleFloatingCursor
+                    )
+                }
+            }
+
+            // 6. Permissions & Privacy
+            MirahSectionHeader(title = "Permissions & Privacy")
+            MirahGlassCard(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(JarvisRadii.lg), contentPadding = 16.dp) {
+                Column {
+                    SettingsActionRow(
+                        label = "Phone Control (Accessibility)",
+                        value = if (accessibilityOn) "ON" else "OFF",
+                        onClick = onOpenPhoneControlExplainer
+                    )
+                    HairlineDivider()
+                    SettingsInfoRow(label = "Microphone Permission", value = if (micGranted) "Granted" else "Not granted")
+                    HairlineDivider()
+                    SettingsInfoRow(label = "Camera Permission", value = if (cameraGranted) "Granted" else "Not granted")
+                    HairlineDivider()
+                    SettingsActionRow(
+                        label = "Integration Manager",
+                        value = "${integrationSummary.connectedCount} / ${integrationSummary.total}",
+                        onClick = onOpenIntegrationManager
+                    )
+                    HairlineDivider()
+                    SettingsActionRow(label = "Recent Activity", value = "Last 50", onClick = onOpenRecentActivity)
+                }
+            }
+
+            // 7. Memory
+            MirahSectionHeader(title = "Memory")
+            MirahGlassCard(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(JarvisRadii.lg), contentPadding = 16.dp) {
+                SettingsActionRow(
+                    label = "Memory & Privacy",
+                    value = if (memoryEnabled) "ON" else "OFF",
+                    onClick = onOpenMemoryPrivacy
+                )
+            }
+
+            // 8. Notifications & Sounds
+            MirahSectionHeader(title = "Notifications & Sounds", subtitle = "Control robotic cues, boot audio, and per-category volume.")
+            MirahGlassCard(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(JarvisRadii.lg), contentPadding = 16.dp) {
+                Column {
+                    SettingsToggleRow(label = "Startup Boot Sequence", checked = bootSequenceEnabled, onCheckedChange = onToggleBootSequence)
                     HairlineDivider()
                     SettingsToggleRow(label = "Sound Effects", checked = sfxEnabled, onCheckedChange = onToggleSfx)
                     HairlineDivider()
@@ -233,7 +408,6 @@ fun SettingsScreen(
                     HairlineDivider()
                     SettingsToggleRow(label = "Voice Cue Sounds", checked = voiceSoundsEnabled, onCheckedChange = onToggleVoiceSounds)
                     HairlineDivider()
-
                     Column(modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text("Master Volume", style = JarvisTypography.label, color = palette.primary)
@@ -302,47 +476,7 @@ fun SettingsScreen(
                 }
             }
 
-            // 4. Integrations & Phone Control
-            MirahSectionHeader(title = "Integrations")
-            MirahGlassCard(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(JarvisRadii.lg), contentPadding = 16.dp) {
-                Column {
-                    SettingsActionRow(
-                        label = "Phone Control",
-                        value = if (accessibilityOn) "ON" else "OFF",
-                        onClick = onOpenPhoneControlExplainer
-                    )
-                    HairlineDivider()
-                    SettingsActionRow(
-                        label = "Integration Manager",
-                        value = "${integrationSummary.connectedCount} / ${integrationSummary.total}",
-                        onClick = onOpenIntegrationManager
-                    )
-                    HairlineDivider()
-                    SettingsActionRow(
-                        label = "Capability Dashboard",
-                        value = "View",
-                        onClick = onOpenCapabilityDashboard
-                    )
-                    HairlineDivider()
-                    SettingsActionRow(
-                        label = "Recent Activity",
-                        value = "Last 50",
-                        onClick = onOpenRecentActivity
-                    )
-                }
-            }
-
-            // 5. Memory & Privacy
-            MirahSectionHeader(title = "Memory & Privacy")
-            MirahGlassCard(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(JarvisRadii.lg), contentPadding = 16.dp) {
-                SettingsActionRow(
-                    label = "Memory & Privacy",
-                    value = if (memoryEnabled) "ON" else "OFF",
-                    onClick = onOpenMemoryPrivacy
-                )
-            }
-
-            // 6. Security
+            // 9. Security
             MirahSectionHeader(title = "Security")
             MirahGlassCard(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(JarvisRadii.lg), contentPadding = 16.dp) {
                 Column {
@@ -357,62 +491,83 @@ fun SettingsScreen(
                 }
             }
 
-            // 7. Accessibility & Notifications
-            MirahSectionHeader(title = "Accessibility & Boot")
+            // 10. Diagnostics
+            MirahSectionHeader(title = "Diagnostics", subtitle = "Live subsystem status for voice, vision, and automation.")
             MirahGlassCard(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(JarvisRadii.lg), contentPadding = 16.dp) {
                 Column {
-                    SettingsToggleRow(label = "Startup Boot Sequence", checked = bootSequenceEnabled, onCheckedChange = onToggleBootSequence)
-                    HairlineDivider()
-                    SettingsToggleRow(
-                        label = "Reduced Motion",
-                        subtitle = "Minimizes continuous animations for comfort & battery",
-                        checked = reducedMotion,
-                        onCheckedChange = onToggleReducedMotion
+                    SettingsInfoRow(
+                        label = "Voice Engine State",
+                        value = voiceSubtitleState.diagnosticState.name
                     )
                     HairlineDivider()
-                    SettingsToggleRow(
-                        label = "AI Action Cursor",
-                        subtitle = "Shows a computer-style pointer for real AI actions inside Mirah AI",
-                        checked = cursorAnimationsEnabled,
-                        onCheckedChange = onToggleCursorAnimations
+                    SettingsInfoRow(
+                        label = "Active Speech Output",
+                        value = voiceSubtitleState.activeEngine.name
                     )
                     HairlineDivider()
-                    SettingsToggleRow(
-                        label = "Cursor Click Sound",
-                        subtitle = "Subtle audio tick when the AI pointer invokes a real tap",
-                        checked = cursorSoundEnabled,
-                        onCheckedChange = onToggleCursorSound
+                    SettingsInfoRow(
+                        label = "Last Voice Status",
+                        value = voiceSubtitleState.errorReason.ifBlank { "Healthy" }
                     )
                     HairlineDivider()
-                    SettingsToggleRow(
-                        label = "Floating Cursor Over Apps",
-                        subtitle = "Uses your authorized Accessibility Service to show pointer over YouTube, Telegram & other supported apps",
-                        checked = floatingCursorEnabled,
-                        onCheckedChange = onToggleFloatingCursor
+                    SettingsInfoRow(
+                        label = "Accessibility Service",
+                        value = if (accessibilityOn) "Connected" else "Off"
+                    )
+                    HairlineDivider()
+                    SettingsInfoRow(
+                        label = "AI Provider Key",
+                        value = if (maskedApiKey == "not set") "Not set" else "Configured"
                     )
                 }
             }
 
-            // 8. About Mirah AI
+            // 11. About Mirah AI
             MirahSectionHeader(title = "About Mirah AI")
             MirahGlassCard(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(JarvisRadii.lg), contentPadding = 16.dp) {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(AssistantIdentity.DEFAULT.brandName, style = JarvisTypography.sectionTitle, color = palette.primary)
                     Text(
-                        text = "Version ${AssistantIdentity.DEFAULT.versionName} · ${AssistantIdentity.DEFAULT.packageName}",
+                        text = "Version ${AssistantIdentity.DEFAULT.versionName} (26) · ${AssistantIdentity.DEFAULT.packageName}",
                         style = JarvisTypography.bodyMuted,
                         color = palette.secondary
                     )
                     Text(
-                        text = "Your personal AI companion with natural voice, luxury glass UI, and device-local privacy controls.",
+                        text = "Your personal AI companion with natural voice, camera vision, human-controlled cursor, and device-local privacy.",
                         style = JarvisTypography.caption,
                         color = palette.muted
                     )
                 }
             }
-
             Spacer(Modifier.height(14.dp))
         }
+    }
+}
+
+@Composable
+private fun SettingsInfoRow(
+    label: String,
+    value: String
+) {
+    val palette = LocalJarvisPalette.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 12.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = label,
+            style = JarvisTypography.bodyLight.copy(fontSize = 14.sp, fontWeight = FontWeight.Medium),
+            color = palette.primary,
+            modifier = Modifier.weight(1f).padding(end = 12.dp)
+        )
+        Text(
+            text = value,
+            style = JarvisTypography.caption.copy(fontWeight = FontWeight.SemiBold),
+            color = palette.secondary
+        )
     }
 }
 

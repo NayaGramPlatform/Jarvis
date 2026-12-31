@@ -26,7 +26,10 @@ object SharedCapabilityEngine {
         val supportsErrorRecovery: Boolean = true,
         val supportsCapabilityDashboard: Boolean = true,
         val supportsPermissionAwareExecution: Boolean = true,
-        val supportsActionCursor: Boolean = true
+        val supportsActionCursor: Boolean = true,
+        val supportsCameraVision: Boolean = true,
+        val supportsScreenIntelligence: Boolean = true,
+        val supportsUnifiedVoiceManager: Boolean = true
     )
 
     data class ParityReport(
@@ -67,7 +70,10 @@ object SharedCapabilityEngine {
                 p.supportsErrorRecovery != baseline.supportsErrorRecovery ||
                 p.supportsCapabilityDashboard != baseline.supportsCapabilityDashboard ||
                 p.supportsPermissionAwareExecution != baseline.supportsPermissionAwareExecution ||
-                p.supportsActionCursor != baseline.supportsActionCursor
+                p.supportsActionCursor != baseline.supportsActionCursor ||
+                p.supportsCameraVision != baseline.supportsCameraVision ||
+                p.supportsScreenIntelligence != baseline.supportsScreenIntelligence ||
+                p.supportsUnifiedVoiceManager != baseline.supportsUnifiedVoiceManager
             ) {
                 diffs.add("${p.displayName} capability flag mismatch vs ${baseline.displayName}")
             }

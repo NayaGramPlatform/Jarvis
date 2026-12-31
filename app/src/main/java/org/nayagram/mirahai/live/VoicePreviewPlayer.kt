@@ -43,6 +43,7 @@ class VoicePreviewPlayer(
             onState(null)
             return
         }
+        runCatching { org.nayagram.mirahai.service.JarvisController.getInstance(context).stopSpeaking() }
         prefs.setVoice(resolvedVoice)
 
         startPreviewWithTransport(

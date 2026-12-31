@@ -197,6 +197,15 @@ class JarvisPreferences(context: Context) {
     private val _floatingCursorEnabledFlow = MutableStateFlow(isFloatingCursorEnabled())
     val floatingCursorEnabledFlow: StateFlow<Boolean> = _floatingCursorEnabledFlow.asStateFlow()
 
+    private val _voiceDeliveryModeFlow = MutableStateFlow(getVoiceDeliveryMode())
+    val voiceDeliveryModeFlow: StateFlow<String> = _voiceDeliveryModeFlow.asStateFlow()
+
+    private val _manualCursorModeFlow = MutableStateFlow(isManualCursorModeEnabled())
+    val manualCursorModeFlow: StateFlow<Boolean> = _manualCursorModeFlow.asStateFlow()
+
+    private val _cameraUseFrontDefaultFlow = MutableStateFlow(isCameraUseFrontDefault())
+    val cameraUseFrontDefaultFlow: StateFlow<Boolean> = _cameraUseFrontDefaultFlow.asStateFlow()
+
     private val _dashboardLayoutFlow = MutableStateFlow(getDashboardLayout())
     val dashboardLayoutFlow: StateFlow<List<DashboardModuleState>> = _dashboardLayoutFlow.asStateFlow()
 
@@ -496,6 +505,25 @@ class JarvisPreferences(context: Context) {
         _floatingCursorEnabledFlow.value = enabled
     }
 
+    fun getVoiceDeliveryMode(): String = prefs.getString(KEY_VOICE_DELIVERY_MODE, "CONVERSATION") ?: "CONVERSATION"
+    fun setVoiceDeliveryMode(modeName: String) {
+        val clean = modeName.trim().uppercase().ifBlank { "CONVERSATION" }
+        prefs.edit().putString(KEY_VOICE_DELIVERY_MODE, clean).apply()
+        _voiceDeliveryModeFlow.value = clean
+    }
+
+    fun isManualCursorModeEnabled(): Boolean = prefs.getBoolean(KEY_MANUAL_CURSOR_MODE, false)
+    fun setManualCursorModeEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_MANUAL_CURSOR_MODE, enabled).apply()
+        _manualCursorModeFlow.value = enabled
+    }
+
+    fun isCameraUseFrontDefault(): Boolean = prefs.getBoolean(KEY_CAMERA_USE_FRONT_DEFAULT, false)
+    fun setCameraUseFrontDefault(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_CAMERA_USE_FRONT_DEFAULT, enabled).apply()
+        _cameraUseFrontDefaultFlow.value = enabled
+    }
+
     fun getSpeechRate(): Float =
         SpeechSpeedPolicy.clamp(prefs.getFloat(KEY_SPEECH_RATE, SpeechSpeedPolicy.DEFAULT_RATE))
 
@@ -577,6 +605,9 @@ class JarvisPreferences(context: Context) {
         private const val KEY_CURSOR_ANIMATIONS = "cursor_animations_enabled"
         private const val KEY_CURSOR_SOUND = "cursor_sound_enabled"
         private const val KEY_FLOATING_CURSOR = "floating_cursor_overlay_enabled"
+        private const val KEY_VOICE_DELIVERY_MODE = "voice_delivery_mode"
+        private const val KEY_MANUAL_CURSOR_MODE = "manual_cursor_mode_enabled"
+        private const val KEY_CAMERA_USE_FRONT_DEFAULT = "camera_use_front_default"
         private const val KEY_DASHBOARD_LAYOUT = "dashboard_layout_v1"
         private const val KEY_BATTERY_PROMPT_SHOWN = "battery_prompt_shown"
     }
