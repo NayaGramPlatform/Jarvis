@@ -108,7 +108,7 @@ class Phase15UnifiedAgentTest {
             unified.validateExecution(UnifiedAgentEngine.Modality.SCREEN, requiresFreshObservation = true)
                 is UnifiedAgentEngine.ActionGateDecision.Allowed
         )
-        assertTrue(cursor.validateAiAction(0.92f, "com.google.android.youtube", "sig-v1", 0) is CursorControlEngine.ValidationResult.Allowed)
+        assertTrue(cursor.validateAiAction(0.92f, "com.google.android.youtube", "sig-v1", 0) is CursorControlEngine.ValidationResult.Valid)
 
         // Stale screen signature rejected
         assertTrue(cursor.validateAiAction(0.92f, "com.google.android.youtube", "sig-old", 0) is CursorControlEngine.ValidationResult.Rejected)
