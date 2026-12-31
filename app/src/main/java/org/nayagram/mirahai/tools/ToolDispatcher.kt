@@ -39,7 +39,10 @@ class ToolDispatcher(
     private val onActivityEvent: ((ActivityCategory, ActivityStatus, String, String) -> Unit)? = null,
     private val onOpenRecentActivity: () -> Unit = {},
     private val onActionExecuteCue: () -> Unit = {},
-    private val onCursorEvent: ((ActionCursorEvent) -> Unit)? = null
+    private val onCursorEvent: ((ActionCursorEvent) -> Unit)? = null,
+    private val onBrowserAction: ((action: String, value: String) -> String)? = null,
+    private val cursorControlEngine: org.nayagram.mirahai.cursor.CursorControlEngine? = null,
+    private val unifiedAgentEngine: org.nayagram.mirahai.agent.UnifiedAgentEngine? = null
 ) {
 
     data class AuditEntry(
@@ -102,10 +105,16 @@ class ToolDispatcher(
         activeFuture.getAndSet(null)?.cancel(true)
     }
 
+    /** Clears cancellation ONLY when the user explicitly resumes AI control. */
+    fun clearCancellationForResume() {
+        cancelled.set(false)
+    }
+
     fun isPhoneTaskTool(name: String): Boolean {
         return name in setOf(
             "inspect_screen", "tap", "type_text", "scroll", "press_key", "wait",
-            "open_app", "open_url", "search_web", "play_media", "open_settings", "lookup_contact", "prepare_message", "prepare_comment", "call_contact"
+            "open_app", "open_url", "search_web", "browser_action", "play_media",
+            "open_settings", "lookup_contact", "prepare_message", "prepare_comment", "call_contact"
         )
     }
 
@@ -128,6 +137,31 @@ class ToolDispatcher(
         // Re-check cancellation after waiting on the user confirmation dialog.
         if (cancelled.get()) {
             return recordAndReturn(name, fail(name, "cancelled", "Stopped by user."), trackOutcome = isConsequential)
+        }
+        // Respect manual cursor takeover / stop for screen-mutating actions.
+        val isScreenMutating = name in setOf("tap", "type_text", "scroll", "press_key")
+        if (isScreenMutating) {
+            val owner = cursorControlEngine?.stateFlow?.value?.owner
+            if (owner == org.nayagram.mirahai.cursor.CursorControlEngine.ControlOwner.USER_CONTROLLED ||
+                owner == org.nayagram.mirahai.cursor.CursorControlEngine.ControlOwner.STOPPED
+            ) {
+                return recordAndReturn(
+                    name,
+                    fail(name, "user_control_active", "Paused because you have manual control. Tap Resume to let AI continue."),
+                    trackOutcome = isConsequential
+                )
+            }
+            val gate = unifiedAgentEngine?.validateExecution(
+                modality = org.nayagram.mirahai.agent.UnifiedAgentEngine.Modality.SCREEN,
+                requiresFreshObservation = name in setOf("tap", "type_text")
+            )
+            if (gate is org.nayagram.mirahai.agent.UnifiedAgentEngine.ActionGateDecision.Blocked) {
+                return recordAndReturn(
+                    name,
+                    fail(name, "context_refresh_required", gate.reason),
+                    trackOutcome = isConsequential
+                )
+            }
         }
 
         if (name != "task_done" && stepsUsed >= MAX_STEPS) {
@@ -261,6 +295,13 @@ class ToolDispatcher(
                     )
                 }
                 taskContextManager.updateScreen(ctx)
+                val obsSig = screenInspector.currentSnapshotSignature()
+                cursorControlEngine?.updateObservation(ctx.foregroundApp, obsSig, rotation = 0)
+                unifiedAgentEngine?.recordScreenObservation(
+                    foregroundApp = ctx.foregroundApp,
+                    screenSignature = obsSig,
+                    screenSummary = ctx.currentScreen.name
+                )
                 if (taskOrchestrator.current() == null) {
                     val inferredIntent = when {
                         ScreenIntelligenceEngine.isCommentContext(ctx) -> TaskOrchestrator.IntentKind.COMMENT_ON_CURRENT_VIDEO
@@ -405,6 +446,26 @@ class ToolDispatcher(
                 userConfirmed = trustedApproved,
                 allowHandsFreeDraft = allowHandsFreeDraft
             )
+            "browser_action" -> {
+                val action = args.str("action").trim()
+                val value = args.str("value").trim()
+                val callback = onBrowserAction
+                if (callback == null) {
+                    fail("browser_action", "browser_unavailable", "Integrated AI Browser is not connected right now.")
+                } else {
+                    val outcome = callback(action, value)
+                    val blocked = outcome.startsWith("Blocked", ignoreCase = true) ||
+                        outcome.startsWith("Unknown", ignoreCase = true) ||
+                        outcome.startsWith("Rejected", ignoreCase = true)
+                    VerifiedActionResult(
+                        status = if (blocked) TaskExecutionStatus.BLOCKED else TaskExecutionStatus.SUCCESS,
+                        tool = "browser_action",
+                        actionDispatched = !blocked,
+                        verified = !blocked,
+                        verificationNote = outcome
+                    ).toToolJson()
+                }
+            }
             "open_recent_activity" -> {
                 onOpenRecentActivity()
                 VerifiedActionResult(
@@ -608,6 +669,7 @@ class ToolDispatcher(
         "press_key" -> "System navigation"
         "open_app" -> "Open app"
         "open_url" -> "Open link"
+        "browser_action" -> "AI Browser action"
         "play_media" -> "Play media"
         "media_control" -> "Media playback control"
         "open_settings" -> "Open settings"

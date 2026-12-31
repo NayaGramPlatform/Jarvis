@@ -55,7 +55,7 @@ object ToolRiskClassifier {
         "inspect_screen", "wait", "lookup_contact", "open_recent_activity", "task_done" -> AgentActionRisk.READ_ONLY_LOCAL
 
         "tap", "type_text", "scroll", "press_key",
-        "open_app", "open_url", "search_web", "play_media", "media_control", "open_settings", "set_volume",
+        "open_app", "open_url", "search_web", "browser_action", "play_media", "media_control", "open_settings", "set_volume",
         "set_flashlight", "set_alarm", "set_timer", "set_voice" ->
             AgentActionRisk.DEVICE_CHANGE
 

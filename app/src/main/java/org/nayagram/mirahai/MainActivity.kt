@@ -102,7 +102,8 @@ class MainActivity : FragmentActivity() {
         CAPABILITY_DASHBOARD,
         INTEGRATION_MANAGER,
         RECENT_ACTIVITY,
-        CAMERA_VISION
+        CAMERA_VISION,
+        BROWSER
     }
 
     private lateinit var controller: JarvisController
@@ -175,6 +176,12 @@ class MainActivity : FragmentActivity() {
             }
             val isAppLocked = appLockEnabled && !appUnlocked && (hasPin || (biometricLockEnabled && bioUsable))
             var route by remember { mutableStateOf(Route.HOME) }
+            val openBrowserSignal by controller.openBrowserSignal.collectAsState()
+            androidx.compose.runtime.LaunchedEffect(openBrowserSignal) {
+                if (openBrowserSignal > 0L) {
+                    route = Route.BROWSER
+                }
+            }
             val openRecentActivitySignal by controller.openRecentActivitySignal.collectAsState()
             androidx.compose.runtime.LaunchedEffect(openRecentActivitySignal) {
                 if (openRecentActivitySignal > 0L) {
@@ -234,7 +241,7 @@ class MainActivity : FragmentActivity() {
                 route = when (route) {
                     Route.API_VAULT, Route.SECURITY_CENTER, Route.DASHBOARD_CUSTOMIZE -> Route.PROFILE
                     Route.API_KEY, Route.VOICE_PICKER, Route.ASSISTANT_PICKER, Route.MEMORY_PRIVACY, Route.ACCESSIBILITY_EXPLAINER, Route.CAPABILITY_DASHBOARD, Route.INTEGRATION_MANAGER, Route.RECENT_ACTIVITY -> Route.SETTINGS
-                    Route.CHAT, Route.PROFILE, Route.SETTINGS, Route.THEME_PICKER, Route.NEURAL_BRAIN, Route.CAMERA_VISION -> Route.HOME
+                    Route.CHAT, Route.PROFILE, Route.SETTINGS, Route.THEME_PICKER, Route.NEURAL_BRAIN, Route.CAMERA_VISION, Route.BROWSER -> Route.HOME
                     Route.HOME -> Route.HOME
                 }
             }
@@ -365,6 +372,7 @@ class MainActivity : FragmentActivity() {
                                 onOpenNeuralBrain = { route = Route.NEURAL_BRAIN },
                                 onOpenProfile = { route = Route.PROFILE },
                                 onOpenCamera = { route = Route.CAMERA_VISION },
+                                onOpenBrowser = { route = Route.BROWSER },
                                 selectedPersona = selectedPersona,
                                 reducedMotion = reducedMotion,
                                 userName = userName,
@@ -463,6 +471,7 @@ class MainActivity : FragmentActivity() {
                                 cameraUseFrontDefault = cameraUseFrontDefault,
                                 onToggleCameraUseFrontDefault = { controller.prefs.setCameraUseFrontDefault(it) },
                                 onOpenCameraVision = { route = Route.CAMERA_VISION },
+                                onOpenBrowser = { route = Route.BROWSER },
                                 voiceSubtitleState = voiceSubtitleState
                             )
                             Route.MEMORY_PRIVACY -> MemoryPrivacyScreen(
@@ -545,7 +554,19 @@ class MainActivity : FragmentActivity() {
                                 selectedPersona = selectedPersona,
                                 hasApiKey = hasApiKey,
                                 onOpenApiKey = { route = Route.API_KEY },
-                                onBack = { route = Route.HOME }
+                                onBack = { route = Route.HOME },
+                                onActivityEvent = controller::recordCameraActivity,
+                                onCameraObservation = controller::recordCameraObservation
+                            )
+                            Route.BROWSER -> org.nayagram.mirahai.ui.browser.AiBrowserScreen(
+                                engine = controller.browserEngine,
+                                storage = controller.browserStorage,
+                                prefs = controller.prefs,
+                                selectedPersona = selectedPersona,
+                                hasApiKey = hasApiKey,
+                                onOpenApiKey = { route = Route.API_KEY },
+                                onBack = { route = Route.HOME },
+                                onActivityEvent = controller::recordBrowserActivity
                             )
                         }
                     }

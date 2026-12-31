@@ -10,6 +10,8 @@ enum class ActivityCategory(val label: String) {
     ACTION("Action"),
     PERMISSION("Permission"),
     RECOVERY("Recovery"),
+    BROWSER("Browser"),
+    CAMERA("Camera"),
     PROFILE("Profile"),
     SYSTEM("System")
 }

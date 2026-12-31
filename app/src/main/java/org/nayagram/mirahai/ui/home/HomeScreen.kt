@@ -110,6 +110,7 @@ fun HomeScreen(
     onOpenNeuralBrain: () -> Unit = {},
     onOpenProfile: () -> Unit = {},
     onOpenCamera: () -> Unit = {},
+    onOpenBrowser: () -> Unit = {},
     selectedPersona: AssistantPersona = AssistantPersona.MIRAH,
     reducedMotion: Boolean = false,
     userName: String = "",
@@ -259,6 +260,13 @@ fun HomeScreen(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        RefinedTopIconButton(
+                            contentDescription = "AI Browser",
+                            borderTint = palette.cyan.copy(alpha = 0.55f),
+                            onClick = onOpenBrowser
+                        ) {
+                            BrowserGlobeVectorIcon(color = palette.cyan, size = 20.dp)
+                        }
                         RefinedTopIconButton(
                             contentDescription = "Neural Core",
                             borderTint = palette.cyan.copy(alpha = 0.48f),
@@ -699,6 +707,29 @@ private fun DockSideButton(
             color = if (palette.isDark) Color(0xFFE2E8F0) else Color(0xFF0F172A),
             fontSize = 11.sp,
             fontWeight = FontWeight.SemiBold
+        )
+    }
+}
+
+@Composable
+private fun BrowserGlobeVectorIcon(color: Color, size: Dp) {
+    Canvas(modifier = Modifier.size(size)) {
+        val cx = this.size.width / 2f
+        val cy = this.size.height / 2f
+        val r = this.size.minDimension * 0.40f
+        val stroke = 1.8.dp.toPx()
+        drawCircle(color = color, radius = r, center = Offset(cx, cy), style = Stroke(stroke))
+        drawLine(
+            color = color.copy(alpha = 0.85f),
+            start = Offset(cx - r, cy),
+            end = Offset(cx + r, cy),
+            strokeWidth = stroke * 0.85f
+        )
+        drawOval(
+            color = color.copy(alpha = 0.85f),
+            topLeft = Offset(cx - r * 0.46f, cy - r),
+            size = androidx.compose.ui.geometry.Size(r * 0.92f, r * 2f),
+            style = Stroke(stroke * 0.85f)
         )
     }
 }

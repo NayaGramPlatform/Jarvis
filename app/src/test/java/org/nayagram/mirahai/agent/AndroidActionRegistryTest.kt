@@ -14,7 +14,7 @@ class AndroidActionRegistryTest {
         val declaredNames = (0 until declared.size())
             .map { declared[it].asJsonObject.get("name").asString }
             .toSet()
-        assertEquals(23, declaredNames.size)
+        assertEquals(24, declaredNames.size)
         assertEquals(declaredNames, AndroidActionRegistry.allNames())
     }
 

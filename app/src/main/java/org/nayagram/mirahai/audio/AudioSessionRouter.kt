@@ -10,7 +10,10 @@ import android.os.Build
 /**
  * Configures communication audio mode, transient audio focus, and speakerphone routing for AEC.
  */
-class AudioSessionRouter(context: Context) {
+class AudioSessionRouter(
+    context: Context,
+    private val onAudioFocusLost: (() -> Unit)? = null
+) {
 
     private val audioManager =
         context.applicationContext.getSystemService(Context.AUDIO_SERVICE) as AudioManager
@@ -31,7 +34,13 @@ class AudioSessionRouter(context: Context) {
 
         val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
             .setAudioAttributes(attrs)
-            .setOnAudioFocusChangeListener { }
+            .setOnAudioFocusChangeListener { change ->
+                if (change == AudioManager.AUDIOFOCUS_LOSS ||
+                    change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT
+                ) {
+                    onAudioFocusLost?.invoke()
+                }
+            }
             .build()
         focusRequest = request
         audioManager.requestAudioFocus(request)

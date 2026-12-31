@@ -54,6 +54,39 @@ class JarvisController private constructor(context: Context) {
     // The approval gate is owned by the controller so only trusted app UI
     // callbacks can approve or cancel pending model-requested actions.
     private val actionApprovalGate = OneShotApprovalGate()
+    val unifiedAgentEngine = org.nayagram.mirahai.agent.UnifiedAgentEngine()
+    val browserStorage = org.nayagram.mirahai.browser.BrowserStorage(appContext)
+    val browserEngine: org.nayagram.mirahai.browser.AiBrowserEngine = org.nayagram.mirahai.browser.AiBrowserEngine(
+        onStateObserver = { event, detail, tabId ->
+            when (event) {
+                "navigate" -> activityStore.record(ActivityCategory.BROWSER, ActivityStatus.STARTED, "Opening website", detail)
+                "loaded" -> activityStore.record(ActivityCategory.BROWSER, ActivityStatus.COMPLETED, "Loaded webpage", detail)
+                "error" -> activityStore.record(ActivityCategory.BROWSER, ActivityStatus.FAILED, "Browser error", detail)
+                "takeover" -> {
+                    unifiedAgentEngine.onUserTakeover(detail)
+                    activityStore.record(ActivityCategory.BROWSER, ActivityStatus.INFO, "Manual browser control", detail)
+                }
+            }
+            val activeTab = browserEngine.stateFlow.value.tabs.firstOrNull { it.id == tabId }
+            if (activeTab != null) {
+                unifiedAgentEngine.recordBrowserObservation(
+                    tabId = activeTab.id,
+                    url = activeTab.url,
+                    title = activeTab.title,
+                    scopeNote = activeTab.pageContext.scopeNote,
+                    isLoaded = activeTab.pageContext.isLoaded
+                )
+            }
+        }
+    ).also { engine ->
+        engine.hydratePersistence(
+            bookmarks = browserStorage.loadBookmarks(),
+            history = browserStorage.loadHistory(),
+            provider = browserStorage.loadSearchProvider()
+        )
+    }
+    private val _openBrowserSignal = kotlinx.coroutines.flow.MutableStateFlow(0L)
+    val openBrowserSignal: StateFlow<Long> = _openBrowserSignal.asStateFlow()
     private val _openRecentActivitySignal = kotlinx.coroutines.flow.MutableStateFlow(0L)
     val openRecentActivitySignal: StateFlow<Long> = _openRecentActivitySignal.asStateFlow()
 
@@ -89,7 +122,23 @@ class JarvisController private constructor(context: Context) {
         },
         onCursorEvent = { event ->
             emitRealCursorEvent(event)
-        }
+        },
+        onBrowserAction = { action, value ->
+            val type = org.nayagram.mirahai.browser.WebActionRegistry.WebActionType.fromWireName(action)
+            if (type == null) {
+                "Unknown browser action: $action"
+            } else {
+                val forbidden = org.nayagram.mirahai.browser.WebActionRegistry.checkForbiddenRequest(value)
+                if (forbidden != null) {
+                    "Blocked: $forbidden"
+                } else {
+                    _openBrowserSignal.value = System.currentTimeMillis()
+                    browserEngine.executeAction(type, value, fromAi = true)
+                }
+            }
+        },
+        cursorControlEngine = cursorControlEngine,
+        unifiedAgentEngine = unifiedAgentEngine
     )
 
     private val _orbState = MutableStateFlow(OrbState.STANDBY)
@@ -194,11 +243,35 @@ class JarvisController private constructor(context: Context) {
     fun setAppInForeground(inForeground: Boolean) {
         appInForeground = inForeground
         if (inForeground) {
+            unifiedAgentEngine.onAppForegrounded()
             // Prevent duplicate overlapping cursors while Mirah AI itself is visible.
             JarvisAccessibilityService.instance?.hideCursor()
         } else {
+            unifiedAgentEngine.onAppBackgrounded()
             cursorController.clear()
         }
+    }
+
+    fun recordCameraActivity(title: String, detail: String, isError: Boolean) {
+        activityStore.record(
+            ActivityCategory.CAMERA,
+            if (isError) ActivityStatus.FAILED else ActivityStatus.INFO,
+            title,
+            detail
+        )
+    }
+
+    fun recordCameraObservation(question: String, summary: String, lensLabel: String) {
+        unifiedAgentEngine.recordCameraObservation(question, summary, lensLabel)
+    }
+
+    fun recordBrowserActivity(title: String, detail: String, isError: Boolean) {
+        activityStore.record(
+            ActivityCategory.BROWSER,
+            if (isError) ActivityStatus.FAILED else ActivityStatus.INFO,
+            title,
+            detail
+        )
     }
 
     fun emitRealCursorEvent(event: ActionCursorEvent) {
@@ -237,16 +310,22 @@ class JarvisController private constructor(context: Context) {
 
     fun onUserCursorTakeover(normX: Float, normY: Float) {
         cursorControlEngine.onUserTakeover(normX, normY)
+        unifiedAgentEngine.onUserTakeover("User took manual cursor control")
+        browserEngine.onUserTakeover("User took control")
         toolDispatcher.cancel()
     }
 
     fun resumeAiCursor() {
         prefs.setManualCursorModeEnabled(false)
         cursorControlEngine.resumeAi()
+        toolDispatcher.clearCancellationForResume()
+        unifiedAgentEngine.resumeAfterRefresh("AI resumed — refreshing screen context")
     }
 
     fun selectAssistantPersona(persona: org.nayagram.mirahai.data.AssistantPersona) {
         prefs.setPersona(persona)
+        voiceSessionManager.interrupt()
+        unifiedAgentEngine.onPersonaSwitched(persona)
         val profile = org.nayagram.mirahai.agent.SharedCapabilityEngine.resolveFor(persona)
         activityStore.record(
             ActivityCategory.PROFILE,
@@ -425,6 +504,8 @@ class JarvisController private constructor(context: Context) {
     fun cancelActiveTask() {
         clearActionApproval()
         toolDispatcher.cancel()
+        cursorControlEngine.stopAll()
+        unifiedAgentEngine.cancelActiveTask("Cancelled by user")
         _phoneTaskRunning.value = false
         refreshNeuralCoreState()
         activityStore.record(ActivityCategory.ACTION, ActivityStatus.CANCELLED, "Task stopped", "Cancelled by user")
@@ -577,6 +658,16 @@ class JarvisController private constructor(context: Context) {
                 } else {
                     voiceSessionManager.onAssistantSpeechChunk(text)
                 }
+            },
+            crossModalContextProvider = {
+                buildString {
+                    appendLine(unifiedAgentEngine.buildPromptContext())
+                    val browserCtx = browserEngine.buildPromptContextSummary()
+                    if (browserCtx.isNotBlank()) {
+                        appendLine()
+                        appendLine(browserCtx)
+                    }
+                }.trim()
             }
         )
         activeSession = session

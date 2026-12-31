@@ -96,7 +96,9 @@ fun CameraVisionScreen(
     selectedPersona: AssistantPersona,
     hasApiKey: Boolean,
     onOpenApiKey: () -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onActivityEvent: ((title: String, detail: String, isError: Boolean) -> Unit)? = null,
+    onCameraObservation: ((question: String, summary: String, lensLabel: String) -> Unit)? = null
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -163,11 +165,14 @@ fun CameraVisionScreen(
             unbindCameraSafely()
             return@DisposableEffect onDispose { }
         }
+        var disposed = false
         val executor = ContextCompat.getMainExecutor(context)
         val future = ProcessCameraProvider.getInstance(context)
         future.addListener({
+            if (disposed || !cameraActive || !hasCameraPermission) return@addListener
             runCatching {
                 val provider = future.get()
+                if (disposed) return@addListener
                 cameraProvider = provider
                 val preview = Preview.Builder().build().also {
                     it.setSurfaceProvider(previewView.surfaceProvider)
@@ -188,17 +193,21 @@ fun CameraVisionScreen(
                 if (!hasFlashUnit) flashEnabled = false
                 errorText = ""
             }.onFailure { err ->
-                errorText = "Could not start camera: ${err.message ?: "unavailable"}"
+                val msg = err.message ?: "unavailable"
+                errorText = "Could not start camera: $msg"
+                onActivityEvent?.invoke("Camera failed to start", msg.take(60), true)
             }
         }, executor)
 
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_STOP) {
+                disposed = true
                 unbindCameraSafely()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
+            disposed = true
             lifecycleOwner.lifecycle.removeObserver(observer)
             unbindCameraSafely()
         }
@@ -231,14 +240,20 @@ fun CameraVisionScreen(
             executor,
             object : ImageCapture.OnImageCapturedCallback() {
                 override fun onCaptureSuccess(image: ImageProxy) {
+                    val lensLabel = if (useFrontCamera) "Front" else "Rear"
+                    onActivityEvent?.invoke("Analyzing camera image", "$lensLabel lens · single capture", false)
                     scope.launch {
                         try {
-                            val jpegBytes = withContext(Dispatchers.Default) {
-                                imageProxyToCompressedJpeg(image)
+                            val jpegBytes = try {
+                                withContext(Dispatchers.Default) {
+                                    imageProxyToCompressedJpeg(image)
+                                }
+                            } finally {
+                                runCatching { image.close() }
                             }
-                            image.close()
                             if (jpegBytes == null || jpegBytes.isEmpty()) {
                                 errorText = "Could not read camera frame. Try again."
+                                onActivityEvent?.invoke("Camera frame unreadable", "Try capturing again", true)
                                 return@launch
                             }
                             val reply = DirectGeminiChatClient.generateReply(
@@ -249,10 +264,14 @@ fun CameraVisionScreen(
                                 attachmentBytes = jpegBytes,
                                 attachmentMimeType = "image/jpeg"
                             )
-                            answerText = CameraVisionPolicy.sanitizeVisionResponse(reply)
+                            val safeAnswer = CameraVisionPolicy.sanitizeVisionResponse(reply)
+                            answerText = safeAnswer
+                            onCameraObservation?.invoke(effectiveQuery, safeAnswer.take(160), lensLabel)
+                            onActivityEvent?.invoke("Camera analysis completed", "$lensLabel lens", false)
                         } catch (e: Exception) {
-                            runCatching { image.close() }
-                            errorText = "Vision analysis failed: ${e.message ?: "network or API error"}"
+                            val msg = e.message ?: "network or API error"
+                            errorText = "Vision analysis failed: $msg"
+                            onActivityEvent?.invoke("Camera analysis failed", msg.take(60), true)
                         } finally {
                             analyzing = false
                         }
@@ -261,7 +280,9 @@ fun CameraVisionScreen(
 
                 override fun onError(exception: ImageCaptureException) {
                     analyzing = false
-                    errorText = "Snapshot failed: ${exception.message ?: "camera busy"}"
+                    val msg = exception.message ?: "camera busy"
+                    errorText = "Snapshot failed: $msg"
+                    onActivityEvent?.invoke("Snapshot failed", msg.take(60), true)
                 }
             }
         )

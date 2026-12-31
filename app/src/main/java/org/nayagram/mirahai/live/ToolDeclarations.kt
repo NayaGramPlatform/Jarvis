@@ -249,6 +249,17 @@ object ToolDeclarations {
             )
             add(
                 decl(
+                    "browser_action",
+                    "Control the integrated in-app AI Browser to open URLs, search the web, navigate history, manage tabs, scroll, find text, read visible page context, or toggle desktop mode. Prefer browser_action over kicking out to an external browser when the user wants to browse or look up info live inside Mirah AI.",
+                    props = mapOf(
+                        "action" to prop("string", "Browser command to execute inside the active Mirah AI Browser tab", listOf("navigate", "search", "scroll_down", "scroll_up", "go_back", "go_forward", "reload", "stop", "new_tab", "close_tab", "switch_tab", "find_text", "read_summarize", "open_home", "toggle_desktop")),
+                        "value" to prop("string", "Optional URL, search query, text to find, question to summarize, or 1-based tab number")
+                    ),
+                    required = listOf("action")
+                )
+            )
+            add(
+                decl(
                     "open_recent_activity",
                     "Open Mirah AI's in-app Recent Activity screen to inspect recent operations.",
                     props = emptyMap(),

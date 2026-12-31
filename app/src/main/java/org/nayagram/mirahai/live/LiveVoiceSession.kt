@@ -37,11 +37,12 @@ class LiveVoiceSession(
     private val onRecovering: (Boolean, String?) -> Unit = { _, _ -> },
     private val onActivityEvent: (ActivityCategory, ActivityStatus, String, String) -> Unit = { _, _, _, _ -> },
     private val conversationMemory: LiveConversationMemory = LiveConversationMemory(),
-    private val onSubtitleChunk: (isUser: Boolean, text: String) -> Unit = { _, _ -> }
+    private val onSubtitleChunk: (isUser: Boolean, text: String) -> Unit = { _, _ -> },
+    private val crossModalContextProvider: () -> String = { "" }
 ) {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val audioRouter = AudioSessionRouter(context)
+    private val audioRouter = AudioSessionRouter(context, onAudioFocusLost = { stopSpeaking() })
     private val micRecorder = MicRecorder()
     private val pcmPlayer = PcmPlayer(
         onLevel = { level ->
@@ -232,7 +233,8 @@ class LiveVoiceSession(
             userMemoryContext = memoryContext,
             userSkillsContext = prefs.getUserSkillsContext(),
             recentConversation = conversationMemory.buildPromptContext(),
-            deliveryMode = deliveryMode
+            deliveryMode = deliveryMode,
+            crossModalContext = crossModalContextProvider()
         )
 
         newClient.connect(

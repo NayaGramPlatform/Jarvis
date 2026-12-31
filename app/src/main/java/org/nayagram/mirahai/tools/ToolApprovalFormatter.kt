@@ -55,6 +55,11 @@ object ToolApprovalFormatter {
                 val len = args["text"].orEmpty().length
                 "Prepare comment draft for $platform ($len characters)"
             }
+            "browser_action" -> {
+                val act = clean(args["action"]).ifBlank { "navigate" }
+                val value = clean(args["value"])
+                if (value.isNotEmpty()) "Browser $act: \"$value\"" else "Browser action: $act"
+            }
             "open_recent_activity" -> "Open Mirah AI Recent Activity"
             "call_contact" -> "Place phone call to: ${clean(args["name"])}"
             "set_voice" -> "Switch live voice to: ${clean(args["name"])}"

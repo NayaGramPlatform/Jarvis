@@ -147,6 +147,7 @@ fun SettingsScreen(
     cameraUseFrontDefault: Boolean = false,
     onToggleCameraUseFrontDefault: (Boolean) -> Unit = {},
     onOpenCameraVision: () -> Unit = {},
+    onOpenBrowser: () -> Unit = {},
     voiceSubtitleState: VoiceSessionManager.VoiceSubtitleState = VoiceSessionManager.VoiceSubtitleState()
 ) {
     val palette = LocalJarvisPalette.current
@@ -304,6 +305,8 @@ fun SettingsScreen(
             MirahSectionHeader(title = "Camera & Vision")
             MirahGlassCard(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(JarvisRadii.lg), contentPadding = 16.dp) {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    SettingsActionRow(label = "Open AI Browser", value = "Launch", onClick = onOpenBrowser)
+                    HairlineDivider()
                     SettingsActionRow(label = "Open Camera Vision", value = "Launch", onClick = onOpenCameraVision)
                     HairlineDivider()
                     SettingsToggleRow(

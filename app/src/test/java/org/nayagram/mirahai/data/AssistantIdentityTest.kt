@@ -24,7 +24,7 @@ class AssistantIdentityTest {
         listOf(
             "CANONICAL ASSISTANT IDENTITY",
             "Active Assistant Name: MIRAH AI",
-            "Mirah AI (org.nayagram.mirahai) v1.11.0",
+            "Mirah AI (org.nayagram.mirahai) v1.12.0",
             "NayaGram Platform",
             "Personal AI Assistant",
             "AI provider = Gemini",

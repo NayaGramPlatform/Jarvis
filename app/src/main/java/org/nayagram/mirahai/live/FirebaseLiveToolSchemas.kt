@@ -243,6 +243,15 @@ object FirebaseLiveToolSchemas {
             required = listOf("platform", "text")
         ),
         ToolSchemaSpec(
+            name = "browser_action",
+            description = "Control the integrated in-app AI Browser to open URLs, search the web, navigate history, manage tabs, scroll, find text, read visible page context, or toggle desktop mode. Prefer browser_action over kicking out to an external browser when the user wants to browse or look up info live inside Mirah AI.",
+            parameters = mapOf(
+                "action" to ParamSchemaSpec("string", "Browser command to execute inside the active Mirah AI Browser tab", listOf("navigate", "search", "scroll_down", "scroll_up", "go_back", "go_forward", "reload", "stop", "new_tab", "close_tab", "switch_tab", "find_text", "read_summarize", "open_home", "toggle_desktop")),
+                "value" to ParamSchemaSpec("string", "Optional URL, search query, text to find, question to summarize, or 1-based tab number")
+            ),
+            required = listOf("action")
+        ),
+        ToolSchemaSpec(
             name = "open_recent_activity",
             description = "Open Mirah AI's in-app Recent Activity screen to inspect recent operations.",
             parameters = emptyMap(),

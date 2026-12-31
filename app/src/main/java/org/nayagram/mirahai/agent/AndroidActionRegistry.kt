@@ -355,6 +355,20 @@ object AndroidActionRegistry {
             verificationContract = "Requires trusted one-time user confirmation showing the exact comment; copies to clipboard and reports draft-only status because external apps lack open comment-posting APIs."
         ),
         AndroidActionDescriptor(
+            name = "browser_action",
+            category = "Browser",
+            description = "Control the integrated in-app AI Browser to open URLs, search the web, navigate history, manage tabs, scroll, find text, read visible page context, or toggle desktop mode. Prefer browser_action over kicking out to an external browser when the user wants to browse or look up info live inside Mirah AI.",
+            parameters = listOf(
+                AndroidActionParameter("action", "string", true, "Browser command to execute inside the active Mirah AI Browser tab", listOf("navigate", "search", "scroll_down", "scroll_up", "go_back", "go_forward", "reload", "stop", "new_tab", "close_tab", "switch_tab", "find_text", "read_summarize", "open_home", "toggle_desktop")),
+                AndroidActionParameter("value", "string", false, "Optional URL, search query, text to find, question to summarize, or 1-based tab number")
+            ),
+            requiredPermissions = emptyList(),
+            risk = AgentActionRisk.DEVICE_CHANGE,
+            timeoutMs = DEFAULT_TIMEOUT_MS,
+            idempotency = ActionIdempotencyClass.IDEMPOTENT_STATE,
+            verificationContract = "Runs inside the hardened in-app AI Browser WebView and returns explicit status plus current URL/title/context notice."
+        ),
+        AndroidActionDescriptor(
             name = "open_recent_activity",
             category = "Navigation",
             description = "Open Mirah AI's in-app Recent Activity screen to inspect completed and failed operations.",
