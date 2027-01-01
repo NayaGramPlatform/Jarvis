@@ -17,13 +17,15 @@ import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
 import android.view.animation.DecelerateInterpolator
+import kotlin.math.PI
+import kotlin.math.cos
 import kotlin.math.max
+import kotlin.math.sin
 
 /**
- * Authorized, touch-passthrough computer-style AI Action Cursor rendered via
+ * Authorized, touch-passthrough Mirah AirMouse & AI Action Cursor rendered via
  * [WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY] ONLY while the user
- * has explicitly enabled Mirah AI's Accessibility Service and the Floating
- * Cursor Overlay setting.
+ * has explicitly enabled Mirah AI's Accessibility Service and Floating Cursor.
  *
  * Security & privacy guarantees:
  * - FLAG_NOT_TOUCHABLE | FLAG_NOT_FOCUSABLE: never intercepts user touches or keys.
@@ -38,6 +40,23 @@ class AccessibilityActionCursorOverlay(private val context: Context) {
     private var attached = false
     private val hideRunnable = Runnable { fadeOutAndDetach() }
 
+    private var theme: AirMousePolicy.SparkleTheme = AirMousePolicy.SparkleTheme.STARLIGHT_CYAN
+    private var cursorSize: AirMousePolicy.CursorSize = AirMousePolicy.CursorSize.STANDARD
+    private var sparkleEnabled: Boolean = true
+
+    fun applyStyle(
+        theme: AirMousePolicy.SparkleTheme,
+        size: AirMousePolicy.CursorSize,
+        sparkleEnabled: Boolean
+    ) {
+        mainHandler.post {
+            this.theme = theme
+            this.cursorSize = size
+            this.sparkleEnabled = sparkleEnabled
+            cursorView?.updateStyle(theme, size, sparkleEnabled)
+        }
+    }
+
     fun showEvent(event: ActionCursorEvent) {
         mainHandler.post {
             val wm = windowManager ?: return@post
@@ -46,7 +65,10 @@ class AccessibilityActionCursorOverlay(private val context: Context) {
                 return@post
             }
             mainHandler.removeCallbacks(hideRunnable)
-            val view = cursorView ?: PointerCanvasView(context).also { cursorView = it }
+            val view = cursorView ?: PointerCanvasView(context).also {
+                it.updateStyle(theme, cursorSize, sparkleEnabled)
+                cursorView = it
+            }
             if (!attached) {
                 val params = WindowManager.LayoutParams(
                     WindowManager.LayoutParams.MATCH_PARENT,
@@ -119,6 +141,10 @@ class AccessibilityActionCursorOverlay(private val context: Context) {
         private var badgeLabel: String = ""
         private var rippleProgress: Float = 0f
 
+        private var sparkleTheme: AirMousePolicy.SparkleTheme = AirMousePolicy.SparkleTheme.STARLIGHT_CYAN
+        private var cursorScale: Float = AirMousePolicy.CursorSize.STANDARD.scaleFactor
+        private var sparkleEnabled: Boolean = true
+
         private var moveAnimator: ValueAnimator? = null
         private var rippleAnimator: ValueAnimator? = null
 
@@ -126,29 +152,31 @@ class AccessibilityActionCursorOverlay(private val context: Context) {
         private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             color = Color.WHITE
-            strokeWidth = 1.8f * density
+            strokeWidth = 2.0f * density
             strokeJoin = Paint.Join.ROUND
         }
         private val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.FILL
-            color = Color.argb(95, 6, 182, 212)
         }
         private val trailPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             strokeCap = Paint.Cap.ROUND
-            strokeWidth = 2.6f * density
+            strokeWidth = 3.2f * density
         }
         private val ripplePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
-            strokeWidth = 2.8f * density
+            strokeWidth = 3.2f * density
+        }
+        private val sparklePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
         }
         private val badgeBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.FILL
-            color = Color.argb(212, 255, 255, 255)
+            color = Color.argb(226, 255, 255, 255)
         }
         private val badgeBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
-            strokeWidth = 1.2f * density
+            strokeWidth = 1.4f * density
         }
         private val badgeTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.rgb(15, 23, 42)
@@ -157,7 +185,19 @@ class AccessibilityActionCursorOverlay(private val context: Context) {
         }
         private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG)
         private val pointerPath = Path()
+        private val sparkPath = Path()
         private val badgeRect = RectF()
+
+        fun updateStyle(
+            theme: AirMousePolicy.SparkleTheme,
+            size: AirMousePolicy.CursorSize,
+            sparkleEnabled: Boolean
+        ) {
+            this.sparkleTheme = theme
+            this.cursorScale = size.scaleFactor
+            this.sparkleEnabled = sparkleEnabled
+            invalidate()
+        }
 
         fun applyEvent(event: ActionCursorEvent) {
             state = event.state
@@ -179,7 +219,12 @@ class AccessibilityActionCursorOverlay(private val context: Context) {
             val nextY = event.screenY?.takeIf { it > 0f }?.minus(loc[1]) ?: (event.normalizedY * h)
 
             badgeLabel = buildBadgeLabel(event)
-            animateTo(nextX.coerceIn(24f, w - 24f), nextY.coerceIn(48f, h - 48f))
+            val fastFollow = event.actionType == "hand_pointer"
+            animateTo(
+                nx = nextX.coerceIn(20f, w - 20f),
+                ny = nextY.coerceIn(40f, h - 40f),
+                fastFollow = fastFollow
+            )
 
             if (event.state == CursorState.CLICKING || event.state == CursorState.COMPLETED) {
                 triggerRipple()
@@ -200,7 +245,7 @@ class AccessibilityActionCursorOverlay(private val context: Context) {
             CursorState.IDLE -> ""
         }
 
-        private fun animateTo(nx: Float, ny: Float) {
+        private fun animateTo(nx: Float, ny: Float, fastFollow: Boolean) {
             moveAnimator?.cancel()
             trailStartX = currentX
             trailStartY = currentY
@@ -208,8 +253,13 @@ class AccessibilityActionCursorOverlay(private val context: Context) {
             targetY = ny
             val sx = currentX
             val sy = currentY
+            val dur = when {
+                fastFollow -> 60L
+                state == CursorState.CLICKING -> 120L
+                else -> 260L
+            }
             moveAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
-                duration = if (state == CursorState.CLICKING) 140L else 280L
+                duration = dur
                 interpolator = DecelerateInterpolator(1.6f)
                 addUpdateListener { anim ->
                     val t = anim.animatedValue as Float
@@ -223,10 +273,10 @@ class AccessibilityActionCursorOverlay(private val context: Context) {
 
         private fun triggerRipple() {
             rippleAnimator?.cancel()
-            rippleProgress = 0.05f
-            rippleAnimator = ValueAnimator.ofFloat(0.05f, 1f).apply {
-                duration = 380L
-                interpolator = DecelerateInterpolator()
+            rippleProgress = 0.04f
+            rippleAnimator = ValueAnimator.ofFloat(0.04f, 1f).apply {
+                duration = if (sparkleEnabled) 520L else 360L
+                interpolator = DecelerateInterpolator(1.25f)
                 addUpdateListener { anim ->
                     rippleProgress = anim.animatedValue as Float
                     invalidate()
@@ -241,42 +291,98 @@ class AccessibilityActionCursorOverlay(private val context: Context) {
             rippleProgress = 0f
         }
 
+        private fun drawDiamondStar(canvas: Canvas, cx: Float, cy: Float, radius: Float, color: Int) {
+            val inner = radius * 0.34f
+            sparkPath.reset()
+            sparkPath.moveTo(cx, cy - radius)
+            sparkPath.lineTo(cx + inner, cy - inner)
+            sparkPath.lineTo(cx + radius, cy)
+            sparkPath.lineTo(cx + inner, cy + inner)
+            sparkPath.lineTo(cx, cy + radius)
+            sparkPath.lineTo(cx - inner, cy + inner)
+            sparkPath.lineTo(cx - radius, cy)
+            sparkPath.lineTo(cx - inner, cy - inner)
+            sparkPath.close()
+            sparklePaint.color = color
+            canvas.drawPath(sparkPath, sparklePaint)
+        }
+
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
             if (state == CursorState.IDLE) return
 
+            val primaryColor = sparkleTheme.primaryRgb.toInt()
+            val secondaryColor = sparkleTheme.secondaryRgb.toInt()
+            val sparkleColor = sparkleTheme.sparkleRgb.toInt()
+
             val accent = when (state) {
-                CursorState.COMPLETED -> Color.rgb(16, 185, 129) // Emerald
-                CursorState.FAILED -> Color.rgb(239, 68, 68)     // Coral Red
-                CursorState.WAITING -> Color.rgb(245, 158, 11)   // Amber
+                CursorState.COMPLETED -> Color.rgb(16, 185, 129)
+                CursorState.FAILED -> Color.rgb(239, 68, 68)
+                CursorState.WAITING -> Color.rgb(245, 158, 11)
                 CursorState.CANCELLED -> Color.rgb(148, 163, 184)
-                else -> Color.rgb(6, 182, 212)                   // Neon Cyan
+                else -> primaryColor
             }
 
-            // Subtle motion trail
+            // Luminous motion trail
             if (trailStartX != currentX || trailStartY != currentY) {
                 trailPaint.shader = LinearGradient(
                     trailStartX, trailStartY, currentX, currentY,
-                    Color.argb(0, 37, 99, 235),
-                    Color.argb(120, Color.red(accent), Color.green(accent), Color.blue(accent)),
+                    Color.argb(0, Color.red(secondaryColor), Color.green(secondaryColor), Color.blue(secondaryColor)),
+                    Color.argb(150, Color.red(accent), Color.green(accent), Color.blue(accent)),
                     Shader.TileMode.CLAMP
                 )
                 canvas.drawLine(trailStartX, trailStartY, currentX, currentY, trailPaint)
             }
 
-            // Click / completion ripple ring
+            // Bright sparkling click starburst + double luminous shockwave
             if (rippleProgress in 0.01f..0.99f) {
-                val radius = (10f + rippleProgress * 30f) * density
-                val alpha = ((1f - rippleProgress) * 210f).toInt().coerceIn(0, 210)
-                ripplePaint.color = Color.argb(alpha, Color.red(accent), Color.green(accent), Color.blue(accent))
-                canvas.drawCircle(currentX, currentY, radius, ripplePaint)
+                val p = rippleProgress
+                val fade = (1f - p).coerceIn(0f, 1f)
+                val outerRadius = (10f + p * 44f) * density
+                val outerAlpha = (fade * 235f).toInt().coerceIn(0, 235)
+                ripplePaint.strokeWidth = (3.4f * fade + 1.2f) * density
+                ripplePaint.color = Color.argb(outerAlpha, Color.red(accent), Color.green(accent), Color.blue(accent))
+                canvas.drawCircle(currentX, currentY, outerRadius, ripplePaint)
+
+                if (sparkleEnabled) {
+                    // Inner white-hot glowing ring
+                    val innerRadius = (6f + p * 26f) * density
+                    val innerAlpha = (fade * 245f).toInt().coerceIn(0, 245)
+                    ripplePaint.strokeWidth = (2.4f * fade + 0.8f) * density
+                    ripplePaint.color = Color.argb(innerAlpha, Color.red(sparkleColor), Color.green(sparkleColor), Color.blue(sparkleColor))
+                    canvas.drawCircle(currentX, currentY, innerRadius, ripplePaint)
+
+                    // Bright impact flash core
+                    if (p < 0.45f) {
+                        val coreFade = 1f - (p / 0.45f)
+                        sparklePaint.color = Color.argb((coreFade * 230f).toInt(), 255, 255, 255)
+                        canvas.drawCircle(currentX, currentY, (8f + p * 12f) * density, sparklePaint)
+                    }
+
+                    // 8 radiating diamond starburst sparkles
+                    val rayCount = 8
+                    val rayDist = (14f + p * 46f) * density
+                    for (i in 0 until rayCount) {
+                        val angle = (i * (2.0 * PI / rayCount)) + (p * 0.45)
+                        val distMult = if (i % 2 == 0) 1.0 else 0.72
+                        val sx = currentX + (cos(angle) * rayDist * distMult).toFloat()
+                        val sy = currentY + (sin(angle) * rayDist * distMult).toFloat()
+                        val sr = (if (i % 2 == 0) 7.5f else 5.2f) * (0.4f + fade * 0.8f) * density
+                        val col = if (i % 2 == 0) {
+                            Color.argb((fade * 255f).toInt(), Color.red(sparkleColor), Color.green(sparkleColor), Color.blue(sparkleColor))
+                        } else {
+                            Color.argb((fade * 240f).toInt(), Color.red(accent), Color.green(accent), Color.blue(accent))
+                        }
+                        drawDiamondStar(canvas, sx, sy, sr, col)
+                    }
+                }
             }
 
-            // Computer-style pointer arrow (Royal Blue -> Neon Cyan gradient)
-            val s = 1.05f * density
+            // Scaled Mirah AirMouse luminous pointer arrow
+            val s = cursorScale * density
             pointerPath.reset()
             pointerPath.moveTo(currentX, currentY)
-            pointerPath.lineTo(currentX + 0f, currentY + 24f * s)
+            pointerPath.lineTo(currentX, currentY + 24f * s)
             pointerPath.lineTo(currentX + 6.5f * s, currentY + 18.2f * s)
             pointerPath.lineTo(currentX + 11.2f * s, currentY + 26.8f * s)
             pointerPath.lineTo(currentX + 14.8f * s, currentY + 25.0f * s)
@@ -284,23 +390,29 @@ class AccessibilityActionCursorOverlay(private val context: Context) {
             pointerPath.lineTo(currentX + 18.5f * s, currentY + 16.0f * s)
             pointerPath.close()
 
-            // Soft outer glow
+            // Outer glowing halo
             canvas.save()
             canvas.translate(2f * density, 3f * density)
-            shadowPaint.color = Color.argb(95, Color.red(accent), Color.green(accent), Color.blue(accent))
+            shadowPaint.color = Color.argb(120, Color.red(accent), Color.green(accent), Color.blue(accent))
             canvas.drawPath(pointerPath, shadowPaint)
             canvas.restore()
 
             pointerPaint.shader = LinearGradient(
                 currentX, currentY, currentX + 18f * s, currentY + 26f * s,
-                Color.rgb(37, 99, 235),
+                secondaryColor,
                 accent,
                 Shader.TileMode.CLAMP
             )
             canvas.drawPath(pointerPath, pointerPaint)
             canvas.drawPath(pointerPath, strokePaint)
 
-            // Compact action badge pill
+            // Tiny bright sparkle tip highlight
+            if (sparkleEnabled) {
+                sparklePaint.color = Color.argb(235, 255, 255, 255)
+                canvas.drawCircle(currentX, currentY, 2.8f * density, sparklePaint)
+            }
+
+            // Compact frosted light glass badge pill
             if (badgeLabel.isNotBlank()) {
                 val textW = badgeTextPaint.measureText(badgeLabel)
                 val pillW = textW + 24f * density
@@ -311,7 +423,7 @@ class AccessibilityActionCursorOverlay(private val context: Context) {
                 badgeRect.set(left, top, left + pillW, top + pillH)
                 val r = pillH / 2f
                 canvas.drawRoundRect(badgeRect, r, r, badgeBgPaint)
-                badgeBorderPaint.color = Color.argb(180, Color.red(accent), Color.green(accent), Color.blue(accent))
+                badgeBorderPaint.color = Color.argb(195, Color.red(accent), Color.green(accent), Color.blue(accent))
                 canvas.drawRoundRect(badgeRect, r, r, badgeBorderPaint)
 
                 dotPaint.color = accent

@@ -74,3 +74,7 @@ Gemini Live sends microphone audio to Google's Generative Language service. Came
 ## Licensing
 
 No project-wide licence has been selected. Do not assume the project or bundled third-party model assets are freely reusable. Review each dependency and asset's terms before redistribution.
+
+## Mirah AirMouse & Hand Tracking (Phases 20–21)
+
+Mirah AI includes **Mirah AirMouse** inside Settings with an interactive sparkle playground, four luminous click-effect themes (*Starlight Cyan*, *Aurora Emerald*, *Solar Gold*, *Neon Violet*), cursor size and smoothing controls, a synthesized sparkling click sound, and optional on-device MediaPipe hand tracking inside Camera Vision. System-wide cursor display and touch dispatch run strictly through the user-authorized Android Accessibility Service (`dispatchGesture`) with explicit opt-in defaults (`OFF`) and instant manual pause/stop controls.

@@ -32,7 +32,8 @@ object SharedCapabilityEngine {
         val supportsUnifiedVoiceManager: Boolean = true,
         val supportsIntegratedBrowser: Boolean = true,
         val supportsUnifiedAgentEngine: Boolean = true,
-        val supportsHandTracking: Boolean = true
+        val supportsHandTracking: Boolean = true,
+        val supportsAirMouse: Boolean = true
     )
 
     data class ParityReport(
@@ -79,7 +80,8 @@ object SharedCapabilityEngine {
                 p.supportsUnifiedVoiceManager != baseline.supportsUnifiedVoiceManager ||
                 p.supportsIntegratedBrowser != baseline.supportsIntegratedBrowser ||
                 p.supportsUnifiedAgentEngine != baseline.supportsUnifiedAgentEngine ||
-                p.supportsHandTracking != baseline.supportsHandTracking
+                p.supportsHandTracking != baseline.supportsHandTracking ||
+                p.supportsAirMouse != baseline.supportsAirMouse
             ) {
                 diffs.add("${p.displayName} capability flag mismatch vs ${baseline.displayName}")
             }

@@ -35,6 +35,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -47,14 +48,19 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.nayagram.mirahai.cursor.ActionCursorEvent
+import org.nayagram.mirahai.cursor.AirMousePolicy
 import org.nayagram.mirahai.cursor.CursorControlEngine
 import org.nayagram.mirahai.cursor.CursorState
 import org.nayagram.mirahai.ui.theme.JarvisRadii
+import kotlin.math.PI
+import kotlin.math.cos
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 /**
- * Non-blocking, lifecycle-aware in-app AI + Human Action Cursor.
- * - Keeps the crisp frosted light glass badge (zero black box backgrounds).
+ * Non-blocking, lifecycle-aware in-app Mirah AirMouse & AI Action Cursor.
+ * - Renders bright sparkling double-ring + 8-ray starburst click FX.
+ * - Keeps the crisp frosted light glass badge (zero dark box backgrounds).
  * - When Manual Cursor Mode is enabled, lets the user drag the pointer to immediately
  *   pause AI and take over control, with clear Resume AI and Stop buttons.
  */
@@ -66,6 +72,9 @@ fun AiActionCursorOverlay(
     onAutoDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     controlState: CursorControlEngine.CursorControlState = CursorControlEngine.CursorControlState(),
+    sparkleTheme: AirMousePolicy.SparkleTheme = AirMousePolicy.SparkleTheme.STARLIGHT_CYAN,
+    cursorSize: AirMousePolicy.CursorSize = AirMousePolicy.CursorSize.STANDARD,
+    sparkleEffectsEnabled: Boolean = true,
     onUserTakeover: (Float, Float) -> Unit = { _, _ -> },
     onResumeAi: () -> Unit = {},
     onStopAutomation: () -> Unit = {}
@@ -100,11 +109,11 @@ fun AiActionCursorOverlay(
         val targetY = event.normalizedY.coerceIn(0.10f, 0.88f)
         trailFromX.snapTo(xAnim.value)
         trailFromY.snapTo(yAnim.value)
-        launch { xAnim.animateTo(targetX, tween(280, easing = FastOutSlowInEasing)) }
-        launch { yAnim.animateTo(targetY, tween(280, easing = FastOutSlowInEasing)) }
+        launch { xAnim.animateTo(targetX, tween(260, easing = FastOutSlowInEasing)) }
+        launch { yAnim.animateTo(targetY, tween(260, easing = FastOutSlowInEasing)) }
         if (event.state == CursorState.CLICKING || event.state == CursorState.COMPLETED) {
             ripple.snapTo(0.04f)
-            ripple.animateTo(1f, tween(380, easing = FastOutSlowInEasing))
+            ripple.animateTo(1f, tween(if (sparkleEffectsEnabled) 520 else 360, easing = FastOutSlowInEasing))
         }
         if (event.state.isTerminal) {
             delay(
@@ -120,13 +129,17 @@ fun AiActionCursorOverlay(
 
     val isUserOwner = controlState.manualModeEnabled ||
         controlState.owner == CursorControlEngine.ControlOwner.USER
+    val themePrimary = Color(sparkleTheme.primaryRgb)
+    val themeSecondary = Color(sparkleTheme.secondaryRgb)
+    val themeSparkle = Color(sparkleTheme.sparkleRgb)
+
     val accent = when {
-        isUserOwner -> Color(0xFF10B981) // Emerald for Human control
+        isUserOwner -> Color(0xFF10B981)
         event.state == CursorState.COMPLETED -> Color(0xFF10B981)
         event.state == CursorState.FAILED -> Color(0xFFEF4444)
         event.state == CursorState.WAITING -> Color(0xFFF59E0B)
         event.state == CursorState.CANCELLED -> Color(0xFF94A3B8)
-        else -> Color(0xFF06B6D4) // Neon Cyan for AI control
+        else -> themePrimary
     }
 
     AnimatedVisibility(
@@ -148,28 +161,29 @@ fun AiActionCursorOverlay(
                 if (!isUserOwner && (sx != cx || sy != cy)) {
                     drawLine(
                         brush = Brush.linearGradient(
-                            colors = listOf(Color.Transparent, accent.copy(alpha = 0.45f)),
+                            colors = listOf(Color.Transparent, accent.copy(alpha = 0.52f)),
                             start = Offset(sx, sy),
                             end = Offset(cx, cy)
                         ),
                         start = Offset(sx, sy),
                         end = Offset(cx, cy),
-                        strokeWidth = 2.6.dp.toPx(),
+                        strokeWidth = 3.0.dp.toPx(),
                         cap = StrokeCap.Round
                     )
                 }
 
                 val rp = ripple.value
-                if (!isUserOwner && rp in 0.01f..0.99f) {
-                    drawCircle(
-                        color = accent.copy(alpha = (1f - rp) * 0.72f),
-                        radius = (8f + rp * 28f).dp.toPx(),
+                if (rp in 0.01f..0.99f) {
+                    drawAirMouseSparkleBurst(
                         center = Offset(cx, cy),
-                        style = Stroke(width = 2.4.dp.toPx())
+                        progress = rp,
+                        accent = accent,
+                        sparkleColor = themeSparkle,
+                        sparkleEnabled = sparkleEffectsEnabled
                     )
                 }
 
-                val scale = 1.08.dp.toPx()
+                val scale = cursorSize.scaleFactor.dp.toPx()
                 val path = Path().apply {
                     moveTo(cx, cy)
                     lineTo(cx, cy + 23f * scale)
@@ -184,7 +198,7 @@ fun AiActionCursorOverlay(
                     path = path,
                     brush = Brush.linearGradient(
                         colors = if (isUserOwner) listOf(Color(0xFF059669), accent)
-                        else listOf(Color(0xFF2563EB), accent),
+                        else listOf(themeSecondary, accent),
                         start = Offset(cx, cy),
                         end = Offset(cx + 18f * scale, cy + 25f * scale)
                     )
@@ -192,11 +206,17 @@ fun AiActionCursorOverlay(
                 drawPath(
                     path = path,
                     color = Color.White,
-                    style = Stroke(width = 1.6.dp.toPx(), join = StrokeJoin.Round)
+                    style = Stroke(width = 1.8.dp.toPx(), join = StrokeJoin.Round)
                 )
+                if (sparkleEffectsEnabled) {
+                    drawCircle(
+                        color = Color.White.copy(alpha = 0.92f),
+                        radius = 2.6.dp.toPx(),
+                        center = Offset(cx, cy)
+                    )
+                }
             }
 
-            // Draggable touch handle when Manual Cursor Mode is enabled
             if (manualVisible) {
                 val handleSizePx = with(density) { 48.dp.toPx() }
                 Box(
@@ -219,7 +239,6 @@ fun AiActionCursorOverlay(
                 )
             }
 
-            // Compact frosted light glass status pill beside pointer tip (NO dark background!)
             val badgeText = when {
                 isUserOwner -> "You control"
                 event.state == CursorState.PREPARING -> event.targetDescription.ifBlank { "Preparing…" }
@@ -271,7 +290,6 @@ fun AiActionCursorOverlay(
                 }
             }
 
-            // Sleek top takeover bar when Manual Cursor Mode is active
             if (manualVisible) {
                 Row(
                     modifier = Modifier
@@ -322,5 +340,65 @@ fun AiActionCursorOverlay(
                 }
             }
         }
+    }
+}
+
+/** Shared luminous starburst click renderer reused across AirMouse playground, Camera & Cursor overlay. */
+fun DrawScope.drawAirMouseSparkleBurst(
+    center: Offset,
+    progress: Float,
+    accent: Color,
+    sparkleColor: Color,
+    sparkleEnabled: Boolean
+) {
+    val p = progress.coerceIn(0f, 1f)
+    val fade = (1f - p).coerceIn(0f, 1f)
+    drawCircle(
+        color = accent.copy(alpha = fade * 0.88f),
+        radius = (9f + p * 42f).dp.toPx(),
+        center = center,
+        style = Stroke(width = (3.2f * fade + 1.0f).dp.toPx())
+    )
+    if (!sparkleEnabled) return
+
+    drawCircle(
+        color = sparkleColor.copy(alpha = fade * 0.92f),
+        radius = (5f + p * 25f).dp.toPx(),
+        center = center,
+        style = Stroke(width = (2.2f * fade + 0.8f).dp.toPx())
+    )
+    if (p < 0.45f) {
+        val coreFade = 1f - (p / 0.45f)
+        drawCircle(
+            color = Color.White.copy(alpha = coreFade * 0.90f),
+            radius = (8f + p * 12f).dp.toPx(),
+            center = center
+        )
+    }
+
+    val rayCount = 8
+    val rayDist = (13f + p * 44f).dp.toPx()
+    val path = Path()
+    for (i in 0 until rayCount) {
+        val angle = (i * (2.0 * PI / rayCount)) + (p * 0.45)
+        val distMult = if (i % 2 == 0) 1.0 else 0.72
+        val sx = center.x + (cos(angle) * rayDist * distMult).toFloat()
+        val sy = center.y + (sin(angle) * rayDist * distMult).toFloat()
+        val sr = (if (i % 2 == 0) 7.5f else 5.0f).dp.toPx() * (0.4f + fade * 0.8f)
+        val inner = sr * 0.34f
+        path.reset()
+        path.moveTo(sx, sy - sr)
+        path.lineTo(sx + inner, sy - inner)
+        path.lineTo(sx + sr, sy)
+        path.lineTo(sx + inner, sy + inner)
+        path.lineTo(sx, sy + sr)
+        path.lineTo(sx - inner, sy + inner)
+        path.lineTo(sx - sr, sy)
+        path.lineTo(sx - inner, sy - inner)
+        path.close()
+        drawPath(
+            path = path,
+            color = if (i % 2 == 0) sparkleColor.copy(alpha = fade) else accent.copy(alpha = fade * 0.94f)
+        )
     }
 }

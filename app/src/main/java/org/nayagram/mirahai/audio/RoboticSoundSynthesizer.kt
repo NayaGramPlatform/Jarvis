@@ -28,6 +28,7 @@ enum class RoboticSoundCue(
 
     // Buttons & Navigation
     BUTTON_CLICK("button_click", "Button Tap", 90L, SoundCategory.BUTTON),
+    AIR_MOUSE_CLICK("air_mouse_click", "AirMouse Sparkle", 75L, SoundCategory.BUTTON),
     PRIMARY_CONFIRM("primary_confirm", "Confirm", 160L, SoundCategory.BUTTON),
     NAV_TRANSITION("nav_transition", "Navigation", 180L, SoundCategory.BUTTON),
     TOGGLE_ON("toggle_on", "Toggle", 140L, SoundCategory.BUTTON),
@@ -90,6 +91,14 @@ object RoboticSoundSynthesizer {
                 modHz = 18.0
             )
             RoboticSoundCue.BUTTON_CLICK -> tone(freqHz = 960.0, durationMs = 28, gain = gain * 0.38)
+            RoboticSoundCue.AIR_MOUSE_CLICK -> concat(
+                sweep(startHz = 1480.0, endHz = 2420.0, durationMs = 24, gain = gain * 0.62),
+                harmonicChord(
+                    freqsHz = doubleArrayOf(1318.51, 1975.53, 2637.02),
+                    durationMs = 110,
+                    gain = gain * 0.44
+                )
+            )
             RoboticSoundCue.PRIMARY_CONFIRM -> concat(
                 tone(freqHz = 659.25, durationMs = 44, gain = gain * 0.52),
                 silence(14),

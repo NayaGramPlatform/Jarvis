@@ -42,7 +42,8 @@ class UnifiedAgentEngine(
         CHAT,
         SCREEN,
         BROWSER,
-        CAMERA
+        CAMERA,
+        HAND_TRACKING
     }
 
     enum class LifecycleStage(val activityLabel: String) {

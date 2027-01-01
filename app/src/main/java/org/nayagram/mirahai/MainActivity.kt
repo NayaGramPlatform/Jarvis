@@ -103,7 +103,8 @@ class MainActivity : FragmentActivity() {
         INTEGRATION_MANAGER,
         RECENT_ACTIVITY,
         CAMERA_VISION,
-        BROWSER
+        BROWSER,
+        AIR_MOUSE_SETTINGS
     }
 
     private lateinit var controller: JarvisController
@@ -232,6 +233,26 @@ class MainActivity : FragmentActivity() {
                     .getOrDefault(org.nayagram.mirahai.voice.VoiceSessionManager.DeliveryMode.CONVERSATION)
             }
             val manualCursorMode by controller.prefs.manualCursorModeFlow.collectAsState()
+            val airMouseGesturesEnabled by controller.prefs.airMouseGesturesEnabledFlow.collectAsState()
+            val airMouseThemeId by controller.prefs.airMouseSparkleThemeFlow.collectAsState()
+            val airMouseSizeId by controller.prefs.airMouseCursorSizeFlow.collectAsState()
+            val airMouseSparkleEnabled by controller.prefs.airMouseSparkleEffectsFlow.collectAsState()
+            val airMouseSmoothingId by controller.prefs.airMouseSmoothingFlow.collectAsState()
+            val airMouseTheme = remember(airMouseThemeId) {
+                org.nayagram.mirahai.cursor.AirMousePolicy.SparkleTheme.fromId(airMouseThemeId)
+            }
+            val airMouseSize = remember(airMouseSizeId) {
+                org.nayagram.mirahai.cursor.AirMousePolicy.CursorSize.fromId(airMouseSizeId)
+            }
+            val airMouseSmoothing = remember(airMouseSmoothingId) {
+                runCatching {
+                    org.nayagram.mirahai.handtracking.HandTrackingPolicy.PointerSmoothingPreset.valueOf(airMouseSmoothingId)
+                }.getOrDefault(org.nayagram.mirahai.handtracking.HandTrackingPolicy.PointerSmoothingPreset.BALANCED)
+            }
+            androidx.compose.runtime.LaunchedEffect(airMouseTheme, airMouseSize, airMouseSparkleEnabled) {
+                org.nayagram.mirahai.service.JarvisAccessibilityService.instance
+                    ?.applyAirMouseStyle(airMouseTheme, airMouseSize, airMouseSparkleEnabled)
+            }
             val cameraUseFrontDefault by controller.prefs.cameraUseFrontDefaultFlow.collectAsState()
             val transientError by controller.transientError.collectAsState()
             val pendingActionApproval by controller.pendingActionApproval.collectAsState()
@@ -241,7 +262,7 @@ class MainActivity : FragmentActivity() {
             BackHandler(enabled = route != Route.HOME) {
                 route = when (route) {
                     Route.API_VAULT, Route.SECURITY_CENTER, Route.DASHBOARD_CUSTOMIZE -> Route.PROFILE
-                    Route.API_KEY, Route.VOICE_PICKER, Route.ASSISTANT_PICKER, Route.MEMORY_PRIVACY, Route.ACCESSIBILITY_EXPLAINER, Route.CAPABILITY_DASHBOARD, Route.INTEGRATION_MANAGER, Route.RECENT_ACTIVITY -> Route.SETTINGS
+                    Route.API_KEY, Route.VOICE_PICKER, Route.ASSISTANT_PICKER, Route.MEMORY_PRIVACY, Route.ACCESSIBILITY_EXPLAINER, Route.CAPABILITY_DASHBOARD, Route.INTEGRATION_MANAGER, Route.RECENT_ACTIVITY, Route.AIR_MOUSE_SETTINGS -> Route.SETTINGS
                     Route.CHAT, Route.PROFILE, Route.SETTINGS, Route.THEME_PICKER, Route.NEURAL_BRAIN, Route.CAMERA_VISION, Route.BROWSER -> Route.HOME
                     Route.HOME -> Route.HOME
                 }
@@ -374,6 +395,8 @@ class MainActivity : FragmentActivity() {
                                 onOpenProfile = { route = Route.PROFILE },
                                 onOpenCamera = { route = Route.CAMERA_VISION },
                                 onOpenBrowser = { route = Route.BROWSER },
+                                onOpenAirMouse = { route = Route.AIR_MOUSE_SETTINGS },
+                                airMouseThemeLabel = airMouseTheme.displayName,
                                 selectedPersona = selectedPersona,
                                 reducedMotion = reducedMotion,
                                 userName = userName,
@@ -578,6 +601,9 @@ class MainActivity : FragmentActivity() {
                         reducedMotion = reducedMotion,
                         onAutoDismiss = controller::dismissCursor,
                         controlState = cursorControlState,
+                        sparkleTheme = airMouseTheme,
+                        cursorSize = airMouseSize,
+                        sparkleEffectsEnabled = airMouseSparkleEnabled,
                         onUserTakeover = controller::onUserCursorTakeover,
                         onResumeAi = controller::resumeAiCursor,
                         onStopAutomation = {

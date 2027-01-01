@@ -148,6 +148,8 @@ fun SettingsScreen(
     onToggleCameraUseFrontDefault: (Boolean) -> Unit = {},
     onOpenCameraVision: () -> Unit = {},
     onOpenBrowser: () -> Unit = {},
+    onOpenAirMouse: () -> Unit = {},
+    airMouseThemeLabel: String = "Starlight Cyan",
     voiceSubtitleState: VoiceSessionManager.VoiceSubtitleState = VoiceSessionManager.VoiceSubtitleState()
 ) {
     val palette = LocalJarvisPalette.current
@@ -329,6 +331,12 @@ fun SettingsScreen(
             MirahSectionHeader(title = "Cursor & Computer Use")
             MirahGlassCard(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(JarvisRadii.lg), contentPadding = 16.dp) {
                 Column {
+                    SettingsActionRow(
+                        label = "Mirah AirMouse",
+                        value = airMouseThemeLabel,
+                        onClick = onOpenAirMouse
+                    )
+                    HairlineDivider()
                     SettingsToggleRow(
                         label = "Manual Cursor Mode",
                         subtitle = "Drag the pointer to pause AI immediately with Resume AI & Stop controls",

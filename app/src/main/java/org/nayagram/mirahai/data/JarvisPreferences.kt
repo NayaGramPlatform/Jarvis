@@ -203,6 +203,21 @@ class JarvisPreferences(context: Context) {
     private val _manualCursorModeFlow = MutableStateFlow(isManualCursorModeEnabled())
     val manualCursorModeFlow: StateFlow<Boolean> = _manualCursorModeFlow.asStateFlow()
 
+    private val _airMouseGesturesEnabledFlow = MutableStateFlow(isAirMouseGesturesEnabled())
+    val airMouseGesturesEnabledFlow: StateFlow<Boolean> = _airMouseGesturesEnabledFlow.asStateFlow()
+
+    private val _airMouseSparkleThemeFlow = MutableStateFlow(getAirMouseSparkleTheme())
+    val airMouseSparkleThemeFlow: StateFlow<String> = _airMouseSparkleThemeFlow.asStateFlow()
+
+    private val _airMouseCursorSizeFlow = MutableStateFlow(getAirMouseCursorSize())
+    val airMouseCursorSizeFlow: StateFlow<String> = _airMouseCursorSizeFlow.asStateFlow()
+
+    private val _airMouseSparkleEffectsFlow = MutableStateFlow(isAirMouseSparkleEffectsEnabled())
+    val airMouseSparkleEffectsFlow: StateFlow<Boolean> = _airMouseSparkleEffectsFlow.asStateFlow()
+
+    private val _airMouseSmoothingFlow = MutableStateFlow(getAirMouseSmoothingPreset())
+    val airMouseSmoothingFlow: StateFlow<String> = _airMouseSmoothingFlow.asStateFlow()
+
     private val _cameraUseFrontDefaultFlow = MutableStateFlow(isCameraUseFrontDefault())
     val cameraUseFrontDefaultFlow: StateFlow<Boolean> = _cameraUseFrontDefaultFlow.asStateFlow()
 
@@ -610,5 +625,10 @@ class JarvisPreferences(context: Context) {
         private const val KEY_CAMERA_USE_FRONT_DEFAULT = "camera_use_front_default"
         private const val KEY_DASHBOARD_LAYOUT = "dashboard_layout_v1"
         private const val KEY_BATTERY_PROMPT_SHOWN = "battery_prompt_shown"
+        private const val KEY_AIR_MOUSE_GESTURES = "air_mouse_gestures_enabled"
+        private const val KEY_AIR_MOUSE_THEME = "air_mouse_sparkle_theme"
+        private const val KEY_AIR_MOUSE_SIZE = "air_mouse_cursor_size"
+        private const val KEY_AIR_MOUSE_SPARKLE = "air_mouse_sparkle_effects"
+        private const val KEY_AIR_MOUSE_SMOOTHING = "air_mouse_smoothing_preset"
     }
 }

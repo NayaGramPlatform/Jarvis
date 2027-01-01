@@ -74,7 +74,13 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.nayagram.mirahai.cursor.ActionCursorEvent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.collectAsState
+import org.nayagram.mirahai.cursor.AirMousePolicy
 import org.nayagram.mirahai.cursor.CursorState
+import org.nayagram.mirahai.ui.components.drawAirMouseSparkleBurst
 import org.nayagram.mirahai.data.AssistantPersona
 import org.nayagram.mirahai.data.JarvisPreferences
 import org.nayagram.mirahai.firebase.DirectGeminiChatClient
@@ -112,7 +118,8 @@ fun CameraVisionScreen(
     onOpenApiKey: () -> Unit,
     onBack: () -> Unit,
     onActivityEvent: ((title: String, detail: String, isError: Boolean) -> Unit)? = null,
-    onCameraObservation: ((question: String, summary: String, lensLabel: String) -> Unit)? = null
+    onCameraObservation: ((question: String, summary: String, lensLabel: String) -> Unit)? = null,
+    onPlayClickSound: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -144,8 +151,23 @@ fun CameraVisionScreen(
     var handFrame by remember { mutableStateOf<HandTrackingPolicy.HandTrackingFrame?>(null) }
     var handStatus by remember { mutableStateOf(HandTrackingPolicy.TrackingStatus.STOPPED) }
     var handError by remember { mutableStateOf("") }
-    var smoothingPreset by remember { mutableStateOf(HandTrackingPolicy.PointerSmoothingPreset.BALANCED) }
+    val airMouseThemeId by prefs.airMouseSparkleThemeFlow.collectAsState()
+    val airMouseSizeId by prefs.airMouseCursorSizeFlow.collectAsState()
+    val airMouseSparkleEnabled by prefs.airMouseSparkleEffectsFlow.collectAsState()
+    val airMouseGesturesEnabled by prefs.airMouseGesturesEnabledFlow.collectAsState()
+    val airMouseSoundEnabled by prefs.cursorSoundEnabledFlow.collectAsState()
+    val airMouseTheme = remember(airMouseThemeId) { AirMousePolicy.SparkleTheme.fromId(airMouseThemeId) }
+    val airMouseSize = remember(airMouseSizeId) { AirMousePolicy.CursorSize.fromId(airMouseSizeId) }
+    var smoothingPreset by remember {
+        mutableStateOf(
+            runCatching {
+                HandTrackingPolicy.PointerSmoothingPreset.valueOf(prefs.getAirMouseSmoothingPreset())
+            }.getOrDefault(HandTrackingPolicy.PointerSmoothingPreset.BALANCED)
+        )
+    }
     var systemPointerEnabled by remember { mutableStateOf(false) }
+    var lastRealTapMs by remember { mutableStateOf(0L) }
+    val pinchSparkleAnim = remember { Animatable(0f) }
     var pointerNotice by remember { mutableStateOf("") }
     var lastSystemClickMs by remember { mutableStateOf(0L) }
 
@@ -252,19 +274,48 @@ fun CameraVisionScreen(
                                 handFrame = frame
                                 handStatus = status
                                 handError = err
+                                if (frame != null && status == HandTrackingPolicy.TrackingStatus.TRACKING && frame.clickTriggered) {
+                                    if (airMouseSoundEnabled) {
+                                        onPlayClickSound?.invoke()
+                                    }
+                                    scope.launch {
+                                        pinchSparkleAnim.snapTo(0.04f)
+                                        pinchSparkleAnim.animateTo(
+                                            1f,
+                                            tween(if (airMouseSparkleEnabled) 520 else 320, easing = FastOutSlowInEasing)
+                                        )
+                                    }
+                                }
                                 if (systemPointerEnabled && frame != null && status == HandTrackingPolicy.TrackingStatus.TRACKING) {
                                     val service = JarvisAccessibilityService.instance
                                     if (service != null) {
                                         val isClick = frame.clickTriggered
-                                        if (isClick) lastSystemClickMs = frame.timestampMs
+                                        if (isClick) {
+                                            lastSystemClickMs = frame.timestampMs
+                                            if (AirMousePolicy.isGestureDispatchAllowed(
+                                                    accessibilityEnabled = true,
+                                                    systemGesturesEnabled = airMouseGesturesEnabled,
+                                                    isUserPaused = false,
+                                                    lastTapMs = lastRealTapMs,
+                                                    nowMs = frame.timestampMs
+                                                )
+                                            ) {
+                                                lastRealTapMs = frame.timestampMs
+                                                service.dispatchAirMouseTap(
+                                                    normX = frame.smoothedPointer.x,
+                                                    normY = frame.smoothedPointer.y
+                                                )
+                                            }
+                                        }
                                         val state = when {
                                             isClick || (frame.timestampMs - lastSystemClickMs in 0L..220L) -> CursorState.CLICKING
                                             frame.isDragging -> CursorState.EXECUTING
                                             else -> CursorState.MOVING
                                         }
+                                        service.applyAirMouseStyle(airMouseTheme, airMouseSize, airMouseSparkleEnabled)
                                         service.showCursorEvent(
                                             ActionCursorEvent(
-                                                targetApp = "Hand Pointer",
+                                                targetApp = AirMousePolicy.BRAND_NAME,
                                                 targetDescription = frame.gesture.label,
                                                 actionType = "hand_pointer",
                                                 state = state,
@@ -276,9 +327,9 @@ fun CameraVisionScreen(
                                     } else {
                                         systemPointerEnabled = false
                                         pointerNotice = if (preferBengali) {
-                                            "System Pointer চালু করতে Android Settings থেকে Mirah AI Accessibility সার্ভিস অন করুন।"
+                                            "Mirah AirMouse চালু করতে Android Settings থেকে Mirah AI Accessibility সার্ভিস অন করুন।"
                                         } else {
-                                            "Enable Mirah AI Accessibility in Android Settings to show the system pointer over other apps."
+                                            "Enable Mirah AI Accessibility in Android Settings to show Mirah AirMouse over other apps."
                                         }
                                     }
                                 } else if (status != HandTrackingPolicy.TrackingStatus.TRACKING) {
@@ -605,8 +656,11 @@ fun CameraVisionScreen(
                         if (handTrackingEnabled && handFrame != null) {
                             HandLandmarkOverlay(
                                 frame = handFrame!!,
-                                accentCyan = palette.cyan,
-                                accentEmerald = palette.emerald,
+                                accentCyan = Color(airMouseTheme.primaryRgb),
+                                accentEmerald = Color(airMouseTheme.sparkleRgb),
+                                sparkleProgress = pinchSparkleAnim.value,
+                                sparkleEnabled = airMouseSparkleEnabled,
+                                pointerScale = airMouseSize.scaleFactor,
                                 modifier = Modifier.fillMaxSize()
                             )
                         }
@@ -714,6 +768,7 @@ fun CameraVisionScreen(
                                 val values = HandTrackingPolicy.PointerSmoothingPreset.entries
                                 val nextIdx = (values.indexOf(smoothingPreset) + 1) % values.size
                                 smoothingPreset = values[nextIdx]
+                                prefs.setAirMouseSmoothingPreset(values[nextIdx].name)
                             }
                         )
                         HandActionChip(
@@ -940,6 +995,9 @@ private fun HandLandmarkOverlay(
     frame: HandTrackingPolicy.HandTrackingFrame,
     accentCyan: Color,
     accentEmerald: Color,
+    sparkleProgress: Float,
+    sparkleEnabled: Boolean,
+    pointerScale: Float,
     modifier: Modifier = Modifier
 ) {
     Canvas(modifier = modifier) {
@@ -964,24 +1022,30 @@ private fun HandLandmarkOverlay(
             )
         }
         val pointer = Offset(frame.smoothedPointer.x * size.width, frame.smoothedPointer.y * size.height)
-        val pointerColor = when {
-            frame.isDragging || frame.clickTriggered -> accentEmerald
-            else -> accentCyan
+        val pointerColor = if (frame.isDragging || frame.clickTriggered) accentEmerald else accentCyan
+        if (sparkleProgress in 0.01f..0.99f) {
+            drawAirMouseSparkleBurst(
+                center = pointer,
+                progress = sparkleProgress,
+                accent = accentCyan,
+                sparkleColor = accentEmerald,
+                sparkleEnabled = sparkleEnabled
+            )
         }
         drawCircle(
-            color = pointerColor.copy(alpha = if (frame.clickTriggered) 0.45f else 0.25f),
-            radius = if (frame.clickTriggered || frame.isDragging) 28f else 20f,
+            color = pointerColor.copy(alpha = if (frame.clickTriggered) 0.45f else 0.28f),
+            radius = (if (frame.clickTriggered || frame.isDragging) 26f else 18f) * pointerScale,
             center = pointer
         )
         drawCircle(
             color = Color.White,
-            radius = 12f,
+            radius = 11f * pointerScale,
             center = pointer,
             style = Stroke(width = 3f)
         )
         drawCircle(
             color = pointerColor,
-            radius = 7f,
+            radius = 6.5f * pointerScale,
             center = pointer
         )
     }

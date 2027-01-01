@@ -516,10 +516,13 @@ class ToolDispatcher(
                     val outcome = callback(action, value)
                     val blocked = outcome.startsWith("Blocked", ignoreCase = true) ||
                         outcome.startsWith("Unknown", ignoreCase = true) ||
-                        outcome.startsWith("Rejected", ignoreCase = true)
+                        outcome.startsWith("Rejected", ignoreCase = true) ||
+                        outcome.startsWith("Please confirm", ignoreCase = true)
                     val failed = outcome.startsWith("No tabs", ignoreCase = true) ||
                         outcome.startsWith("Failed", ignoreCase = true) ||
-                        outcome.startsWith("Error", ignoreCase = true)
+                        outcome.startsWith("Error", ignoreCase = true) ||
+                        outcome.startsWith("Invalid", ignoreCase = true) ||
+                        outcome.startsWith("Cannot", ignoreCase = true)
                     unifiedAgentEngine?.transitionStage(
                         if (blocked || failed) {
                             org.nayagram.mirahai.agent.UnifiedAgentEngine.LifecycleStage.FAILED
