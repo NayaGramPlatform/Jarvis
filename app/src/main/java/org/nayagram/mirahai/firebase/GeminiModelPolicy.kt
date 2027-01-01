@@ -27,7 +27,7 @@ object GeminiModelPolicy {
 
     private val API_KEY_REGEX = Regex("""AIza[0-9A-Za-z_\-]{20,}""")
     private val BEARER_REGEX = Regex("""(?i)bearer\s+[A-Za-z0-9._\-]+""")
-    private val MESSAGE_FIELD_REGEX = Regex("\"message\"\s*:\s*\"((?:[^\"\\\\]|\\\\.)*)\"")
+    private val MESSAGE_FIELD_REGEX = Regex("\"message\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"")
 
     fun normalizeImageMime(mimeType: String?): String? {
         val clean = mimeType?.trim()?.lowercase(Locale.US)?.substringBefore(";")?.trim().orEmpty()

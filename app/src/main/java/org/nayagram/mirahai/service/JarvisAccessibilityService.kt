@@ -78,7 +78,7 @@ class JarvisAccessibilityService : AccessibilityService() {
             airMouseOverlay = FloatingAirMouseOverlay(
                 context = this,
                 onDispatchTap = { nx, ny, cb -> dispatchAirMouseTap(nx, ny, cb) },
-                onDispatchLongPress = { nx, ny, cb -> dispatchAirMouseLongPress(nx, ny, cb) },
+                onDispatchLongPress = { nx, ny, cb -> dispatchAirMouseLongPress(nx, ny, onComplete = cb) },
                 onDispatchSwipe = { fx, fy, tx, ty, dur, cb -> dispatchAirMouseSwipe(fx, fy, tx, ty, dur, cb) },
                 onPlayClickSound = {
                     val p = runCatching { JarvisPreferences(this) }.getOrNull()
