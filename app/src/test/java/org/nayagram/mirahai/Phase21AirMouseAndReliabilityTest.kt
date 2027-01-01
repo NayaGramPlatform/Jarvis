@@ -128,10 +128,11 @@ class Phase21AirMouseAndReliabilityTest {
 
     @Test
     fun geminiModelPolicyContainsVerifiedCurrentModelsAndExcludesDeprecated() {
-        assertTrue(GeminiModelPolicy.IMAGE_AND_TEXT_MODELS.contains("gemini-3.8-flash"))
+        assertTrue(GeminiModelPolicy.IMAGE_AND_TEXT_MODELS.contains("gemini-helium"))
         assertTrue(GeminiModelPolicy.IMAGE_AND_TEXT_MODELS.contains("gemini-3.5-flash-lite"))
-        assertTrue(GeminiModelPolicy.IMAGE_AND_TEXT_MODELS.contains("gemini-3.5-flash"))
         assertTrue(GeminiModelPolicy.IMAGE_AND_TEXT_MODELS.contains("gemini-4-hydrogen"))
+        assertFalse(GeminiModelPolicy.IMAGE_AND_TEXT_MODELS.contains("gemini-3.8-flash"))
+        assertFalse(GeminiModelPolicy.IMAGE_AND_TEXT_MODELS.contains("gemini-3.5-flash"))
         assertFalse(GeminiModelPolicy.IMAGE_AND_TEXT_MODELS.contains("gemini-2.5-flash"))
     }
 

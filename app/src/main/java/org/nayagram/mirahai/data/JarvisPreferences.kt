@@ -218,6 +218,9 @@ class JarvisPreferences(context: Context) {
     private val _airMouseSmoothingFlow = MutableStateFlow(getAirMouseSmoothingPreset())
     val airMouseSmoothingFlow: StateFlow<String> = _airMouseSmoothingFlow.asStateFlow()
 
+    private val _airMouseSensitivityFlow = MutableStateFlow(getAirMouseSensitivity())
+    val airMouseSensitivityFlow: StateFlow<String> = _airMouseSensitivityFlow.asStateFlow()
+
     private val _cameraUseFrontDefaultFlow = MutableStateFlow(isCameraUseFrontDefault())
     val cameraUseFrontDefaultFlow: StateFlow<Boolean> = _cameraUseFrontDefaultFlow.asStateFlow()
 
@@ -569,6 +572,14 @@ class JarvisPreferences(context: Context) {
         _airMouseSmoothingFlow.value = clean
     }
 
+    fun getAirMouseSensitivity(): String =
+        prefs.getString(KEY_AIR_MOUSE_SENSITIVITY, "BALANCED") ?: "BALANCED"
+    fun setAirMouseSensitivity(sensitivityId: String) {
+        val clean = sensitivityId.trim().uppercase().ifBlank { "BALANCED" }
+        prefs.edit().putString(KEY_AIR_MOUSE_SENSITIVITY, clean).apply()
+        _airMouseSensitivityFlow.value = clean
+    }
+
     fun isCameraUseFrontDefault(): Boolean = prefs.getBoolean(KEY_CAMERA_USE_FRONT_DEFAULT, false)
     fun setCameraUseFrontDefault(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_CAMERA_USE_FRONT_DEFAULT, enabled).apply()
@@ -666,5 +677,6 @@ class JarvisPreferences(context: Context) {
         private const val KEY_AIR_MOUSE_SIZE = "air_mouse_cursor_size"
         private const val KEY_AIR_MOUSE_SPARKLE = "air_mouse_sparkle_effects"
         private const val KEY_AIR_MOUSE_SMOOTHING = "air_mouse_smoothing_preset"
+        private const val KEY_AIR_MOUSE_SENSITIVITY = "air_mouse_sensitivity"
     }
 }

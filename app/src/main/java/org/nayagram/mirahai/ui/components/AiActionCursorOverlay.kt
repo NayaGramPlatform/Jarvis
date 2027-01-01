@@ -16,19 +16,24 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -58,11 +63,14 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
- * Non-blocking, lifecycle-aware in-app Mirah AirMouse & AI Action Cursor.
- * - Renders bright sparkling double-ring + 8-ray starburst click FX.
- * - Keeps the crisp frosted light glass badge (zero dark box backgrounds).
- * - When Manual Cursor Mode is enabled, lets the user drag the pointer to immediately
- *   pause AI and take over control, with clear Resume AI and Stop buttons.
+ * Non-blocking, lifecycle-aware in-app Mirah AirMouse & AI Action Cursor (Phase 22 refined).
+ *
+ * Key UX guarantees:
+ * - Never covers Settings headers, labels, or switches: suppresses the stationary manual
+ *   arrow when [suppressManualPointer] is true (e.g., Settings & AirMouse studio).
+ * - Replaces the old bulky top-center "You control / Resume AI / Stop" banner with a
+ *   compact, collapsible, draggable bottom-end floating control chip respecting system insets.
+ * - Preserves full Resume AI, Stop, and user-takeover control functionality.
  */
 @Composable
 fun AiActionCursorOverlay(
@@ -75,13 +83,19 @@ fun AiActionCursorOverlay(
     sparkleTheme: AirMousePolicy.SparkleTheme = AirMousePolicy.SparkleTheme.STARLIGHT_CYAN,
     cursorSize: AirMousePolicy.CursorSize = AirMousePolicy.CursorSize.STANDARD,
     sparkleEffectsEnabled: Boolean = true,
+    suppressManualPointer: Boolean = false,
     onUserTakeover: (Float, Float) -> Unit = { _, _ -> },
     onResumeAi: () -> Unit = {},
     onStopAutomation: () -> Unit = {}
 ) {
-    val manualVisible = controlState.manualModeEnabled && enabled
+    val manualControlActive = controlState.manualModeEnabled && enabled
+    val manualArrowVisible = manualControlActive && !suppressManualPointer
     val aiVisible = enabled && !reducedMotion && event.state != CursorState.IDLE
-    val visible = manualVisible || aiVisible
+    val pointerVisible = manualArrowVisible || aiVisible
+
+    var controlExpanded by remember(suppressManualPointer) { mutableStateOf(false) }
+    var chipDragOffsetX by remember { mutableStateOf(0f) }
+    var chipDragOffsetY by remember { mutableStateOf(0f) }
 
     val xAnim = remember { Animatable(0.5f) }
     val yAnim = remember { Animatable(0.58f) }
@@ -97,10 +111,10 @@ fun AiActionCursorOverlay(
         controlState.manualModeEnabled,
         controlState.pointerNormX,
         controlState.pointerNormY,
-        visible
+        pointerVisible
     ) {
-        if (!visible) return@LaunchedEffect
-        if (controlState.manualModeEnabled) {
+        if (!pointerVisible) return@LaunchedEffect
+        if (manualArrowVisible) {
             xAnim.snapTo(controlState.pointerNormX.coerceIn(0.05f, 0.95f))
             yAnim.snapTo(controlState.pointerNormY.coerceIn(0.08f, 0.90f))
             return@LaunchedEffect
@@ -142,201 +156,262 @@ fun AiActionCursorOverlay(
         else -> themePrimary
     }
 
-    AnimatedVisibility(
-        visible = visible,
-        enter = fadeIn(tween(140)),
-        exit = fadeOut(tween(240)),
-        modifier = modifier.fillMaxSize()
-    ) {
-        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-            val density = LocalDensity.current
-            val widthPx = with(density) { maxWidth.toPx() }
-            val heightPx = with(density) { maxHeight.toPx() }
-            val cx = xAnim.value * widthPx
-            val cy = yAnim.value * heightPx
-            val sx = trailFromX.value * widthPx
-            val sy = trailFromY.value * heightPx
+    Box(modifier = modifier.fillMaxSize()) {
+        // 1. Pointer & click sparkle layer (suppressed over Settings forms so labels stay clear)
+        AnimatedVisibility(
+            visible = pointerVisible,
+            enter = fadeIn(tween(140)),
+            exit = fadeOut(tween(240)),
+            modifier = Modifier.fillMaxSize()
+        ) {
+            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                val density = LocalDensity.current
+                val widthPx = with(density) { maxWidth.toPx() }
+                val heightPx = with(density) { maxHeight.toPx() }
+                val cx = xAnim.value * widthPx
+                val cy = yAnim.value * heightPx
+                val sx = trailFromX.value * widthPx
+                val sy = trailFromY.value * heightPx
 
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                if (!isUserOwner && (sx != cx || sy != cy)) {
-                    drawLine(
-                        brush = Brush.linearGradient(
-                            colors = listOf(Color.Transparent, accent.copy(alpha = 0.52f)),
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    if (!isUserOwner && (sx != cx || sy != cy)) {
+                        drawLine(
+                            brush = Brush.linearGradient(
+                                colors = listOf(Color.Transparent, accent.copy(alpha = 0.52f)),
+                                start = Offset(sx, sy),
+                                end = Offset(cx, cy)
+                            ),
                             start = Offset(sx, sy),
-                            end = Offset(cx, cy)
-                        ),
-                        start = Offset(sx, sy),
-                        end = Offset(cx, cy),
-                        strokeWidth = 3.0.dp.toPx(),
-                        cap = StrokeCap.Round
+                            end = Offset(cx, cy),
+                            strokeWidth = 3.0.dp.toPx(),
+                            cap = StrokeCap.Round
+                        )
+                    }
+
+                    val rp = ripple.value
+                    if (rp in 0.01f..0.99f) {
+                        drawAirMouseSparkleBurst(
+                            center = Offset(cx, cy),
+                            progress = rp,
+                            accent = accent,
+                            sparkleColor = themeSparkle,
+                            sparkleEnabled = sparkleEffectsEnabled
+                        )
+                    }
+
+                    val scale = cursorSize.scaleFactor.dp.toPx()
+                    val path = Path().apply {
+                        moveTo(cx, cy)
+                        lineTo(cx, cy + 23f * scale)
+                        lineTo(cx + 6.2f * scale, cy + 17.6f * scale)
+                        lineTo(cx + 10.6f * scale, cy + 26.0f * scale)
+                        lineTo(cx + 14.0f * scale, cy + 24.3f * scale)
+                        lineTo(cx + 9.6f * scale, cy + 15.8f * scale)
+                        lineTo(cx + 17.6f * scale, cy + 15.3f * scale)
+                        close()
+                    }
+                    drawPath(
+                        path = path,
+                        brush = Brush.linearGradient(
+                            colors = if (isUserOwner) listOf(Color(0xFF059669), accent)
+                            else listOf(themeSecondary, accent),
+                            start = Offset(cx, cy),
+                            end = Offset(cx + 18f * scale, cy + 25f * scale)
+                        )
                     )
+                    drawPath(
+                        path = path,
+                        color = Color.White,
+                        style = Stroke(width = 1.8.dp.toPx(), join = StrokeJoin.Round)
+                    )
+                    if (sparkleEffectsEnabled) {
+                        drawCircle(
+                            color = Color.White.copy(alpha = 0.92f),
+                            radius = 2.6.dp.toPx(),
+                            center = Offset(cx, cy)
+                        )
+                    }
                 }
 
-                val rp = ripple.value
-                if (rp in 0.01f..0.99f) {
-                    drawAirMouseSparkleBurst(
-                        center = Offset(cx, cy),
-                        progress = rp,
-                        accent = accent,
-                        sparkleColor = themeSparkle,
-                        sparkleEnabled = sparkleEffectsEnabled
-                    )
-                }
-
-                val scale = cursorSize.scaleFactor.dp.toPx()
-                val path = Path().apply {
-                    moveTo(cx, cy)
-                    lineTo(cx, cy + 23f * scale)
-                    lineTo(cx + 6.2f * scale, cy + 17.6f * scale)
-                    lineTo(cx + 10.6f * scale, cy + 26.0f * scale)
-                    lineTo(cx + 14.0f * scale, cy + 24.3f * scale)
-                    lineTo(cx + 9.6f * scale, cy + 15.8f * scale)
-                    lineTo(cx + 17.6f * scale, cy + 15.3f * scale)
-                    close()
-                }
-                drawPath(
-                    path = path,
-                    brush = Brush.linearGradient(
-                        colors = if (isUserOwner) listOf(Color(0xFF059669), accent)
-                        else listOf(themeSecondary, accent),
-                        start = Offset(cx, cy),
-                        end = Offset(cx + 18f * scale, cy + 25f * scale)
-                    )
-                )
-                drawPath(
-                    path = path,
-                    color = Color.White,
-                    style = Stroke(width = 1.8.dp.toPx(), join = StrokeJoin.Round)
-                )
-                if (sparkleEffectsEnabled) {
-                    drawCircle(
-                        color = Color.White.copy(alpha = 0.92f),
-                        radius = 2.6.dp.toPx(),
-                        center = Offset(cx, cy)
-                    )
-                }
-            }
-
-            if (manualVisible) {
-                val handleSizePx = with(density) { 48.dp.toPx() }
-                Box(
-                    modifier = Modifier
-                        .offset {
-                            IntOffset(
-                                (cx - handleSizePx * 0.25f).roundToInt(),
-                                (cy - handleSizePx * 0.25f).roundToInt()
-                            )
-                        }
-                        .size(48.dp)
-                        .pointerInput(widthPx, heightPx) {
-                            detectDragGestures { change, dragAmount ->
-                                change.consume()
-                                val nextX = ((xAnim.value * widthPx) + dragAmount.x) / widthPx.coerceAtLeast(1f)
-                                val nextY = ((yAnim.value * heightPx) + dragAmount.y) / heightPx.coerceAtLeast(1f)
-                                onUserTakeover(nextX, nextY)
+                if (manualArrowVisible) {
+                    val handleSizePx = with(density) { 48.dp.toPx() }
+                    Box(
+                        modifier = Modifier
+                            .offset {
+                                IntOffset(
+                                    (cx - handleSizePx * 0.25f).roundToInt(),
+                                    (cy - handleSizePx * 0.25f).roundToInt()
+                                )
                             }
+                            .size(48.dp)
+                            .pointerInput(widthPx, heightPx) {
+                                detectDragGestures { change, dragAmount ->
+                                    change.consume()
+                                    val nextX = ((xAnim.value * widthPx) + dragAmount.x) / widthPx.coerceAtLeast(1f)
+                                    val nextY = ((yAnim.value * heightPx) + dragAmount.y) / heightPx.coerceAtLeast(1f)
+                                    onUserTakeover(nextX, nextY)
+                                }
+                            }
+                    )
+                }
+
+                val badgeText = when {
+                    isUserOwner -> "You control"
+                    event.state == CursorState.PREPARING -> event.targetDescription.ifBlank { "Preparing…" }
+                    event.state == CursorState.MOVING || event.state == CursorState.HOVERING -> event.targetDescription.ifBlank { event.actionType }
+                    event.state == CursorState.CLICKING -> event.targetDescription.ifBlank { "Click" }
+                    event.state == CursorState.EXECUTING -> event.targetDescription.ifBlank { "Running…" }
+                    event.state == CursorState.WAITING -> "Confirm required"
+                    event.state == CursorState.COMPLETED -> event.targetDescription.ifBlank { "Completed" }
+                    event.state == CursorState.FAILED -> "Failed"
+                    event.state == CursorState.CANCELLED -> "Cancelled"
+                    else -> ""
+                }
+                if (badgeText.isNotBlank()) {
+                    val pillX = (cx + with(density) { 18.dp.toPx() })
+                        .coerceAtMost((widthPx - with(density) { 164.dp.toPx() }).coerceAtLeast(12f))
+                    val pillY = (cy + with(density) { 22.dp.toPx() })
+                        .coerceAtMost((heightPx - with(density) { 42.dp.toPx() }).coerceAtLeast(12f))
+                    val labelTextColor = when {
+                        isUserOwner -> Color(0xFF047857)
+                        event.state == CursorState.FAILED -> Color(0xFFDC2626)
+                        event.state == CursorState.COMPLETED -> Color(0xFF047857)
+                        event.state == CursorState.WAITING -> Color(0xFFB45309)
+                        else -> Color(0xFF0F172A)
+                    }
+                    Row(
+                        modifier = Modifier
+                            .offset { IntOffset(pillX.roundToInt(), pillY.roundToInt()) }
+                            .clip(RoundedCornerShape(JarvisRadii.pill))
+                            .background(Color(0xDCFFFFFF))
+                            .border(1.dp, accent.copy(alpha = 0.55f), RoundedCornerShape(JarvisRadii.pill))
+                            .padding(horizontal = 9.dp, vertical = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(6.5.dp)
+                                .clip(CircleShape)
+                                .background(accent)
+                        )
+                        Text(
+                            text = badgeText,
+                            color = labelTextColor,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
+
+        // 2. Compact, collapsible, draggable bottom-end control chip (never overlaps top headers!)
+        if (manualControlActive) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .navigationBarsPadding()
+                    .imePadding()
+                    .padding(end = 14.dp, bottom = 14.dp)
+                    .offset { IntOffset(chipDragOffsetX.roundToInt(), chipDragOffsetY.roundToInt()) }
+                    .pointerInput(Unit) {
+                        detectDragGestures { change, drag ->
+                            change.consume()
+                            chipDragOffsetX = (chipDragOffsetX + drag.x).coerceIn(-360f, 16f)
+                            chipDragOffsetY = (chipDragOffsetY + drag.y).coerceIn(-680f, 16f)
                         }
-                )
-            }
-
-            val badgeText = when {
-                isUserOwner -> "You control"
-                event.state == CursorState.PREPARING -> event.targetDescription.ifBlank { "Preparing…" }
-                event.state == CursorState.MOVING || event.state == CursorState.HOVERING -> event.targetDescription.ifBlank { event.actionType }
-                event.state == CursorState.CLICKING -> event.targetDescription.ifBlank { "Click" }
-                event.state == CursorState.EXECUTING -> event.targetDescription.ifBlank { "Running…" }
-                event.state == CursorState.WAITING -> "Confirm required"
-                event.state == CursorState.COMPLETED -> event.targetDescription.ifBlank { "Completed" }
-                event.state == CursorState.FAILED -> "Failed"
-                event.state == CursorState.CANCELLED -> "Cancelled"
-                else -> ""
-            }
-            if (badgeText.isNotBlank()) {
-                val pillX = (cx + with(density) { 18.dp.toPx() })
-                    .coerceAtMost((widthPx - with(density) { 164.dp.toPx() }).coerceAtLeast(12f))
-                val pillY = (cy + with(density) { 22.dp.toPx() })
-                    .coerceAtMost((heightPx - with(density) { 42.dp.toPx() }).coerceAtLeast(12f))
-                val labelTextColor = when {
-                    isUserOwner -> Color(0xFF047857)
-                    event.state == CursorState.FAILED -> Color(0xFFDC2626)
-                    event.state == CursorState.COMPLETED -> Color(0xFF047857)
-                    event.state == CursorState.WAITING -> Color(0xFFB45309)
-                    else -> Color(0xFF0F172A)
-                }
-                Row(
-                    modifier = Modifier
-                        .offset { IntOffset(pillX.roundToInt(), pillY.roundToInt()) }
-                        .clip(RoundedCornerShape(JarvisRadii.pill))
-                        .background(Color(0xDCFFFFFF))
-                        .border(1.dp, accent.copy(alpha = 0.55f), RoundedCornerShape(JarvisRadii.pill))
-                        .padding(horizontal = 9.dp, vertical = 3.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
-                    Box(
+                    }
+            ) {
+                if (!controlExpanded) {
+                    Row(
                         modifier = Modifier
-                            .size(6.5.dp)
-                            .clip(CircleShape)
-                            .background(accent)
-                    )
-                    Text(
-                        text = badgeText,
-                        color = labelTextColor,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-
-            if (manualVisible) {
-                Row(
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .statusBarsPadding()
-                        .padding(top = 60.dp)
-                        .clip(RoundedCornerShape(JarvisRadii.pill))
-                        .background(Color(0xE6FFFFFF))
-                        .border(1.dp, Color(0xFF10B981).copy(alpha = 0.55f), RoundedCornerShape(JarvisRadii.pill))
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(7.dp)
-                            .clip(CircleShape)
-                            .background(Color(0xFF10B981))
-                    )
-                    Text(
-                        text = "You control",
-                        color = Color(0xFF0F172A),
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = "Resume AI",
-                        color = Color(0xFF2563EB),
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier
+                            .shadow(6.dp, RoundedCornerShape(JarvisRadii.pill))
                             .clip(RoundedCornerShape(JarvisRadii.pill))
-                            .background(Color(0x1A2563EB))
-                            .clickable(role = Role.Button, onClick = onResumeAi)
-                            .padding(horizontal = 9.dp, vertical = 3.dp)
-                    )
-                    Text(
-                        text = "Stop",
-                        color = Color(0xFFDC2626),
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
+                            .background(Color(0xECFFFFFF))
+                            .border(1.dp, Color(0xFF10B981).copy(alpha = 0.55f), RoundedCornerShape(JarvisRadii.pill))
+                            .clickable(role = Role.Button) { controlExpanded = true }
+                            .padding(horizontal = 11.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(7.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFF10B981))
+                        )
+                        Text(
+                            text = "Control",
+                            color = Color(0xFF0E203C),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                } else {
+                    Row(
                         modifier = Modifier
+                            .shadow(10.dp, RoundedCornerShape(JarvisRadii.pill))
                             .clip(RoundedCornerShape(JarvisRadii.pill))
-                            .background(Color(0x1ADC2626))
-                            .clickable(role = Role.Button, onClick = onStopAutomation)
-                            .padding(horizontal = 9.dp, vertical = 3.dp)
-                    )
+                            .background(Color(0xF5FFFFFF))
+                            .border(1.dp, Color(0xFF10B981).copy(alpha = 0.6f), RoundedCornerShape(JarvisRadii.pill))
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(7.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(7.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFF10B981))
+                        )
+                        Text(
+                            text = "You control",
+                            color = Color(0xFF0E203C),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "Resume AI",
+                            color = Color(0xFF2563EB),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(JarvisRadii.pill))
+                                .background(Color(0x1A2563EB))
+                                .clickable(role = Role.Button) {
+                                    controlExpanded = false
+                                    onResumeAi()
+                                }
+                                .padding(horizontal = 9.dp, vertical = 4.dp)
+                        )
+                        Text(
+                            text = "Stop",
+                            color = Color(0xFFDC2626),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(JarvisRadii.pill))
+                                .background(Color(0x1ADC2626))
+                                .clickable(role = Role.Button) {
+                                    controlExpanded = false
+                                    onStopAutomation()
+                                }
+                                .padding(horizontal = 9.dp, vertical = 4.dp)
+                        )
+                        Text(
+                            text = "–",
+                            color = Color(0xFF435B7D),
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .clickable(role = Role.Button) { controlExpanded = false }
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
                 }
             }
         }
@@ -360,7 +435,6 @@ fun DrawScope.drawAirMouseSparkleBurst(
         style = Stroke(width = (3.2f * fade + 1.0f).dp.toPx())
     )
     if (!sparkleEnabled) return
-
     drawCircle(
         color = sparkleColor.copy(alpha = fade * 0.92f),
         radius = (5f + p * 25f).dp.toPx(),
@@ -375,7 +449,6 @@ fun DrawScope.drawAirMouseSparkleBurst(
             center = center
         )
     }
-
     val rayCount = 8
     val rayDist = (13f + p * 44f).dp.toPx()
     val path = Path()

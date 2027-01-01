@@ -238,6 +238,10 @@ class MainActivity : FragmentActivity() {
             val airMouseSizeId by controller.prefs.airMouseCursorSizeFlow.collectAsState()
             val airMouseSparkleEnabled by controller.prefs.airMouseSparkleEffectsFlow.collectAsState()
             val airMouseSmoothingId by controller.prefs.airMouseSmoothingFlow.collectAsState()
+            val airMouseSensitivityId by controller.prefs.airMouseSensitivityFlow.collectAsState()
+            val airMouseSensitivity = remember(airMouseSensitivityId) {
+                org.nayagram.mirahai.cursor.AirMousePolicy.Sensitivity.fromId(airMouseSensitivityId)
+            }
             val airMouseTheme = remember(airMouseThemeId) {
                 org.nayagram.mirahai.cursor.AirMousePolicy.SparkleTheme.fromId(airMouseThemeId)
             }
@@ -249,9 +253,18 @@ class MainActivity : FragmentActivity() {
                     org.nayagram.mirahai.handtracking.HandTrackingPolicy.PointerSmoothingPreset.valueOf(airMouseSmoothingId)
                 }.getOrDefault(org.nayagram.mirahai.handtracking.HandTrackingPolicy.PointerSmoothingPreset.BALANCED)
             }
-            androidx.compose.runtime.LaunchedEffect(airMouseTheme, airMouseSize, airMouseSparkleEnabled) {
+            androidx.compose.runtime.LaunchedEffect(
+                airMouseTheme,
+                airMouseSize,
+                airMouseSparkleEnabled,
+                airMouseSensitivity,
+                airMouseGesturesEnabled,
+                cursorSoundEnabled
+            ) {
                 org.nayagram.mirahai.service.JarvisAccessibilityService.instance
                     ?.applyAirMouseStyle(airMouseTheme, airMouseSize, airMouseSparkleEnabled)
+                org.nayagram.mirahai.service.JarvisAccessibilityService.instance
+                    ?.syncAirMousePreferences()
             }
             val cameraUseFrontDefault by controller.prefs.cameraUseFrontDefaultFlow.collectAsState()
             val transientError by controller.transientError.collectAsState()
@@ -596,6 +609,8 @@ class MainActivity : FragmentActivity() {
                                 sparkleTheme = airMouseTheme,
                                 cursorSize = airMouseSize,
                                 smoothingPreset = airMouseSmoothing,
+                                sensitivity = airMouseSensitivity,
+                                onSelectSensitivity = { controller.prefs.setAirMouseSensitivity(it.id) },
                                 onToggleFloatingCursor = { controller.prefs.setFloatingCursorEnabled(it) },
                                 onToggleSystemGestures = { controller.prefs.setAirMouseGesturesEnabled(it) },
                                 onToggleClickSound = { controller.prefs.setCursorSoundEnabled(it) },
@@ -631,6 +646,11 @@ class MainActivity : FragmentActivity() {
                         sparkleTheme = airMouseTheme,
                         cursorSize = airMouseSize,
                         sparkleEffectsEnabled = airMouseSparkleEnabled,
+                        suppressManualPointer = route == Route.SETTINGS ||
+                            route == Route.AIR_MOUSE_SETTINGS ||
+                            route == Route.ACCESSIBILITY_EXPLAINER ||
+                            route == Route.API_KEY ||
+                            route == Route.SECURITY_CENTER,
                         onUserTakeover = controller::onUserCursorTakeover,
                         onResumeAi = controller::resumeAiCursor,
                         onStopAutomation = {

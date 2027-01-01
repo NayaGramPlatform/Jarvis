@@ -19,6 +19,7 @@ class GeminiApiException(
 ) : IllegalStateException(
     buildString {
         append("Gemini API HTTP $httpCode")
+        if (triedModels.isNotEmpty()) append(" [${triedModels.joinToString(",")}]")
         if (apiMessage.isNotBlank()) append(": $apiMessage")
     }
 )
@@ -38,6 +39,12 @@ object DirectGeminiChatClient {
 
     data class Turn(val isUser: Boolean, val text: String)
 
+    data class ReplyResult(
+        val text: String,
+        val modelUsed: String,
+        val triedModels: List<String>
+    )
+
     suspend fun generateReply(
         apiKey: String,
         systemPrompt: String,
@@ -45,7 +52,23 @@ object DirectGeminiChatClient {
         prompt: String,
         attachmentBytes: ByteArray? = null,
         attachmentMimeType: String? = null
-    ): String = withContext(Dispatchers.IO) {
+    ): String = generateReplyWithMeta(
+        apiKey = apiKey,
+        systemPrompt = systemPrompt,
+        history = history,
+        prompt = prompt,
+        attachmentBytes = attachmentBytes,
+        attachmentMimeType = attachmentMimeType
+    ).text
+
+    suspend fun generateReplyWithMeta(
+        apiKey: String,
+        systemPrompt: String,
+        history: List<Turn>,
+        prompt: String,
+        attachmentBytes: ByteArray? = null,
+        attachmentMimeType: String? = null
+    ): ReplyResult = withContext(Dispatchers.IO) {
         val cleanKey = apiKey.trim()
         require(cleanKey.isNotEmpty()) { "Missing Gemini API key." }
 
@@ -75,9 +98,13 @@ object DirectGeminiChatClient {
         userParts.put(JSONObject().put("text", prompt))
         contents.put(JSONObject().put("role", "user").put("parts", userParts))
 
-        val payload = JSONObject()
-            .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", systemPrompt))))
-            .put("contents", contents)
+        val payload = JSONObject().put("contents", contents)
+        if (systemPrompt.isNotBlank()) {
+            payload.put(
+                "systemInstruction",
+                JSONObject().put("parts", JSONArray().put(JSONObject().put("text", systemPrompt)))
+            )
+        }
         val requestBodyString = payload.toString()
 
         val triedModels = mutableListOf<String>()
@@ -100,24 +127,54 @@ object DirectGeminiChatClient {
                         apiMessage = apiMsg,
                         triedModels = triedModels.toList()
                     )
-                    if (GeminiModelPolicy.shouldFallbackOnHttpCode(resp.code)) {
+                    if (GeminiModelPolicy.shouldFallbackOnError(resp.code, apiMsg)) {
                         lastError = err
                         return@use
                     }
                     throw err
                 }
-                val root = JSONObject(body)
-                val candidates = root.optJSONArray("candidates") ?: return@withContext ""
-                if (candidates.length() == 0) return@withContext ""
-                val parts = candidates.optJSONObject(0)
-                    ?.optJSONObject("content")
-                    ?.optJSONArray("parts") ?: return@withContext ""
-                val sb = StringBuilder()
-                for (i in 0 until parts.length()) {
-                    val t = parts.optJSONObject(i)?.optString("text").orEmpty()
-                    if (t.isNotEmpty()) sb.append(t)
+                val root = runCatching { JSONObject(body) }.getOrElse {
+                    throw GeminiApiException(
+                        httpCode = resp.code,
+                        apiMessage = "Invalid JSON response from Gemini.",
+                        triedModels = triedModels.toList()
+                    )
                 }
-                return@withContext sb.toString().trim()
+                val blockReason = root.optJSONObject("promptFeedback")?.optString("blockReason").orEmpty()
+                if (blockReason.isNotBlank()) {
+                    throw GeminiApiException(
+                        httpCode = 400,
+                        apiMessage = "Request blocked ($blockReason).",
+                        triedModels = triedModels.toList()
+                    )
+                }
+                val candidates = root.optJSONArray("candidates")
+                if (candidates == null || candidates.length() == 0) {
+                    return@withContext ReplyResult("", model, triedModels.toList())
+                }
+                val first = candidates.optJSONObject(0)
+                val finishReason = first?.optString("finishReason").orEmpty()
+                val parts = first?.optJSONObject("content")?.optJSONArray("parts")
+                val sb = StringBuilder()
+                if (parts != null) {
+                    for (i in 0 until parts.length()) {
+                        val t = parts.optJSONObject(i)?.optString("text").orEmpty()
+                        if (t.isNotEmpty()) sb.append(t)
+                    }
+                }
+                val text = sb.toString().trim()
+                if (text.isEmpty() && finishReason.isNotBlank() && finishReason != "STOP") {
+                    throw GeminiApiException(
+                        httpCode = 400,
+                        apiMessage = "Response stopped ($finishReason).",
+                        triedModels = triedModels.toList()
+                    )
+                }
+                return@withContext ReplyResult(
+                    text = text,
+                    modelUsed = model,
+                    triedModels = triedModels.toList()
+                )
             }
         }
 

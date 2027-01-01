@@ -442,7 +442,7 @@ class JarvisController private constructor(context: Context) {
         val emitted = cursorController.emit(event, animationsEnabled = animOn, reducedMotion = reduced)
         if (!emitted) return
         if (event.state == CursorState.CLICKING && prefs.isCursorSoundEnabled()) {
-            soundEngine.play(org.nayagram.mirahai.audio.RoboticSoundCue.BUTTON_CLICK)
+            soundEngine.play(org.nayagram.mirahai.audio.RoboticSoundCue.AIR_MOUSE_CLICK)
         }
         if (!appInForeground && prefs.isFloatingCursorEnabled() && animOn && !reduced) {
             // Outside Mirah AI: render only the global Accessibility pointer overlay.

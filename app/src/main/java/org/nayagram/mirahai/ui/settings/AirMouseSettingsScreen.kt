@@ -10,10 +10,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -27,11 +28,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -58,6 +58,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.launch
 import org.nayagram.mirahai.audio.RoboticSoundCue
 import org.nayagram.mirahai.cursor.AirMousePolicy
+import org.nayagram.mirahai.cursor.FloatingAirMouseOverlay
 import org.nayagram.mirahai.handtracking.HandTrackingPolicy
 import org.nayagram.mirahai.service.JarvisAccessibilityService
 import org.nayagram.mirahai.ui.components.MirahGlassBackground
@@ -65,19 +66,21 @@ import org.nayagram.mirahai.ui.components.MirahGlassCard
 import org.nayagram.mirahai.ui.components.MirahPrimaryButton
 import org.nayagram.mirahai.ui.components.MirahSecondaryButton
 import org.nayagram.mirahai.ui.components.MirahSectionHeader
+import org.nayagram.mirahai.ui.components.MirahSwitch
 import org.nayagram.mirahai.ui.components.drawAirMouseSparkleBurst
 import org.nayagram.mirahai.ui.theme.JarvisRadii
 import org.nayagram.mirahai.ui.theme.LocalJarvisPalette
 
 /**
- * Dedicated Settings screen for Mirah AirMouse (Phase 21).
+ * Dedicated Mirah AirMouse Control Studio (Phases 21 & 22).
  *
- * Includes:
- * - Interactive live sparkling playground (tap anywhere to preview click FX + sound).
- * - Honest Accessibility Service authorization status & one-tap Android Settings link.
- * - Explicit opt-in toggle for real system touch/click dispatch via AccessibilityService.
- * - Sparkle FX theme, cursor size, smoothing speed, and sound controls.
+ * Truthful system-wide control:
+ * - Shows real 7-state Accessibility lifecycle (DISCONNECTED / CONNECTING / READY /
+ *   POINTER ACTIVE / GESTURE RUNNING / PAUSED / ACTION FAILED).
+ * - Launches the real persistent floating AirMouse handle + trackpad + pointer overlay.
+ * - Live sparkle playground with 4 themes, size, sensitivity, smoothing, and click sound.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AirMouseSettingsScreen(
     floatingCursorEnabled: Boolean,
@@ -87,6 +90,7 @@ fun AirMouseSettingsScreen(
     sparkleTheme: AirMousePolicy.SparkleTheme,
     cursorSize: AirMousePolicy.CursorSize,
     smoothingPreset: HandTrackingPolicy.PointerSmoothingPreset,
+    sensitivity: AirMousePolicy.Sensitivity = AirMousePolicy.Sensitivity.BALANCED,
     onToggleFloatingCursor: (Boolean) -> Unit,
     onToggleSystemGestures: (Boolean) -> Unit,
     onToggleClickSound: (Boolean) -> Unit,
@@ -94,6 +98,7 @@ fun AirMouseSettingsScreen(
     onSelectSparkleTheme: (AirMousePolicy.SparkleTheme) -> Unit,
     onSelectCursorSize: (AirMousePolicy.CursorSize) -> Unit,
     onSelectSmoothing: (HandTrackingPolicy.PointerSmoothingPreset) -> Unit,
+    onSelectSensitivity: (AirMousePolicy.Sensitivity) -> Unit = {},
     onPreviewClickSound: (RoboticSoundCue) -> Unit,
     onOpenCameraHandMouse: () -> Unit,
     onBack: () -> Unit
@@ -103,20 +108,36 @@ fun AirMouseSettingsScreen(
     val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
 
-    var accessibilityOn by remember {
-        mutableStateOf(JarvisAccessibilityService.isEnabled(context))
+    var settingsEnabled by remember {
+        mutableStateOf(JarvisAccessibilityService.isEnabledInSettings(context))
     }
+    val serviceConnected by JarvisAccessibilityService.serviceConnectedFlow.collectAsState()
+    val serviceInstance = if (serviceConnected) JarvisAccessibilityService.instance else null
+    val overlaySnap by (serviceInstance?.currentAirMouseFlow()?.collectAsState()
+        ?: remember { mutableStateOf(FloatingAirMouseOverlay.OverlaySnapshot()) })
+
     DisposableEffect(lifecycleOwner, context) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
-                accessibilityOn = JarvisAccessibilityService.isEnabled(context)
+                settingsEnabled = JarvisAccessibilityService.isEnabledInSettings(context)
+                JarvisAccessibilityService.instance?.syncAirMousePreferences()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    var previewPoint by remember { mutableStateOf(Offset(0.5f, 0.5f)) }
+    val airMouseState = AirMousePolicy.resolveServiceState(
+        settingsEnabled = settingsEnabled,
+        serviceConnected = serviceConnected && serviceInstance != null,
+        pointerActive = overlaySnap.active,
+        gestureRunning = overlaySnap.gestureRunning,
+        paused = overlaySnap.paused,
+        lastActionFailed = overlaySnap.lastActionFailed
+    )
+
+    var actionFeedback by remember { mutableStateOf("") }
+    var previewPoint by remember { mutableStateOf(Offset(0.5f, 0.48f)) }
     val burstProgress = remember { Animatable(0f) }
 
     val primaryColor = Color(sparkleTheme.primaryRgb)
@@ -137,6 +158,16 @@ fun AirMouseSettingsScreen(
         }
     }
 
+    val statusColor = when (airMouseState) {
+        AirMousePolicy.AirMouseState.POINTER_ACTIVE -> palette.emerald
+        AirMousePolicy.AirMouseState.GESTURE_RUNNING -> palette.accent
+        AirMousePolicy.AirMouseState.READY -> palette.cyan
+        AirMousePolicy.AirMouseState.CONNECTING -> Color(0xFFD97706)
+        AirMousePolicy.AirMouseState.PAUSED -> Color(0xFFD97706)
+        AirMousePolicy.AirMouseState.ACTION_FAILED -> palette.error
+        AirMousePolicy.AirMouseState.SERVICE_DISCONNECTED -> Color(0xFFD97706)
+    }
+
     MirahGlassBackground(modifier = Modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
@@ -146,7 +177,7 @@ fun AirMouseSettingsScreen(
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Top navigation bar
+            // Top bar
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -163,7 +194,7 @@ fun AirMouseSettingsScreen(
                         color = palette.primary,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp)
                     )
                 }
                 Text(
@@ -172,18 +203,154 @@ fun AirMouseSettingsScreen(
                     fontSize = 18.sp,
                     fontWeight = FontWeight.ExtraBold
                 )
-                Spacer(Modifier.width(64.dp))
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(JarvisRadii.pill))
+                        .background(statusColor.copy(alpha = 0.14f))
+                        .border(1.dp, statusColor.copy(alpha = 0.5f), RoundedCornerShape(JarvisRadii.pill))
+                        .padding(horizontal = 9.dp, vertical = 5.dp)
+                ) {
+                    Text(
+                        text = if (airMouseState == AirMousePolicy.AirMouseState.POINTER_ACTIVE) "LIVE"
+                        else if (serviceConnected) "READY" else "OFF",
+                        color = statusColor,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                }
+            }
+
+            // Real System-Wide Service State & Primary Launcher Card
+            MirahGlassCard(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(22.dp),
+                contentPadding = 16.dp
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(11.dp)
+                                .clip(CircleShape)
+                                .background(statusColor)
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = airMouseState.displayLabel,
+                                color = statusColor,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                            Text(
+                                text = when (airMouseState) {
+                                    AirMousePolicy.AirMouseState.SERVICE_DISCONNECTED ->
+                                        "Enable Mirah AI Accessibility to show the floating handle & trackpad over apps."
+                                    AirMousePolicy.AirMouseState.CONNECTING ->
+                                        "Enabled in Settings — waiting for Android to finish connecting the service."
+                                    AirMousePolicy.AirMouseState.POINTER_ACTIVE ->
+                                        "Floating handle & pointer are live over supported apps. Use the trackpad to move & click."
+                                    AirMousePolicy.AirMouseState.GESTURE_RUNNING ->
+                                        "Executing authorized Accessibility gesture…"
+                                    AirMousePolicy.AirMouseState.PAUSED ->
+                                        "Pointer is paused. Tap Resume in the floating trackpad or below."
+                                    AirMousePolicy.AirMouseState.ACTION_FAILED ->
+                                        overlaySnap.lastActionResult.ifBlank { "Last gesture was cancelled or rejected." }
+                                    AirMousePolicy.AirMouseState.READY ->
+                                        "Accessibility connected. Launch the floating AirMouse handle to control any supported app."
+                                },
+                                color = palette.secondary,
+                                fontSize = 11.5.sp,
+                                lineHeight = 16.sp
+                            )
+                        }
+                    }
+
+                    if (!settingsEnabled && !serviceConnected) {
+                        MirahPrimaryButton(
+                            text = "Open Accessibility Settings",
+                            onClick = {
+                                runCatching {
+                                    context.startActivity(
+                                        Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+                                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    )
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    } else if (serviceInstance != null) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            MirahPrimaryButton(
+                                text = if (overlaySnap.active) "Stop AirMouse" else "Launch Floating AirMouse",
+                                onClick = {
+                                    if (overlaySnap.active) {
+                                        serviceInstance.stopFloatingAirMouse()
+                                        actionFeedback = "Floating AirMouse stopped."
+                                    } else {
+                                        onToggleFloatingCursor(true)
+                                        val ok = serviceInstance.startFloatingAirMouse(expandTrackpad = true)
+                                        actionFeedback = if (ok) {
+                                            "Floating handle & trackpad launched! Switch to any app to steer & click."
+                                        } else {
+                                            "Could not attach overlay — reconnect Accessibility and retry."
+                                        }
+                                    }
+                                },
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (overlaySnap.active) {
+                                MirahSecondaryButton(
+                                    text = if (overlaySnap.paused) "Resume" else "Pause",
+                                    textColor = palette.accent,
+                                    onClick = {
+                                        serviceInstance.setFloatingAirMousePaused(!overlaySnap.paused)
+                                    }
+                                )
+                            }
+                        }
+                    } else {
+                        MirahSecondaryButton(
+                            text = "Refresh Connection",
+                            textColor = palette.accent,
+                            onClick = {
+                                settingsEnabled = JarvisAccessibilityService.isEnabledInSettings(context)
+                                actionFeedback = if (JarvisAccessibilityService.isConnected()) {
+                                    "Service connected and ready."
+                                } else {
+                                    "Still waiting for Android to bind the AccessibilityService. Try toggling it off and on once."
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+
+                    if (actionFeedback.isNotBlank() || overlaySnap.lastActionResult.isNotBlank()) {
+                        Text(
+                            text = actionFeedback.ifBlank { overlaySnap.lastActionResult },
+                            color = palette.primary,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                }
             }
 
             // Live Interactive Sparkling Playground Card
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(176.dp)
+                    .height(164.dp)
                     .clip(RoundedCornerShape(22.dp))
                     .background(
                         Brush.linearGradient(
-                            colors = listOf(Color(0xFF071120), Color(0xFF0F1D36), Color(0xFF0A1424))
+                            colors = listOf(Color(0xFF0A1930), Color(0xFF132D58), Color(0xFF0E2344))
                         )
                     )
                     .border(1.5.dp, primaryColor.copy(alpha = 0.6f), RoundedCornerShape(22.dp))
@@ -243,120 +410,71 @@ fun AirMouseSettingsScreen(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text(
-                        text = "Tap anywhere here to preview sparkle & click sound",
-                        color = Color(0xE6FFFFFF),
+                        text = "Tap here to preview click-in-place sparkle & sound",
+                        color = Color(0xF0FFFFFF),
                         fontSize = 11.5.sp,
                         fontWeight = FontWeight.SemiBold
                     )
                     Text(
                         text = "${sparkleTheme.displayName} · ${sparkleTheme.banglaLabel}",
-                        color = sparkleColor.copy(alpha = 0.85f),
+                        color = sparkleColor.copy(alpha = 0.9f),
                         fontSize = 10.5.sp
                     )
                 }
             }
 
-            // Accessibility Status & Authorization Card
-            MirahGlassCard(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(JarvisRadii.lg),
-                contentPadding = 14.dp,
-                accentBorder = if (accessibilityOn) Color(0xFF10B981).copy(alpha = 0.55f) else Color(0xFFF59E0B).copy(alpha = 0.55f)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(8.dp)
-                                    .clip(CircleShape)
-                                    .background(if (accessibilityOn) Color(0xFF10B981) else Color(0xFFF59E0B))
-                            )
-                            Text(
-                                text = if (accessibilityOn) "Phone Control Active" else "Accessibility Required",
-                                color = palette.primary,
-                                fontSize = 13.5.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                        Text(
-                            text = if (accessibilityOn) {
-                                "AirMouse can show its luminous cursor and perform authorized taps across apps."
-                            } else {
-                                "Enable Mirah AI Accessibility in Android Settings to use AirMouse over other apps."
-                            },
-                            color = palette.secondary,
-                            fontSize = 11.5.sp,
-                            lineHeight = 16.sp
-                        )
-                    }
-                    if (!accessibilityOn) {
-                        Spacer(Modifier.width(8.dp))
-                        MirahSecondaryButton(
-                            text = "Enable",
-                            textColor = palette.accent,
-                            onClick = {
-                                runCatching {
-                                    context.startActivity(
-                                        Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).apply {
-                                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                        }
-                                    )
-                                }
-                            }
-                        )
-                    }
-                }
-            }
-
-            // Core Control Toggles
+            // Core Controls
             MirahSectionHeader(title = "AirMouse Control")
-            MirahGlassCard(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(JarvisRadii.lg), contentPadding = 16.dp) {
-                Column {
+            MirahGlassCard(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(JarvisRadii.lg), contentPadding = 14.dp) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     AirMouseToggleRow(
-                        label = "Floating Visual Cursor",
-                        subtitle = "Display the glowing Mirah AirMouse pointer over supported apps",
+                        title = "Floating Visual Cursor",
+                        subtitle = "Show the glowing pointer over supported apps while active",
                         checked = floatingCursorEnabled,
-                        onCheckedChange = onToggleFloatingCursor
+                        onCheckedChange = {
+                            onToggleFloatingCursor(it)
+                            if (!it) JarvisAccessibilityService.instance?.stopFloatingAirMouse()
+                        }
                     )
                     HairlineDivider()
                     AirMouseToggleRow(
-                        label = "System Touch & Click Control",
-                        subtitle = "Allow pinch-click to perform real taps across apps via your authorized Accessibility Service",
+                        title = "System Touch & Click Control",
+                        subtitle = "Allow real click, long-press, drag & scroll via AccessibilityService",
                         checked = systemGesturesEnabled,
-                        onCheckedChange = onToggleSystemGestures
+                        onCheckedChange = {
+                            onToggleSystemGestures(it)
+                            JarvisAccessibilityService.instance?.syncAirMousePreferences()
+                        }
                     )
                     HairlineDivider()
                     AirMouseToggleRow(
-                        label = "Sparkling Click Sound",
-                        subtitle = "Bright chime click played when AirMouse clicks a target",
+                        title = "Sparkling Click Sound",
+                        subtitle = "Play soft chime when AirMouse clicks in place",
                         checked = clickSoundEnabled,
-                        onCheckedChange = onToggleClickSound
+                        onCheckedChange = {
+                            onToggleClickSound(it)
+                            JarvisAccessibilityService.instance?.syncAirMousePreferences()
+                        }
                     )
                     HairlineDivider()
                     AirMouseToggleRow(
-                        label = "Bright Sparkle Effects",
-                        subtitle = "Double luminous shockwave ring + 8-ray diamond starburst on click",
+                        title = "Bright Sparkle Effects",
+                        subtitle = "Double luminous shockwave + 8-ray diamond starburst",
                         checked = sparkleEffectsEnabled,
-                        onCheckedChange = onToggleSparkleEffects
+                        onCheckedChange = {
+                            onToggleSparkleEffects(it)
+                            JarvisAccessibilityService.instance?.syncAirMousePreferences()
+                        }
                     )
                 }
             }
 
-            // Click FX Theme Picker
+            // Sparkle FX Theme Picker
             MirahSectionHeader(title = "Sparkle FX Theme")
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 AirMousePolicy.SparkleTheme.entries.forEach { option ->
                     val selected = option == sparkleTheme
@@ -372,7 +490,8 @@ fun AirMouseSettingsScreen(
                             )
                             .clickable(role = Role.Button) {
                                 onSelectSparkleTheme(option)
-                                triggerPreviewBurst(0.5f, 0.5f)
+                                JarvisAccessibilityService.instance?.syncAirMousePreferences()
+                                triggerPreviewBurst(0.5f, 0.48f)
                             }
                             .padding(horizontal = 12.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -395,70 +514,77 @@ fun AirMouseSettingsScreen(
                 }
             }
 
-            // Cursor Size & Smoothing
-            MirahSectionHeader(title = "Pointer Size & Smoothing")
+            // Size, Sensitivity & Hand Smoothing
+            MirahSectionHeader(title = "Size, Sensitivity & Smoothing")
             MirahGlassCard(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(JarvisRadii.lg), contentPadding = 14.dp) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Cursor Size", color = palette.secondary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         AirMousePolicy.CursorSize.entries.forEach { sizeOption ->
                             val selected = sizeOption == cursorSize
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(if (selected) primaryColor.copy(alpha = 0.18f) else palette.surfaceElevated)
-                                    .border(1.dp, if (selected) primaryColor else palette.divider, RoundedCornerShape(14.dp))
-                                    .clickable(role = Role.Button) { onSelectCursorSize(sizeOption) }
-                                    .padding(vertical = 9.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = sizeOption.displayName,
-                                    color = if (selected) primaryColor else palette.primary,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            }
+                            ChoicePill(
+                                label = sizeOption.displayName,
+                                selected = selected,
+                                activeColor = primaryColor,
+                                modifier = Modifier.weight(1f),
+                                onClick = {
+                                    onSelectCursorSize(sizeOption)
+                                    JarvisAccessibilityService.instance?.syncAirMousePreferences()
+                                }
+                            )
                         }
                     }
+
+                    Text("Trackpad Sensitivity", color = palette.secondary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        AirMousePolicy.Sensitivity.entries.forEach { option ->
+                            val selected = option == sensitivity
+                            ChoicePill(
+                                label = option.displayName,
+                                selected = selected,
+                                activeColor = palette.accent,
+                                modifier = Modifier.weight(1f),
+                                onClick = {
+                                    onSelectSensitivity(option)
+                                    JarvisAccessibilityService.instance?.syncAirMousePreferences()
+                                }
+                            )
+                        }
+                    }
+
+                    Text("Camera Hand Smoothing", color = palette.secondary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         HandTrackingPolicy.PointerSmoothingPreset.entries.forEach { preset ->
                             val selected = preset == smoothingPreset
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(if (selected) palette.emerald.copy(alpha = 0.18f) else palette.surfaceElevated)
-                                    .border(1.dp, if (selected) palette.emerald else palette.divider, RoundedCornerShape(14.dp))
-                                    .clickable(role = Role.Button) { onSelectSmoothing(preset) }
-                                    .padding(vertical = 9.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = preset.label,
-                                    color = if (selected) palette.emerald else palette.primary,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            }
+                            ChoicePill(
+                                label = preset.label,
+                                selected = selected,
+                                activeColor = palette.emerald,
+                                modifier = Modifier.weight(1f),
+                                onClick = { onSelectSmoothing(preset) }
+                            )
                         }
                     }
                 }
             }
 
-            // Quick Actions
+            // Secondary actions
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                MirahPrimaryButton(
-                    text = "Launch Hand Mouse",
+                MirahSecondaryButton(
+                    text = "Camera Hand Mouse",
+                    textColor = palette.primary,
                     onClick = onOpenCameraHandMouse,
                     modifier = Modifier.weight(1f)
                 )
@@ -469,20 +595,56 @@ fun AirMouseSettingsScreen(
                 )
             }
 
-            Text(
-                text = "Mirah AirMouse works only with your explicit authorization. You can pause or stop pointer control at any time.",
-                color = palette.muted,
-                fontSize = 11.sp,
-                lineHeight = 15.sp,
-                modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
-            )
+            MirahGlassCard(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(JarvisRadii.md),
+                contentPadding = 12.dp
+            ) {
+                Text(
+                    text = "Android Platform Note: Ordinary screen touches remain completely usable. " +
+                        "Android does not allow apps to hijack global touches everywhere, so Mirah AirMouse uses a " +
+                        "compact floating handle and trackpad over supported apps to steer the pointer and execute real " +
+                        "clicks, long-presses, drags, and scrolls via your authorized AccessibilityService.",
+                    color = palette.muted,
+                    fontSize = 11.sp,
+                    lineHeight = 16.sp
+                )
+            }
+            Spacer(Modifier.height(8.dp))
         }
     }
 }
 
 @Composable
-private fun AirMouseToggleRow(
+private fun ChoicePill(
     label: String,
+    selected: Boolean,
+    activeColor: Color,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    val palette = LocalJarvisPalette.current
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(if (selected) activeColor.copy(alpha = 0.16f) else palette.surfaceElevated)
+            .border(1.dp, if (selected) activeColor else palette.divider, RoundedCornerShape(14.dp))
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(vertical = 10.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = label,
+            color = if (selected) activeColor else palette.primary,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold
+        )
+    }
+}
+
+@Composable
+private fun AirMouseToggleRow(
+    title: String,
     subtitle: String,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit
@@ -491,23 +653,24 @@ private fun AirMouseToggleRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(role = Role.Switch) { onCheckedChange(!checked) }
-            .padding(vertical = 8.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
+            .clickable(role = Role.Switch) { onCheckedChange(!checked) },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(text = label, color = palette.primary, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
-            Text(text = subtitle, color = palette.muted, fontSize = 11.sp, lineHeight = 15.sp)
-        }
-        Spacer(Modifier.width(10.dp))
-        Switch(
-            checked = checked,
-            onCheckedChange = onCheckedChange,
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = Color.White,
-                checkedTrackColor = palette.cyan
+            Text(
+                text = title,
+                color = palette.primary,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold
             )
-        )
+            Text(
+                text = subtitle,
+                color = palette.secondary,
+                fontSize = 11.5.sp,
+                lineHeight = 15.sp
+            )
+        }
+        MirahSwitch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }
