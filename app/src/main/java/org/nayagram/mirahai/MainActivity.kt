@@ -594,6 +594,8 @@ class MainActivity : FragmentActivity() {
                                 onBack = { route = Route.HOME },
                                 onActivityEvent = controller::recordCameraActivity,
                                 onCameraObservation = controller::recordCameraObservation,
+                                onRegisterVoiceBridge = controller::registerCameraVisionBridge,
+                                onUnregisterVoiceBridge = controller::unregisterCameraVisionBridge,
                                 onPlayClickSound = {
                                     controller.soundEngine.play(
                                         org.nayagram.mirahai.audio.RoboticSoundCue.AIR_MOUSE_CLICK,
@@ -650,7 +652,14 @@ class MainActivity : FragmentActivity() {
                             route == Route.AIR_MOUSE_SETTINGS ||
                             route == Route.ACCESSIBILITY_EXPLAINER ||
                             route == Route.API_KEY ||
-                            route == Route.SECURITY_CENTER,
+                            route == Route.SECURITY_CENTER ||
+                            route == Route.CAMERA_VISION ||
+                            route == Route.HOME,
+                        avoidBottomControls = route == Route.CAMERA_VISION ||
+                            route == Route.HOME ||
+                            route == Route.CHAT ||
+                            route == Route.BROWSER,
+                        routeKey = route.name,
                         onUserTakeover = controller::onUserCursorTakeover,
                         onResumeAi = controller::resumeAiCursor,
                         onStopAutomation = {

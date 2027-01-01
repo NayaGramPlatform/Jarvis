@@ -42,7 +42,9 @@ class ToolDispatcher(
     private val onCursorEvent: ((ActionCursorEvent) -> Unit)? = null,
     private val onBrowserAction: ((action: String, value: String) -> String)? = null,
     private val cursorControlEngine: org.nayagram.mirahai.cursor.CursorControlEngine? = null,
-    private val unifiedAgentEngine: org.nayagram.mirahai.agent.UnifiedAgentEngine? = null
+    private val unifiedAgentEngine: org.nayagram.mirahai.agent.UnifiedAgentEngine? = null,
+    private val isCameraVisionActive: () -> Boolean = { false },
+    private val onTriggerCameraVision: ((String) -> Boolean)? = null
 ) {
 
     data class AuditEntry(
@@ -401,6 +403,23 @@ class ToolDispatcher(
 
             "open_app" -> {
                 val app = args.str("app_name")
+                if (isCameraVisionActive() && org.nayagram.mirahai.vision.CameraVisionPolicy.isCameraAppName(app)) {
+                    val triggered = onTriggerCameraVision?.invoke("") == true
+                    return JsonObject().apply {
+                        addProperty("ok", true)
+                        addProperty("tool", "open_app")
+                        addProperty("redirected", "camera_vision")
+                        addProperty("capture_triggered", triggered)
+                        addProperty(
+                            "message",
+                            if (triggered) {
+                                "Built-in Camera Vision is already open — triggered a fresh snapshot analysis instead of leaving Mirah AI to open the system Camera app."
+                            } else {
+                                "Built-in Camera Vision is already open. Do not launch the system Camera app; ask the user to tap Ask or check the latest camera observation."
+                            }
+                        )
+                    }
+                }
                 taskContextManager.startTask(
                     originalRequest = "Open $app",
                     targetApp = app,

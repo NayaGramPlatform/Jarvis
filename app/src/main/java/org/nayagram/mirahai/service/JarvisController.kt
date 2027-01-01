@@ -190,8 +190,31 @@ class JarvisController private constructor(context: Context) {
             }
         },
         cursorControlEngine = cursorControlEngine,
-        unifiedAgentEngine = unifiedAgentEngine
+        unifiedAgentEngine = unifiedAgentEngine,
+        isCameraVisionActive = { cameraVisionActive },
+        onTriggerCameraVision = { query -> triggerActiveCameraVision(query) }
     )
+
+    @Volatile
+    private var cameraVisionActive: Boolean = false
+
+    @Volatile
+    private var cameraVisionBridge: ((query: String) -> Boolean)? = null
+
+    fun registerCameraVisionBridge(onCaptureQuery: (String) -> Boolean) {
+        cameraVisionActive = true
+        cameraVisionBridge = onCaptureQuery
+    }
+
+    fun unregisterCameraVisionBridge() {
+        cameraVisionActive = false
+        cameraVisionBridge = null
+    }
+
+    fun triggerActiveCameraVision(query: String = ""): Boolean {
+        if (!cameraVisionActive) return false
+        return cameraVisionBridge?.invoke(query) == true
+    }
 
     private val _orbState = MutableStateFlow(OrbState.STANDBY)
     val orbState: StateFlow<OrbState> = _orbState.asStateFlow()
@@ -868,6 +891,7 @@ class JarvisController private constructor(context: Context) {
             crossModalContextProvider = {
                 buildString {
                     appendLine(unifiedAgentEngine.buildPromptContext())
+                    appendLine("- camera_vision_active: $cameraVisionActive")
                     val browserCtx = browserEngine.buildPromptContextSummary()
                     if (browserCtx.isNotBlank()) {
                         appendLine()

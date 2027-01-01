@@ -60,14 +60,100 @@ object HandTrackingPolicy {
     }
 
     enum class TrackingStatus(val label: String) {
-        STOPPED("Off"),
-        INITIALIZING("Starting…"),
-        TRACKING("Tracking"),
-        NO_HAND("No hand"),
-        PAUSED_BY_GESTURE("Paused (gesture)"),
-        PAUSED_BY_USER("Paused"),
-        UNAVAILABLE("Unavailable")
+        STOPPED("OFF"),
+        INITIALIZING("STARTING…"),
+        TRACKING("HAND DETECTED"),
+        NO_HAND("NO HAND"),
+        PAUSED_BY_GESTURE("TRACKING PAUSED"),
+        PAUSED_BY_USER("TRACKING PAUSED"),
+        UNAVAILABLE("TRACKING ERROR")
     }
+
+    const val MAX_CONSECUTIVE_FRAME_ERRORS = 5
+    const val MIN_POINTER_DELTA_EPSILON = 0.004f
+
+    /**
+     * Real, layered diagnostics for Hand Mouse (Phase 23).
+     * Every counter increments only from genuine runtime observations — never fabricated.
+     */
+    data class HandTrackingDiagnostics(
+        // Layer A — CameraX input
+        val framesReceived: Long = 0L,
+        val framesAnalyzed: Long = 0L,
+        val framesSkippedThrottle: Long = 0L,
+        val lastRotationDegrees: Int = 0,
+        val isFrontCamera: Boolean = false,
+        val imageWidth: Int = 0,
+        val imageHeight: Int = 0,
+        // Layer B — MediaPipe detection
+        val modelInitialized: Boolean = false,
+        val handsDetectedCount: Long = 0L,
+        val lastHandCountInFrame: Int = 0,
+        val lastConfidence: Float = 0f,
+        val maxConfidence: Float = 0f,
+        val lastInferenceMs: Long = 0L,
+        val transientErrorCount: Int = 0,
+        val consecutiveErrorCount: Int = 0,
+        val fatalErrorMessage: String = "",
+        // Layer C — Coordinate mapping & movement
+        val lastRawX: Float? = null,
+        val lastRawY: Float? = null,
+        val lastMappedX: Float? = null,
+        val lastMappedY: Float? = null,
+        val pointerMovedCount: Long = 0L,
+        // Layer D — Gesture interpretation
+        val lastGesture: HandGesture = HandGesture.NONE,
+        // Layers E/F — Accessibility dispatch & Android outcome
+        val gestureRequestedCount: Long = 0L,
+        val dispatchAcceptedCount: Long = 0L,
+        val dispatchRejectedCount: Long = 0L,
+        val dispatchCompletedCount: Long = 0L,
+        val dispatchCancelledCount: Long = 0L
+    ) {
+        fun hasRealMovement(): Boolean = pointerMovedCount > 0L && lastMappedX != null && lastMappedY != null
+
+        fun formatSummaryLine(): String {
+            val ptr = if (lastMappedX != null && lastMappedY != null) {
+                "(" + java.lang.String.format(java.util.Locale.US, "%.2f,%.2f", lastMappedX, lastMappedY) + ")"
+            } else {
+                "none"
+            }
+            val confPct = (lastConfidence * 100f).toInt().coerceIn(0, 100)
+            return "A:rx=$framesReceived/an=$framesAnalyzed ${imageWidth}x$imageHeight r${lastRotationDegrees}° " +
+                "B:hd=$handsDetectedCount/$lastHandCountInFrame c=${confPct}% ${lastInferenceMs}ms " +
+                "C:ptr=$ptr Δ$pointerMovedCount D:${lastGesture.name} " +
+                "E/F:${dispatchAcceptedCount}/${dispatchCompletedCount}/${dispatchCancelledCount}"
+        }
+    }
+
+    /** Returns true only when two real detector coordinates differ beyond sensor noise. */
+    fun shouldCountPointerMove(
+        previous: NormalizedPoint?,
+        current: NormalizedPoint,
+        minDelta: Float = MIN_POINTER_DELTA_EPSILON
+    ): Boolean {
+        if (previous == null) return false
+        if (!current.x.isFinite() || !current.y.isFinite()) return false
+        if (!previous.x.isFinite() || !previous.y.isFinite()) return false
+        return hypot(current.x - previous.x, current.y - previous.y) >= minDelta
+    }
+
+    /**
+     * Distinguishes transient single-frame errors from fatal failures so one bad buffer
+     * does not permanently lock Hand Mouse into TRACKING ERROR.
+     */
+    fun shouldMarkUnavailable(isFatalInit: Boolean, consecutiveFrameErrors: Int): Boolean =
+        isFatalInit || consecutiveFrameErrors >= MAX_CONSECUTIVE_FRAME_ERRORS
+
+    fun formatPhase23Status(status: TrackingStatus, preferBengali: Boolean): String =
+        if (!preferBengali) status.label else when (status) {
+            TrackingStatus.STOPPED -> "বন্ধ (OFF)"
+            TrackingStatus.INITIALIZING -> "শুরু হচ্ছে…"
+            TrackingStatus.TRACKING -> "হাত শনাক্ত (HAND DETECTED)"
+            TrackingStatus.NO_HAND -> "হাত নেই (NO HAND)"
+            TrackingStatus.PAUSED_BY_GESTURE, TrackingStatus.PAUSED_BY_USER -> "বিরতি (TRACKING PAUSED)"
+            TrackingStatus.UNAVAILABLE -> "ত্রুটি (TRACKING ERROR)"
+        }
 
     enum class PointerSmoothingPreset(
         val label: String,

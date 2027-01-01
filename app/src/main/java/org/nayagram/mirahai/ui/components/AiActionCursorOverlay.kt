@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -84,6 +85,8 @@ fun AiActionCursorOverlay(
     cursorSize: AirMousePolicy.CursorSize = AirMousePolicy.CursorSize.STANDARD,
     sparkleEffectsEnabled: Boolean = true,
     suppressManualPointer: Boolean = false,
+    avoidBottomControls: Boolean = false,
+    routeKey: String = "",
     onUserTakeover: (Float, Float) -> Unit = { _, _ -> },
     onResumeAi: () -> Unit = {},
     onStopAutomation: () -> Unit = {}
@@ -93,9 +96,9 @@ fun AiActionCursorOverlay(
     val aiVisible = enabled && !reducedMotion && event.state != CursorState.IDLE
     val pointerVisible = manualArrowVisible || aiVisible
 
-    var controlExpanded by remember(suppressManualPointer) { mutableStateOf(false) }
-    var chipDragOffsetX by remember { mutableStateOf(0f) }
-    var chipDragOffsetY by remember { mutableStateOf(0f) }
+    var controlExpanded by remember(suppressManualPointer, avoidBottomControls, routeKey) { mutableStateOf(false) }
+    var chipDragOffsetX by remember(avoidBottomControls) { mutableStateOf(0f) }
+    var chipDragOffsetY by remember(avoidBottomControls) { mutableStateOf(0f) }
 
     val xAnim = remember { Animatable(0.5f) }
     val yAnim = remember { Animatable(0.58f) }
@@ -308,20 +311,31 @@ fun AiActionCursorOverlay(
             }
         }
 
-        // 2. Compact, collapsible, draggable bottom-end control chip (never overlaps top headers!)
+        // 2. Compact, collapsible, draggable control chip (moves to TopEnd on screens with bottom composers/Ask bars)
         if (manualControlActive) {
             Box(
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .navigationBarsPadding()
-                    .imePadding()
-                    .padding(end = 14.dp, bottom = 14.dp)
+                modifier = (if (avoidBottomControls) {
+                    Modifier
+                        .align(Alignment.TopEnd)
+                        .statusBarsPadding()
+                        .padding(top = 56.dp, end = 12.dp)
+                } else {
+                    Modifier
+                        .align(Alignment.BottomEnd)
+                        .navigationBarsPadding()
+                        .imePadding()
+                        .padding(end = 14.dp, bottom = 14.dp)
+                })
                     .offset { IntOffset(chipDragOffsetX.roundToInt(), chipDragOffsetY.roundToInt()) }
-                    .pointerInput(Unit) {
+                    .pointerInput(avoidBottomControls) {
                         detectDragGestures { change, drag ->
                             change.consume()
                             chipDragOffsetX = (chipDragOffsetX + drag.x).coerceIn(-360f, 16f)
-                            chipDragOffsetY = (chipDragOffsetY + drag.y).coerceIn(-680f, 16f)
+                            chipDragOffsetY = if (avoidBottomControls) {
+                                (chipDragOffsetY + drag.y).coerceIn(-16f, 520f)
+                            } else {
+                                (chipDragOffsetY + drag.y).coerceIn(-680f, 16f)
+                            }
                         }
                     }
             ) {

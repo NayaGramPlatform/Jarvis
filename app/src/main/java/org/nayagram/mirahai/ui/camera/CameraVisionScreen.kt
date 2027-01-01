@@ -1,6 +1,7 @@
 package org.nayagram.mirahai.ui.camera
 
 import android.Manifest
+import android.content.Context
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -8,12 +9,17 @@ import android.graphics.ImageFormat
 import android.graphics.Rect
 import android.graphics.YuvImage
 import android.graphics.Matrix
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.util.Size
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageCapture
+import androidx.camera.core.resolutionselector.ResolutionSelector
+import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
@@ -52,6 +58,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -122,6 +129,8 @@ fun CameraVisionScreen(
     onBack: () -> Unit,
     onActivityEvent: ((title: String, detail: String, isError: Boolean) -> Unit)? = null,
     onCameraObservation: ((question: String, summary: String, lensLabel: String) -> Unit)? = null,
+    onRegisterVoiceBridge: (((String) -> Boolean) -> Unit)? = null,
+    onUnregisterVoiceBridge: (() -> Unit)? = null,
     onPlayClickSound: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
@@ -149,6 +158,8 @@ fun CameraVisionScreen(
     var errorText by remember { mutableStateOf("") }
     var diagnosticDetail by remember { mutableStateOf("") }
     var lastModelUsed by remember { mutableStateOf("") }
+    var lastRequestMeta by remember { mutableStateOf<CameraVisionPolicy.VisionRequestMeta?>(null) }
+    var handDiagnostics by remember { mutableStateOf(HandTrackingPolicy.HandTrackingDiagnostics()) }
     var captureSeqId by remember { mutableStateOf(0L) }
     var analyzedCaptureSeqId by remember { mutableStateOf(0L) }
     var visionStatus by remember {
@@ -228,6 +239,7 @@ fun CameraVisionScreen(
         runCatching { handEngine?.close() }
         handEngine = null
         handFrame = null
+        handDiagnostics = HandTrackingPolicy.HandTrackingDiagnostics()
         if (!handTrackingEnabled) {
             handStatus = HandTrackingPolicy.TrackingStatus.STOPPED
             handError = ""
@@ -314,10 +326,15 @@ fun CameraVisionScreen(
                                                 )
                                             ) {
                                                 lastRealTapMs = frame.timestampMs
-                                                service.dispatchAirMouseTap(
+                                                localEngine?.recordGestureRequested()
+                                                val accepted = service.dispatchAirMouseTap(
                                                     normX = frame.smoothedPointer.x,
-                                                    normY = frame.smoothedPointer.y
+                                                    normY = frame.smoothedPointer.y,
+                                                    onComplete = { completed ->
+                                                        localEngine?.recordDispatchOutcome(completed)
+                                                    }
                                                 )
+                                                localEngine?.recordDispatchResult(accepted)
                                             }
                                         }
                                         val state = when {
@@ -350,6 +367,11 @@ fun CameraVisionScreen(
                                 }
                             }
                         }
+                        onDiagnostics = { diag ->
+                            mainExecutor.execute {
+                                if (!disposed) handDiagnostics = diag
+                            }
+                        }
                     ).also {
                         it.setSmoothingPreset(smoothingPreset)
                     }
@@ -357,7 +379,16 @@ fun CameraVisionScreen(
                     handEngine = engine
                     handStatus = HandTrackingPolicy.TrackingStatus.INITIALIZING
                     handError = ""
+                    val analysisRes = ResolutionSelector.Builder()
+                        .setResolutionStrategy(
+                            ResolutionStrategy(
+                                Size(640, 480),
+                                ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER
+                            )
+                        )
+                        .build()
                     val analysis = ImageAnalysis.Builder()
+                        .setResolutionSelector(analysisRes)
                         .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                         .build()
                         .also { ia -> ia.setAnalyzer(engine.executor, engine) }
@@ -410,6 +441,7 @@ fun CameraVisionScreen(
             captureSeqId += 1L
             analyzedCaptureSeqId = 0L
             lastModelUsed = ""
+            lastRequestMeta = null
             answerText = ""
             diagnosticDetail = ""
             visionStatus = if (hasCameraPermission) {
@@ -458,7 +490,19 @@ fun CameraVisionScreen(
             return
         }
         if (analyzing) return
+        if (!isNetworkAvailable(context)) {
+            visionStatus = CameraVisionPolicy.VisionStatus.NETWORK_UNAVAILABLE
+            errorText = if (preferBengali) {
+                "ইন্টারনেট সংযোগ পাওয়া যায়নি। Wi-Fi বা মোবাইল ডেটা চালু করে আবার চেষ্টা করুন।"
+            } else {
+                "Network unavailable. Connect to Wi-Fi or mobile data and retry."
+            }
+            diagnosticDetail = "NETWORK UNAVAILABLE · no validated internet connection"
+            onActivityEvent?.invoke("Camera analysis offline", "No network connection", true)
+            return
+        }
         val thisSeq = captureSeqId + 1L
+        val captureTimestampMs = System.currentTimeMillis()
         captureSeqId = thisSeq
         val effectiveQuery = CameraVisionPolicy.normalizeUserQuery(
             raw = queryOverride ?: customQuery,
@@ -470,6 +514,7 @@ fun CameraVisionScreen(
         errorText = ""
         diagnosticDetail = ""
         lastModelUsed = ""
+        lastRequestMeta = null
         visionStatus = CameraVisionPolicy.VisionStatus.CAPTURING
         val executor = ContextCompat.getMainExecutor(context)
         capture.takePicture(
@@ -477,11 +522,17 @@ fun CameraVisionScreen(
             object : ImageCapture.OnImageCapturedCallback() {
                 override fun onCaptureSuccess(image: ImageProxy) {
                     val lensLabel = if (useFrontCamera) "Front" else "Rear"
-                    visionStatus = CameraVisionPolicy.VisionStatus.SENDING
+                    visionStatus = CameraVisionPolicy.VisionStatus.IMAGE_CAPTURED
                     onActivityEvent?.invoke("Analyzing camera image", "$lensLabel lens · capture #$thisSeq", false)
                     activeAnalysisJob = scope.launch {
+                        var capturedMeta = CameraVisionPolicy.VisionRequestMeta(
+                            captureSeqId = thisSeq,
+                            timestampMs = captureTimestampMs,
+                            lensLabel = lensLabel,
+                            mimeType = "image/jpeg"
+                        )
                         try {
-                            val jpegBytes = try {
+                            val encoded = try {
                                 withContext(Dispatchers.Default) {
                                     imageProxyToCompressedJpeg(image)
                                 }
@@ -491,45 +542,77 @@ fun CameraVisionScreen(
                             if (CameraVisionPolicy.isStaleCaptureResult(captureSeqId, thisSeq, cameraActive)) {
                                 return@launch
                             }
-                            if (jpegBytes == null || jpegBytes.isEmpty()) {
+                            if (encoded == null || encoded.bytes.isEmpty()) {
                                 visionStatus = CameraVisionPolicy.VisionStatus.NO_USABLE_IMAGE
                                 errorText = if (preferBengali) {
                                     "ক্যামেরার ছবি পড়া যায়নি। আবার চেষ্টা করুন।"
                                 } else {
                                     "Could not read camera frame. Try again."
                                 }
+                                diagnosticDetail = "Capture #$thisSeq produced no decodable JPEG bytes"
                                 onActivityEvent?.invoke("Camera frame unreadable", "Try capturing again", true)
                                 return@launch
                             }
-                            val result = DirectGeminiChatClient.generateReplyWithMeta(
-                                apiKey = apiKey,
-                                systemPrompt = CameraVisionPolicy.buildSystemPrompt(selectedPersona),
-                                history = emptyList(),
-                                prompt = effectiveQuery,
-                                attachmentBytes = jpegBytes,
-                                attachmentMimeType = "image/jpeg"
+                            capturedMeta = capturedMeta.copy(
+                                widthPx = encoded.widthPx,
+                                heightPx = encoded.heightPx,
+                                imageBytes = encoded.bytes.size
                             )
+                            lastRequestMeta = capturedMeta
+                            visionStatus = CameraVisionPolicy.VisionStatus.SENDING
+                            // Immediately advance to ANALYZING once payload bytes are encoded and dispatched.
+                            val resultJob = scope.launch(Dispatchers.Main) {
+                                kotlinx.coroutines.delay(180L)
+                                if (thisSeq == captureSeqId && analyzing && visionStatus == CameraVisionPolicy.VisionStatus.SENDING) {
+                                    visionStatus = CameraVisionPolicy.VisionStatus.ANALYZING
+                                }
+                            }
+                            val result = try {
+                                DirectGeminiChatClient.generateReplyWithMeta(
+                                    apiKey = apiKey,
+                                    systemPrompt = CameraVisionPolicy.buildSystemPrompt(selectedPersona),
+                                    history = emptyList(),
+                                    prompt = effectiveQuery,
+                                    attachmentBytes = encoded.bytes,
+                                    attachmentMimeType = "image/jpeg"
+                                )
+                            } finally {
+                                resultJob.cancel()
+                            }
                             if (CameraVisionPolicy.isStaleCaptureResult(captureSeqId, thisSeq, cameraActive)) {
                                 return@launch
                             }
                             val safeAnswer = CameraVisionPolicy.sanitizeVisionResponse(result.text)
                             answerText = safeAnswer
                             lastModelUsed = result.modelUsed
+                            lastRequestMeta = capturedMeta.copy(
+                                modelUsed = result.modelUsed,
+                                httpCode = result.httpCode,
+                                latencyMs = result.latencyMs,
+                                triedModels = result.triedModels
+                            )
                             analyzedCaptureSeqId = thisSeq
                             visionStatus = CameraVisionPolicy.VisionStatus.ANALYSIS_COMPLETED
-                            onCameraObservation?.invoke(effectiveQuery, safeAnswer.take(160), lensLabel)
+                            onCameraObservation?.invoke(effectiveQuery, safeAnswer.take(200), lensLabel)
                             onActivityEvent?.invoke(
                                 "Camera analysis completed",
-                                "$lensLabel lens · ${result.modelUsed} · #$thisSeq",
+                                "$lensLabel lens · ${result.modelUsed} · #${thisSeq} · ${result.latencyMs}ms",
                                 false
                             )
                         } catch (ce: CancellationException) {
+                            if (thisSeq == captureSeqId && cameraActive) {
+                                visionStatus = CameraVisionPolicy.VisionStatus.PREVIEW_READY
+                            }
                             throw ce
                         } catch (ge: GeminiApiException) {
                             if (CameraVisionPolicy.isStaleCaptureResult(captureSeqId, thisSeq, cameraActive)) {
                                 return@launch
                             }
                             visionStatus = CameraVisionPolicy.VisionStatus.ANALYSIS_FAILED
+                            lastRequestMeta = capturedMeta.copy(
+                                httpCode = ge.httpCode,
+                                triedModels = ge.triedModels
+                            )
                             errorText = GeminiModelPolicy.formatFriendlyError(
                                 httpCode = ge.httpCode,
                                 apiMessage = ge.apiMessage,
@@ -585,6 +668,20 @@ fun CameraVisionScreen(
                 }
             }
         )
+    }
+
+    val latestVoiceCaptureTrigger by rememberUpdatedState(newValue = { query: String ->
+        val canTrigger = hasCameraPermission && cameraActive && imageCapture != null && !analyzing
+        if (canTrigger) {
+            scope.launch { captureAndAnalyze(query.ifBlank { null }) }
+        }
+        canTrigger
+    })
+    DisposableEffect(onRegisterVoiceBridge, onUnregisterVoiceBridge) {
+        onRegisterVoiceBridge?.invoke { query -> latestVoiceCaptureTrigger(query) }
+        onDispose {
+            onUnregisterVoiceBridge?.invoke()
+        }
     }
 
     MirahGlassBackground(modifier = Modifier.fillMaxSize()) {
@@ -753,8 +850,9 @@ fun CameraVisionScreen(
                                 .padding(horizontal = 12.dp, vertical = 5.dp)
                         ) {
                             val badgeText = if (handTrackingEnabled) {
-                                val g = handFrame?.gesture?.label ?: "Ready"
-                                "Hand Mouse: ${handStatus.label} · $g · On-device"
+                                val stLabel = HandTrackingPolicy.formatPhase23Status(handStatus, preferBengali)
+                                val g = handFrame?.gesture?.label ?: "—"
+                                "Hand Mouse: $stLabel · $g"
                             } else {
                                 "On-device preview · Sends snapshot only when you tap Ask"
                             }
@@ -878,6 +976,14 @@ fun CameraVisionScreen(
                             }
                         )
                     }
+                    Text(
+                        text = handDiagnostics.formatSummaryLine(),
+                        color = palette.muted,
+                        fontSize = 10.sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 4.dp)
+                    )
                     val note = handError.ifBlank { pointerNotice }
                     if (note.isNotBlank()) {
                         Text(
@@ -985,14 +1091,32 @@ fun CameraVisionScreen(
                                         color = palette.cyan
                                     )
                                     Text(
-                                        text = if (preferBengali) {
-                                            "Gemini Vision দিয়ে ছবি বিশ্লেষণ হচ্ছে…"
-                                        } else {
-                                            "Analyzing snapshot with Gemini Vision…"
-                                        },
+                                        text = CameraVisionPolicy.formatStatusLabel(visionStatus, captureSeqId, preferBengali),
                                         color = palette.primary,
                                         fontSize = 13.sp,
-                                        fontWeight = FontWeight.Medium
+                                        fontWeight = FontWeight.Medium,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Text(
+                                        text = if (preferBengali) "বাতিল" else "Cancel",
+                                        color = Color(0xFFDC2626),
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(JarvisRadii.pill))
+                                            .background(Color(0x1ADC2626))
+                                            .clickable(role = Role.Button) {
+                                                cancelActiveAnalysis()
+                                                visionStatus = CameraVisionPolicy.VisionStatus.PREVIEW_READY
+                                            }
+                                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                                    )
+                                }
+                                lastRequestMeta?.formatCompactSummary()?.takeIf { it.isNotBlank() }?.let { meta ->
+                                    Text(
+                                        text = meta,
+                                        color = palette.muted,
+                                        fontSize = 10.5.sp
                                     )
                                 }
                             }
@@ -1048,6 +1172,13 @@ fun CameraVisionScreen(
                                     fontSize = 13.sp,
                                     lineHeight = 19.sp
                                 )
+                                lastRequestMeta?.formatCompactSummary()?.takeIf { it.isNotBlank() }?.let { meta ->
+                                    Text(
+                                        text = meta,
+                                        color = palette.muted,
+                                        fontSize = 10.5.sp
+                                    )
+                                }
                             }
 
                             !hasApiKey -> {
@@ -1195,40 +1326,101 @@ private fun HandActionChip(
     }
 }
 
-private fun imageProxyToCompressedJpeg(image: ImageProxy): ByteArray? {
-    val decoded = when (image.format) {
+private data class EncodedSnapshot(
+    val bytes: ByteArray,
+    val widthPx: Int,
+    val heightPx: Int
+)
+
+private fun isNetworkAvailable(context: Context): Boolean = runCatching {
+    val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+        ?: return true
+    val network = cm.activeNetwork ?: return false
+    val caps = cm.getNetworkCapabilities(network) ?: return false
+    caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+        caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+}.getOrDefault(true)
+
+/** Stride-aware YUV_420_888 -> NV21 conversion safe on padded Xiaomi/Samsung/Pixel camera buffers. */
+private fun yuv420ToNv21(image: ImageProxy): ByteArray? {
+    if (image.planes.size < 3) return null
+    val width = image.width
+    val height = image.height
+    val ySize = width * height
+    val uvSize = width * height / 2
+    val nv21 = ByteArray(ySize + uvSize)
+
+    val yPlane = image.planes[0]
+    val uPlane = image.planes[1]
+    val vPlane = image.planes[2]
+    val yBuf = yPlane.buffer.duplicate().apply { rewind() }
+    val uBuf = uPlane.buffer.duplicate().apply { rewind() }
+    val vBuf = vPlane.buffer.duplicate().apply { rewind() }
+
+    val yRowStride = yPlane.rowStride
+    val yPixelStride = yPlane.pixelStride
+    var pos = 0
+    for (row in 0 until height) {
+        val rowOffset = row * yRowStride
+        if (yPixelStride == 1 && rowOffset + width <= yBuf.limit()) {
+            yBuf.position(rowOffset)
+            yBuf.get(nv21, pos, width)
+            pos += width
+        } else {
+            for (col in 0 until width) {
+                val idx = rowOffset + col * yPixelStride
+                nv21[pos++] = if (idx < yBuf.limit()) yBuf.get(idx) else 0
+            }
+        }
+    }
+
+    val chromaWidth = width / 2
+    val chromaHeight = height / 2
+    val vRowStride = vPlane.rowStride
+    val vPixelStride = vPlane.pixelStride
+    val uRowStride = uPlane.rowStride
+    val uPixelStride = uPlane.pixelStride
+    var uvPos = ySize
+    for (row in 0 until chromaHeight) {
+        for (col in 0 until chromaWidth) {
+            val vIdx = row * vRowStride + col * vPixelStride
+            val uIdx = row * uRowStride + col * uPixelStride
+            if (uvPos + 1 < nv21.size) {
+                nv21[uvPos++] = if (vIdx < vBuf.limit()) vBuf.get(vIdx) else 128.toByte()
+                nv21[uvPos++] = if (uIdx < uBuf.limit()) uBuf.get(uIdx) else 128.toByte()
+            }
+        }
+    }
+    return nv21
+}
+
+private fun imageProxyToCompressedJpeg(image: ImageProxy): EncodedSnapshot? {
+    val decoded = runCatching {
+        image.toBitmap()
+    }.getOrNull() ?: when (image.format) {
         ImageFormat.JPEG -> {
-            val buffer = image.planes.firstOrNull()?.buffer ?: return null
+            val buffer = image.planes.firstOrNull()?.buffer?.duplicate() ?: return null
             buffer.rewind()
             val bytes = ByteArray(buffer.remaining())
             buffer.get(bytes)
             BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
         }
         ImageFormat.YUV_420_888 -> {
-            if (image.planes.size < 3) return null
-            val yBuf = image.planes[0].buffer.apply { rewind() }
-            val uBuf = image.planes[1].buffer.apply { rewind() }
-            val vBuf = image.planes[2].buffer.apply { rewind() }
-            val ySize = yBuf.remaining()
-            val uSize = uBuf.remaining()
-            val vSize = vBuf.remaining()
-            val nv21 = ByteArray(ySize + uSize + vSize)
-            yBuf.get(nv21, 0, ySize)
-            vBuf.get(nv21, ySize, vSize)
-            uBuf.get(nv21, ySize + vSize, uSize)
+            val nv21 = yuv420ToNv21(image) ?: return null
             val yuv = YuvImage(nv21, ImageFormat.NV21, image.width, image.height, null)
             val tmp = ByteArrayOutputStream()
             val ok = yuv.compressToJpeg(Rect(0, 0, image.width, image.height), 90, tmp)
             if (!ok) null else BitmapFactory.decodeByteArray(tmp.toByteArray(), 0, tmp.size())
         }
         else -> {
-            val buffer = image.planes.firstOrNull()?.buffer ?: return null
+            val buffer = image.planes.firstOrNull()?.buffer?.duplicate() ?: return null
             buffer.rewind()
             val bytes = ByteArray(buffer.remaining())
             buffer.get(bytes)
             BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
         }
     } ?: return null
+
     val rotation = image.imageInfo.rotationDegrees
     val rotated = if (rotation != 0) {
         val matrix = Matrix().apply { postRotate(rotation.toFloat()) }
@@ -1249,9 +1441,11 @@ private fun imageProxyToCompressedJpeg(image: ImageProxy): ByteArray? {
     } else {
         rotated
     }
+    val finalW = scaled.width
+    val finalH = scaled.height
     return ByteArrayOutputStream().use { out ->
-        scaled.compress(Bitmap.CompressFormat.JPEG, CameraVisionPolicy.JPEG_QUALITY, out)
+        val ok = scaled.compress(Bitmap.CompressFormat.JPEG, CameraVisionPolicy.JPEG_QUALITY, out)
         scaled.recycle()
-        out.toByteArray()
+        if (!ok) null else EncodedSnapshot(out.toByteArray(), finalW, finalH)
     }
 }

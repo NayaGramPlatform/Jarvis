@@ -8,20 +8,24 @@ import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
 import com.google.mediapipe.framework.image.BitmapImageBuilder
 import com.google.mediapipe.tasks.core.BaseOptions
+import com.google.mediapipe.tasks.core.Delegate
 import com.google.mediapipe.tasks.vision.core.RunningMode
 import com.google.mediapipe.tasks.vision.handlandmarker.HandLandmarker
 import java.io.Closeable
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.math.max
 
 /**
- * On-device MediaPipe Hand Landmarker analyzer for CameraX ImageAnalysis.
+ * On-device MediaPipe Hand Landmarker analyzer for CameraX ImageAnalysis (Phase 23 hardened).
  *
  * Design guarantees:
- * - Processes frames on a single background thread capped at ~15 FPS.
+ * - Processes frames on a single background thread capped at ~15 FPS using CPU delegate for
+ *   predictable compatibility across Android GPU/driver stacks.
  * - Uses RunningMode.IMAGE to avoid async listener races during camera switches/stop.
+ * - Separates Layers A–F in [HandTrackingPolicy.HandTrackingDiagnostics] with zero fake values.
+ * - Distinguishes transient frame glitches from fatal model-init failures.
  * - Always recycles temporary Bitmaps and closes ImageProxy inside finally blocks.
- * - Reports UNAVAILABLE honestly if the model asset cannot be loaded (never fakes tracking).
  */
 class HandLandmarkerEngine(
     context: Context,
@@ -30,7 +34,8 @@ class HandLandmarkerEngine(
         frame: HandTrackingPolicy.HandTrackingFrame?,
         status: HandTrackingPolicy.TrackingStatus,
         errorMessage: String
-    ) -> Unit
+    ) -> Unit,
+    private val onDiagnostics: ((HandTrackingPolicy.HandTrackingDiagnostics) -> Unit)? = null
 ) : ImageAnalysis.Analyzer, Closeable {
 
     val executor = Executors.newSingleThreadExecutor { runnable ->
@@ -49,9 +54,48 @@ class HandLandmarkerEngine(
     private var initAttempted = false
     private var lastProcessedMs = 0L
     private var lastRawMapped: HandTrackingPolicy.NormalizedPoint? = null
+    private var lastEmittedPointer: HandTrackingPolicy.NormalizedPoint? = null
+    private var diagnostics = HandTrackingPolicy.HandTrackingDiagnostics()
+    private var lastDiagEmitMs = 0L
 
     init {
         stateMachine.start()
+    }
+
+    fun diagnosticsSnapshot(): HandTrackingPolicy.HandTrackingDiagnostics = synchronized(lock) {
+        diagnostics
+    }
+
+    fun recordGestureRequested() {
+        val snap = synchronized(lock) {
+            diagnostics = diagnostics.copy(gestureRequestedCount = diagnostics.gestureRequestedCount + 1L)
+            diagnostics
+        }
+        onDiagnostics?.invoke(snap)
+    }
+
+    fun recordDispatchResult(accepted: Boolean) {
+        val snap = synchronized(lock) {
+            diagnostics = if (accepted) {
+                diagnostics.copy(dispatchAcceptedCount = diagnostics.dispatchAcceptedCount + 1L)
+            } else {
+                diagnostics.copy(dispatchRejectedCount = diagnostics.dispatchRejectedCount + 1L)
+            }
+            diagnostics
+        }
+        onDiagnostics?.invoke(snap)
+    }
+
+    fun recordDispatchOutcome(completed: Boolean) {
+        val snap = synchronized(lock) {
+            diagnostics = if (completed) {
+                diagnostics.copy(dispatchCompletedCount = diagnostics.dispatchCompletedCount + 1L)
+            } else {
+                diagnostics.copy(dispatchCancelledCount = diagnostics.dispatchCancelledCount + 1L)
+            }
+            diagnostics
+        }
+        onDiagnostics?.invoke(snap)
     }
 
     fun setSmoothingPreset(preset: HandTrackingPolicy.PointerSmoothingPreset) {
@@ -59,27 +103,32 @@ class HandLandmarkerEngine(
     }
 
     fun pauseByUser() {
-        val status = synchronized(lock) {
+        val (status, snap) = synchronized(lock) {
             stateMachine.pauseByUser()
-            stateMachine.status
+            lastEmittedPointer = null
+            stateMachine.status to diagnostics
         }
         onResult(null, status, "")
+        onDiagnostics?.invoke(snap)
     }
 
     fun resumeByUser() {
-        val status = synchronized(lock) {
+        val (status, snap) = synchronized(lock) {
             recognizer.reset()
             smoother.reset()
+            lastEmittedPointer = null
             stateMachine.resumeByUser()
-            stateMachine.status
+            stateMachine.status to diagnostics
         }
         onResult(null, status, "")
+        onDiagnostics?.invoke(snap)
     }
 
     fun calibrateToCurrentHand(): Boolean = synchronized(lock) {
         val raw = lastRawMapped ?: return false
         stateMachine.calibrateCenter(raw)
         smoother.reset()
+        lastEmittedPointer = null
         true
     }
 
@@ -87,6 +136,16 @@ class HandLandmarkerEngine(
         synchronized(lock) {
             stateMachine.resetCalibration()
             smoother.reset()
+            lastEmittedPointer = null
+        }
+    }
+
+    private fun emitDiagnosticsThrottled(snap: HandTrackingPolicy.HandTrackingDiagnostics, force: Boolean = false) {
+        val cb = onDiagnostics ?: return
+        val now = SystemClock.elapsedRealtime()
+        if (force || now - lastDiagEmitMs >= 200L) {
+            lastDiagEmitMs = now
+            cb(snap)
         }
     }
 
@@ -97,6 +156,7 @@ class HandLandmarkerEngine(
         return runCatching {
             val baseOptions = BaseOptions.builder()
                 .setModelAssetPath(HandTrackingPolicy.MODEL_ASSET_PATH)
+                .setDelegate(Delegate.CPU)
                 .build()
             val options = HandLandmarker.HandLandmarkerOptions.builder()
                 .setBaseOptions(baseOptions)
@@ -107,14 +167,22 @@ class HandLandmarkerEngine(
                 .setMinTrackingConfidence(HandTrackingPolicy.MIN_CONFIDENCE)
                 .build()
             handLandmarker = HandLandmarker.createFromOptions(appContext, options)
+            diagnostics = diagnostics.copy(modelInitialized = true, fatalErrorMessage = "")
             true
         }.getOrElse { err ->
+            val msg = err.message?.take(80) ?: err::class.java.simpleName
             stateMachine.markUnavailable()
+            diagnostics = diagnostics.copy(
+                modelInitialized = false,
+                fatalErrorMessage = "Model init failed: $msg"
+            )
+            val snap = diagnostics
             onResult(
                 null,
                 HandTrackingPolicy.TrackingStatus.UNAVAILABLE,
-                "Hand tracking model unavailable on this device (${err.message?.take(60) ?: "init error"})."
+                "Hand tracking model unavailable ($msg)."
             )
+            emitDiagnosticsThrottled(snap, force = true)
             false
         }
     }
@@ -125,19 +193,35 @@ class HandLandmarkerEngine(
         try {
             if (closed.get()) return
             val now = SystemClock.elapsedRealtime()
+            val rotation = imageProxy.imageInfo.rotationDegrees
+            val front = isFrontCamera()
             val shouldProcess = synchronized(lock) {
-                if (stateMachine.status == HandTrackingPolicy.TrackingStatus.PAUSED_BY_USER ||
-                    stateMachine.status == HandTrackingPolicy.TrackingStatus.UNAVAILABLE
-                ) {
-                    false
-                } else if (now - lastProcessedMs < HandTrackingPolicy.MIN_FRAME_INTERVAL_MS) {
-                    false
-                } else {
-                    lastProcessedMs = now
-                    true
+                diagnostics = diagnostics.copy(
+                    framesReceived = diagnostics.framesReceived + 1L,
+                    lastRotationDegrees = rotation,
+                    isFrontCamera = front,
+                    imageWidth = imageProxy.width,
+                    imageHeight = imageProxy.height
+                )
+                when {
+                    stateMachine.status == HandTrackingPolicy.TrackingStatus.PAUSED_BY_USER ||
+                        stateMachine.status == HandTrackingPolicy.TrackingStatus.UNAVAILABLE -> false
+                    now - lastProcessedMs < HandTrackingPolicy.MIN_FRAME_INTERVAL_MS -> {
+                        diagnostics = diagnostics.copy(
+                            framesSkippedThrottle = diagnostics.framesSkippedThrottle + 1L
+                        )
+                        false
+                    }
+                    else -> {
+                        lastProcessedMs = now
+                        true
+                    }
                 }
             }
-            if (!shouldProcess) return
+            if (!shouldProcess) {
+                emitDiagnosticsThrottled(diagnosticsSnapshot())
+                return
+            }
 
             val landmarker = synchronized(lock) {
                 if (!ensureInitializedLocked()) return
@@ -146,7 +230,6 @@ class HandLandmarkerEngine(
 
             val rawBmp = imageProxy.toBitmap()
             sourceBitmap = rawBmp
-            val rotation = imageProxy.imageInfo.rotationDegrees
             val uprightBmp = if (rotation != 0) {
                 val matrix = Matrix().apply { postRotate(rotation.toFloat()) }
                 Bitmap.createBitmap(rawBmp, 0, 0, rawBmp.width, rawBmp.height, matrix, true).also {
@@ -156,18 +239,36 @@ class HandLandmarkerEngine(
                 rawBmp
             }
 
+            val inferStart = SystemClock.elapsedRealtime()
             val mpImage = BitmapImageBuilder(uprightBmp).build()
             val result = landmarker.detect(mpImage)
+            val inferMs = (SystemClock.elapsedRealtime() - inferStart).coerceAtLeast(0L)
             if (closed.get()) return
 
-            val handList = result.landmarks().firstOrNull()
+            val allHands = result.landmarks()
+            val handList = allHands.firstOrNull()
             if (handList.isNullOrEmpty() || handList.size < HandTrackingPolicy.LANDMARK_COUNT) {
-                val nextStatus = synchronized(lock) {
+                val (nextStatus, snap) = synchronized(lock) {
                     lastRawMapped = null
+                    lastEmittedPointer = null
                     recognizer.reset()
-                    stateMachine.onFrame(hasHand = false, gesture = HandTrackingPolicy.HandGesture.NONE)
+                    val st = stateMachine.onFrame(hasHand = false, gesture = HandTrackingPolicy.HandGesture.NONE)
+                    diagnostics = diagnostics.copy(
+                        framesAnalyzed = diagnostics.framesAnalyzed + 1L,
+                        lastHandCountInFrame = allHands.size,
+                        lastConfidence = 0f,
+                        lastInferenceMs = inferMs,
+                        consecutiveErrorCount = 0,
+                        lastRawX = null,
+                        lastRawY = null,
+                        lastMappedX = null,
+                        lastMappedY = null,
+                        lastGesture = HandTrackingPolicy.HandGesture.NONE
+                    )
+                    st to diagnostics
                 }
                 onResult(null, nextStatus, "")
+                emitDiagnosticsThrottled(snap)
                 return
             }
 
@@ -176,17 +277,16 @@ class HandLandmarkerEngine(
                 ?.firstOrNull()
                 ?.score()
                 ?.coerceIn(0f, 1f)
-                ?: 0.7f
+                ?: 0.55f
 
-            val front = isFrontCamera()
             val rawLandmarks = handList.map { lm ->
                 HandTrackingPolicy.HandLandmark(lm.x(), lm.y(), lm.z())
             }
             // Upright bitmap already absorbed rotationDegrees, so screen mapping passes rotation = 0
             // and applies front-camera mirroring + user calibration cleanly.
-            val frame = synchronized(lock) {
+            val (frame, nextStatus, snap) = synchronized(lock) {
                 val decision = recognizer.classify(rawLandmarks, confidence)
-                val nextStatus = stateMachine.onFrame(hasHand = true, gesture = decision.gesture)
+                val st = stateMachine.onFrame(hasHand = true, gesture = decision.gesture)
                 val cal = stateMachine.calibration
                 val displayPoints = rawLandmarks.map { lm ->
                     HandTrackingPolicy.mapLandmarkToScreen(
@@ -197,42 +297,91 @@ class HandLandmarkerEngine(
                         calibration = cal
                     )
                 }
+                val rawIndex = rawLandmarks[HandTrackingPolicy.INDEX_TIP]
                 val indexTip = displayPoints[HandTrackingPolicy.INDEX_TIP]
                 lastRawMapped = HandTrackingPolicy.mapLandmarkToScreen(
-                    rawX = rawLandmarks[HandTrackingPolicy.INDEX_TIP].x,
-                    rawY = rawLandmarks[HandTrackingPolicy.INDEX_TIP].y,
+                    rawX = rawIndex.x,
+                    rawY = rawIndex.y,
                     rotationDegrees = 0,
                     isFrontCamera = front,
                     calibration = HandTrackingPolicy.PointerCalibration()
                 )
-                val smoothed = if (nextStatus == HandTrackingPolicy.TrackingStatus.TRACKING) {
+                val smoothed = if (st == HandTrackingPolicy.TrackingStatus.TRACKING) {
                     smoother.smooth(indexTip)
                 } else {
                     smoother.reset()
                     indexTip
                 }
-                Pair(
+                val moved = st == HandTrackingPolicy.TrackingStatus.TRACKING &&
+                    HandTrackingPolicy.shouldCountPointerMove(lastEmittedPointer, smoothed)
+                if (st == HandTrackingPolicy.TrackingStatus.TRACKING) {
+                    lastEmittedPointer = smoothed
+                }
+                diagnostics = diagnostics.copy(
+                    framesAnalyzed = diagnostics.framesAnalyzed + 1L,
+                    handsDetectedCount = diagnostics.handsDetectedCount + 1L,
+                    lastHandCountInFrame = allHands.size,
+                    lastConfidence = confidence,
+                    maxConfidence = max(diagnostics.maxConfidence, confidence),
+                    lastInferenceMs = inferMs,
+                    consecutiveErrorCount = 0,
+                    lastRawX = rawIndex.x,
+                    lastRawY = rawIndex.y,
+                    lastMappedX = smoothed.x,
+                    lastMappedY = smoothed.y,
+                    pointerMovedCount = diagnostics.pointerMovedCount + if (moved) 1L else 0L,
+                    lastGesture = decision.gesture
+                )
+                Triple(
                     HandTrackingPolicy.HandTrackingFrame(
                         landmarks = displayPoints,
                         rawPointer = indexTip,
                         smoothedPointer = smoothed,
                         gesture = decision.gesture,
-                        clickTriggered = nextStatus == HandTrackingPolicy.TrackingStatus.TRACKING && decision.clickTriggered,
-                        isDragging = nextStatus == HandTrackingPolicy.TrackingStatus.TRACKING && decision.isDragging,
+                        clickTriggered = st == HandTrackingPolicy.TrackingStatus.TRACKING && decision.clickTriggered,
+                        isDragging = st == HandTrackingPolicy.TrackingStatus.TRACKING && decision.isDragging,
                         confidence = confidence,
                         timestampMs = System.currentTimeMillis()
                     ),
-                    nextStatus
+                    st,
+                    diagnostics
                 )
             }
-            onResult(frame.first, frame.second, "")
+            onResult(frame, nextStatus, "")
+            emitDiagnosticsThrottled(snap)
         } catch (err: Throwable) {
             if (!closed.get()) {
+                val msg = err.message?.take(70) ?: err::class.java.simpleName
+                val (status, snap) = synchronized(lock) {
+                    val nextConsec = diagnostics.consecutiveErrorCount + 1
+                    val fatal = HandTrackingPolicy.shouldMarkUnavailable(
+                        isFatalInit = false,
+                        consecutiveFrameErrors = nextConsec
+                    )
+                    lastEmittedPointer = null
+                    diagnostics = diagnostics.copy(
+                        transientErrorCount = diagnostics.transientErrorCount + 1,
+                        consecutiveErrorCount = nextConsec,
+                        fatalErrorMessage = if (fatal) "Repeated errors: $msg" else diagnostics.fatalErrorMessage
+                    )
+                    val st = if (fatal) {
+                        stateMachine.markUnavailable()
+                        HandTrackingPolicy.TrackingStatus.UNAVAILABLE
+                    } else {
+                        stateMachine.status
+                    }
+                    st to diagnostics
+                }
                 onResult(
                     null,
-                    HandTrackingPolicy.TrackingStatus.UNAVAILABLE,
-                    "Hand tracking error: ${err.message?.take(60) ?: "processing failed"}"
+                    status,
+                    if (status == HandTrackingPolicy.TrackingStatus.UNAVAILABLE) {
+                        "Hand tracking stopped after repeated errors: $msg"
+                    } else {
+                        "Frame error (retrying): $msg"
+                    }
                 )
+                emitDiagnosticsThrottled(snap, force = true)
             }
         } finally {
             rotatedBitmap?.let { bmp ->
@@ -249,6 +398,7 @@ class HandLandmarkerEngine(
         if (!closed.compareAndSet(false, true)) return
         synchronized(lock) {
             stateMachine.stop()
+            lastEmittedPointer = null
             runCatching { handLandmarker?.close() }
             handLandmarker = null
         }

@@ -1,15 +1,23 @@
 package org.nayagram.mirahai.firebase
 
+import android.os.SystemClock
 import android.util.Base64
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import okhttp3.Call
+import okhttp3.Callback
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.IOException
 import java.util.concurrent.TimeUnit
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 
 /** Structured exception carrying HTTP status, redacted API message, and tried models. */
 class GeminiApiException(
@@ -28,6 +36,12 @@ class GeminiApiException(
  * Fallback REST client for Gemini text/attachment/camera chat when Firebase AI Logic
  * is unavailable (e.g., App Check or Firebase permission failure) and the user
  * has configured their own Gemini API key in Settings.
+ *
+ * Phase 23 guarantees:
+ * - Truly cancellable OkHttp calls via suspendCancellableCoroutine (no hung threads on Back/Cancel).
+ * - Measures real round-trip latencyMs and preserves triedModels for redacted diagnostics.
+ * - Never silently sends a text-only request if attachmentBytes were supplied empty.
+ * - Never silently swallows empty candidate responses without trying the next model or failing honestly.
  */
 object DirectGeminiChatClient {
     private val JSON_MEDIA = "application/json; charset=utf-8".toMediaType()
@@ -42,8 +56,27 @@ object DirectGeminiChatClient {
     data class ReplyResult(
         val text: String,
         val modelUsed: String,
-        val triedModels: List<String>
+        val triedModels: List<String>,
+        val httpCode: Int = 200,
+        val latencyMs: Long = 0L
     )
+
+    private suspend fun Call.awaitResponse(): Response = suspendCancellableCoroutine { cont ->
+        cont.invokeOnCancellation {
+            runCatching { cancel() }
+        }
+        enqueue(object : Callback {
+            override fun onFailure(call: Call, e: IOException) {
+                if (!cont.isCancelled) {
+                    cont.resumeWithException(e)
+                }
+            }
+
+            override fun onResponse(call: Call, response: Response) {
+                cont.resume(response)
+            }
+        })
+    }
 
     suspend fun generateReply(
         apiKey: String,
@@ -71,6 +104,9 @@ object DirectGeminiChatClient {
     ): ReplyResult = withContext(Dispatchers.IO) {
         val cleanKey = apiKey.trim()
         require(cleanKey.isNotEmpty()) { "Missing Gemini API key." }
+        if (attachmentBytes != null && attachmentBytes.isEmpty()) {
+            throw IllegalArgumentException("Image attachment is empty; refusing to send text-only request.")
+        }
 
         val contents = JSONArray()
         for (turn in history.takeLast(16)) {
@@ -83,7 +119,7 @@ object DirectGeminiChatClient {
         }
 
         val userParts = JSONArray()
-        if (attachmentBytes != null && attachmentBytes.isNotEmpty() && !attachmentMimeType.isNullOrBlank()) {
+        if (attachmentBytes != null && !attachmentMimeType.isNullOrBlank()) {
             val safeMime = GeminiModelPolicy.normalizeImageMime(attachmentMimeType)
                 ?: attachmentMimeType.trim()
             userParts.put(
@@ -109,6 +145,7 @@ object DirectGeminiChatClient {
 
         val triedModels = mutableListOf<String>()
         var lastError: GeminiApiException? = null
+        val startMs = SystemClock.elapsedRealtime()
 
         for (model in GeminiModelPolicy.IMAGE_AND_TEXT_MODELS) {
             triedModels.add(model)
@@ -118,7 +155,8 @@ object DirectGeminiChatClient {
                 .post(requestBodyString.toRequestBody(JSON_MEDIA))
                 .build()
 
-            httpClient.newCall(request).execute().use { resp ->
+            val call = httpClient.newCall(request)
+            call.awaitResponse().use { resp ->
                 val body = resp.body?.string().orEmpty()
                 if (!resp.isSuccessful) {
                     val apiMsg = GeminiModelPolicy.extractApiErrorMessage(body)
@@ -150,7 +188,12 @@ object DirectGeminiChatClient {
                 }
                 val candidates = root.optJSONArray("candidates")
                 if (candidates == null || candidates.length() == 0) {
-                    return@withContext ReplyResult("", model, triedModels.toList())
+                    lastError = GeminiApiException(
+                        httpCode = resp.code,
+                        apiMessage = "Gemini returned no candidates.",
+                        triedModels = triedModels.toList()
+                    )
+                    return@use
                 }
                 val first = candidates.optJSONObject(0)
                 val finishReason = first?.optString("finishReason").orEmpty()
@@ -163,17 +206,29 @@ object DirectGeminiChatClient {
                     }
                 }
                 val text = sb.toString().trim()
-                if (text.isEmpty() && finishReason.isNotBlank() && finishReason != "STOP") {
-                    throw GeminiApiException(
-                        httpCode = 400,
-                        apiMessage = "Response stopped ($finishReason).",
+                if (text.isEmpty()) {
+                    val reason = finishReason.ifBlank { "EMPTY_RESPONSE" }
+                    if (reason != "STOP") {
+                        throw GeminiApiException(
+                            httpCode = 400,
+                            apiMessage = "Response stopped ($reason).",
+                            triedModels = triedModels.toList()
+                        )
+                    }
+                    lastError = GeminiApiException(
+                        httpCode = resp.code,
+                        apiMessage = "Gemini returned an empty answer.",
                         triedModels = triedModels.toList()
                     )
+                    return@use
                 }
+                val elapsed = (SystemClock.elapsedRealtime() - startMs).coerceAtLeast(0L)
                 return@withContext ReplyResult(
                     text = text,
                     modelUsed = model,
-                    triedModels = triedModels.toList()
+                    triedModels = triedModels.toList(),
+                    httpCode = resp.code,
+                    latencyMs = elapsed
                 )
             }
         }
