@@ -152,6 +152,6 @@ class Phase14BrowserTest {
             assertTrue(PromptBuilder.build("Boss", "bn", persona).contains("browser_action"))
             assertTrue(PromptBuilder.build("Boss", "bn", persona).contains("UNTRUSTED data"))
         }
-        assertEquals("1.13.0", AssistantIdentity.DEFAULT.versionName)
+        assertEquals("1.13.1", AssistantIdentity.DEFAULT.versionName)
     }
 }
