@@ -86,7 +86,7 @@ android {
     }
 
     androidResources {
-        noCompress += listOf("mdl", "fst", "int", "stats", "dubm", "ie", "mat", "conf")
+        noCompress += listOf("mdl", "fst", "int", "stats", "dubm", "ie", "mat", "conf", "task")
     }
 }
 
@@ -108,6 +108,7 @@ dependencies {
     implementation("androidx.camera:camera-camera2:1.4.1")
     implementation("androidx.camera:camera-lifecycle:1.4.1")
     implementation("androidx.camera:camera-view:1.4.1")
+    implementation("com.google.mediapipe:tasks-vision:1.5.0")
     implementation("androidx.activity:activity-compose:1.9.3")
     implementation("androidx.fragment:fragment-ktx:1.8.5")
     implementation("androidx.biometric:biometric:1.1.0")

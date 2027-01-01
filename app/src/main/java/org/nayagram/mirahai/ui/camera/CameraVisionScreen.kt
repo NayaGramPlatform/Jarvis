@@ -9,6 +9,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
+import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.ImageProxy
@@ -16,6 +17,7 @@ import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -27,7 +29,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -52,7 +53,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -64,12 +68,21 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.nayagram.mirahai.cursor.ActionCursorEvent
+import org.nayagram.mirahai.cursor.CursorState
 import org.nayagram.mirahai.data.AssistantPersona
 import org.nayagram.mirahai.data.JarvisPreferences
 import org.nayagram.mirahai.firebase.DirectGeminiChatClient
+import org.nayagram.mirahai.firebase.GeminiApiException
+import org.nayagram.mirahai.firebase.GeminiModelPolicy
+import org.nayagram.mirahai.handtracking.HandLandmarkerEngine
+import org.nayagram.mirahai.handtracking.HandTrackingPolicy
+import org.nayagram.mirahai.service.JarvisAccessibilityService
 import org.nayagram.mirahai.ui.components.MirahGlassBackground
 import org.nayagram.mirahai.ui.components.MirahGlassCard
 import org.nayagram.mirahai.ui.components.MirahPrimaryButton
@@ -82,13 +95,14 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 
 /**
- * Phase 13 Real-Time Camera Vision Screen (CameraX + Gemini Multimodal REST).
+ * Real-Time Camera Vision + Optional On-Device Hand Tracking Screen (Phases 13 & 20).
  *
  * Strictly privacy-first:
  * - Requests explicit runtime CAMERA permission with clear rationale.
- * - Shows a visible green "Camera Active" indicator & instant Stop button.
- * - Captures & uploads a single compressed JPEG ONLY when the user taps Capture & Ask.
- * - Cleanly unbinds CameraX on Stop, ON_STOP, and disposal.
+ * - Shows a visible green "Active · Stop" indicator & instant Stop button.
+ * - Captures & uploads a single compressed JPEG ONLY when the user taps Ask/Quick Prompt.
+ * - Hand Tracking runs 100% on-device via MediaPipe only when the user enables Hand Mouse.
+ * - System Pointer overlay forwards only through user-enabled AccessibilityService (never hidden APIs).
  */
 @Composable
 fun CameraVisionScreen(
@@ -104,6 +118,7 @@ fun CameraVisionScreen(
     val lifecycleOwner = LocalLifecycleOwner.current
     val palette = LocalJarvisPalette.current
     val scope = rememberCoroutineScope()
+    val preferBengali = prefs.getLanguage().startsWith("bn", ignoreCase = true)
 
     var hasCameraPermission by remember {
         mutableStateOf(
@@ -117,9 +132,22 @@ fun CameraVisionScreen(
     var hasFlashUnit by remember { mutableStateOf(false) }
 
     var customQuery by remember { mutableStateOf("") }
+    var lastSubmittedQuery by remember { mutableStateOf<String?>(null) }
     var analyzing by remember { mutableStateOf(false) }
+    var activeAnalysisJob by remember { mutableStateOf<Job?>(null) }
     var answerText by remember { mutableStateOf("") }
     var errorText by remember { mutableStateOf("") }
+
+    // On-device Hand Tracking & Pointer states (off by default to save battery)
+    var handTrackingEnabled by remember { mutableStateOf(false) }
+    var handEngine by remember { mutableStateOf<HandLandmarkerEngine?>(null) }
+    var handFrame by remember { mutableStateOf<HandTrackingPolicy.HandTrackingFrame?>(null) }
+    var handStatus by remember { mutableStateOf(HandTrackingPolicy.TrackingStatus.STOPPED) }
+    var handError by remember { mutableStateOf("") }
+    var smoothingPreset by remember { mutableStateOf(HandTrackingPolicy.PointerSmoothingPreset.BALANCED) }
+    var systemPointerEnabled by remember { mutableStateOf(false) }
+    var pointerNotice by remember { mutableStateOf("") }
+    var lastSystemClickMs by remember { mutableStateOf(0L) }
 
     var imageCapture by remember { mutableStateOf<ImageCapture?>(null) }
     var boundCamera by remember { mutableStateOf<Camera?>(null) }
@@ -136,7 +164,11 @@ fun CameraVisionScreen(
     ) { granted ->
         hasCameraPermission = granted
         if (!granted) {
-            errorText = "Camera permission is required for live vision preview."
+            errorText = if (preferBengali) {
+                "লাইভ ক্যামেরা ভিশনের জন্য ক্যামেরা অনুমতি প্রয়োজন।"
+            } else {
+                "Camera permission is required for live vision preview."
+            }
             onActivityEvent?.invoke("Camera permission needed", "Grant camera access to use live vision", true)
         } else {
             errorText = ""
@@ -151,24 +183,45 @@ fun CameraVisionScreen(
         }
     }
 
+    fun cancelActiveAnalysis() {
+        activeAnalysisJob?.cancel()
+        activeAnalysisJob = null
+        analyzing = false
+    }
+
+    fun releaseHandEngineSafely() {
+        runCatching { handEngine?.close() }
+        handEngine = null
+        handFrame = null
+        if (!handTrackingEnabled) {
+            handStatus = HandTrackingPolicy.TrackingStatus.STOPPED
+            handError = ""
+        }
+        runCatching { JarvisAccessibilityService.instance?.hideCursor() }
+    }
+
     fun unbindCameraSafely() {
+        cancelActiveAnalysis()
+        releaseHandEngineSafely()
         runCatching {
             boundCamera?.cameraControl?.enableTorch(false)
             cameraProvider?.unbindAll()
         }
         boundCamera = null
+        imageCapture = null
         hasFlashUnit = false
         flashEnabled = false
     }
 
-    // Bind/unbind CameraX cleanly based on permission, active toggle, and lens selection.
-    DisposableEffect(hasCameraPermission, cameraActive, useFrontCamera, lifecycleOwner) {
+    // Bind/unbind CameraX cleanly based on permission, active toggle, lens, and hand-tracking toggle.
+    DisposableEffect(hasCameraPermission, cameraActive, useFrontCamera, handTrackingEnabled, lifecycleOwner) {
         if (!hasCameraPermission || !cameraActive) {
             unbindCameraSafely()
             return@DisposableEffect onDispose { }
         }
         var disposed = false
-        val executor = ContextCompat.getMainExecutor(context)
+        var localEngine: HandLandmarkerEngine? = null
+        val mainExecutor = ContextCompat.getMainExecutor(context)
         val future = ProcessCameraProvider.getInstance(context)
         future.addListener({
             if (disposed || !cameraActive || !hasCameraPermission) return@addListener
@@ -187,8 +240,69 @@ fun CameraVisionScreen(
                 } else {
                     CameraSelector.DEFAULT_BACK_CAMERA
                 }
+
                 provider.unbindAll()
-                val cam = provider.bindToLifecycle(lifecycleOwner, selector, preview, capture)
+                val cam = if (handTrackingEnabled) {
+                    val engine = HandLandmarkerEngine(
+                        context = context,
+                        isFrontCamera = { useFrontCamera },
+                        onResult = { frame, status, err ->
+                            mainExecutor.execute {
+                                if (disposed) return@execute
+                                handFrame = frame
+                                handStatus = status
+                                handError = err
+                                if (systemPointerEnabled && frame != null && status == HandTrackingPolicy.TrackingStatus.TRACKING) {
+                                    val service = JarvisAccessibilityService.instance
+                                    if (service != null) {
+                                        val isClick = frame.clickTriggered
+                                        if (isClick) lastSystemClickMs = frame.timestampMs
+                                        val state = when {
+                                            isClick || (frame.timestampMs - lastSystemClickMs in 0L..220L) -> CursorState.CLICKING
+                                            frame.isDragging -> CursorState.EXECUTING
+                                            else -> CursorState.MOVING
+                                        }
+                                        service.showCursorEvent(
+                                            ActionCursorEvent(
+                                                targetApp = "Hand Pointer",
+                                                targetDescription = frame.gesture.label,
+                                                actionType = "hand_pointer",
+                                                state = state,
+                                                timestampMs = frame.timestampMs,
+                                                normalizedX = frame.smoothedPointer.x,
+                                                normalizedY = frame.smoothedPointer.y
+                                            )
+                                        )
+                                    } else {
+                                        systemPointerEnabled = false
+                                        pointerNotice = if (preferBengali) {
+                                            "System Pointer চালু করতে Android Settings থেকে Mirah AI Accessibility সার্ভিস অন করুন।"
+                                        } else {
+                                            "Enable Mirah AI Accessibility in Android Settings to show the system pointer over other apps."
+                                        }
+                                    }
+                                } else if (status != HandTrackingPolicy.TrackingStatus.TRACKING) {
+                                    runCatching { JarvisAccessibilityService.instance?.hideCursor() }
+                                }
+                            }
+                        }
+                    ).also {
+                        it.setSmoothingPreset(smoothingPreset)
+                    }
+                    localEngine = engine
+                    handEngine = engine
+                    handStatus = HandTrackingPolicy.TrackingStatus.INITIALIZING
+                    handError = ""
+                    val analysis = ImageAnalysis.Builder()
+                        .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                        .build()
+                        .also { ia -> ia.setAnalyzer(engine.executor, engine) }
+                    provider.bindToLifecycle(lifecycleOwner, selector, preview, capture, analysis)
+                } else {
+                    releaseHandEngineSafely()
+                    provider.bindToLifecycle(lifecycleOwner, selector, preview, capture)
+                }
+
                 imageCapture = capture
                 boundCamera = cam
                 hasFlashUnit = cam.cameraInfo.hasFlashUnit() && !useFrontCamera
@@ -199,11 +313,12 @@ fun CameraVisionScreen(
                 errorText = "Could not start camera: $msg"
                 onActivityEvent?.invoke("Camera failed to start", msg.take(60), true)
             }
-        }, executor)
+        }, mainExecutor)
 
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_STOP) {
                 disposed = true
+                runCatching { localEngine?.close() }
                 unbindCameraSafely()
             }
         }
@@ -211,30 +326,55 @@ fun CameraVisionScreen(
         onDispose {
             disposed = true
             lifecycleOwner.lifecycle.removeObserver(observer)
+            runCatching { localEngine?.close() }
+            if (handEngine === localEngine) handEngine = null
             unbindCameraSafely()
+        }
+    }
+
+    LaunchedEffect(smoothingPreset) {
+        handEngine?.setSmoothingPreset(smoothingPreset)
+    }
+
+    LaunchedEffect(systemPointerEnabled) {
+        if (!systemPointerEnabled) {
+            runCatching { JarvisAccessibilityService.instance?.hideCursor() }
         }
     }
 
     fun captureAndAnalyze(queryOverride: String? = null) {
         if (!hasCameraPermission || !cameraActive) {
-            errorText = "Start the camera first to capture a snapshot."
+            errorText = if (preferBengali) {
+                "ছবি বিশ্লেষণের আগে ক্যামেরা চালু করুন।"
+            } else {
+                "Start the camera first to capture a snapshot."
+            }
             return
         }
         val apiKey = prefs.getApiKey()
         if (apiKey.isNullOrBlank()) {
-            errorText = "Add your Gemini API key in Settings to analyze camera snapshots."
+            errorText = if (preferBengali) {
+                "ছবি বিশ্লেষণ করতে Settings থেকে Gemini API key যোগ করুন।"
+            } else {
+                "Add your Gemini API key in Settings to analyze camera snapshots."
+            }
             return
         }
         val capture = imageCapture
         if (capture == null) {
-            errorText = "Camera is still initializing. Please try again in a moment."
+            errorText = if (preferBengali) {
+                "ক্যামেরা প্রস্তুত হচ্ছে। এক মুহূর্ত পর আবার চেষ্টা করুন।"
+            } else {
+                "Camera is still initializing. Please try again in a moment."
+            }
             return
         }
         if (analyzing) return
         val effectiveQuery = CameraVisionPolicy.normalizeUserQuery(
             raw = queryOverride ?: customQuery,
-            preferBengali = prefs.getLanguage().startsWith("bn", ignoreCase = true)
+            preferBengali = preferBengali
         )
+        lastSubmittedQuery = effectiveQuery
         analyzing = true
         errorText = ""
         val executor = ContextCompat.getMainExecutor(context)
@@ -244,7 +384,7 @@ fun CameraVisionScreen(
                 override fun onCaptureSuccess(image: ImageProxy) {
                     val lensLabel = if (useFrontCamera) "Front" else "Rear"
                     onActivityEvent?.invoke("Analyzing camera image", "$lensLabel lens · single capture", false)
-                    scope.launch {
+                    activeAnalysisJob = scope.launch {
                         try {
                             val jpegBytes = try {
                                 withContext(Dispatchers.Default) {
@@ -254,7 +394,11 @@ fun CameraVisionScreen(
                                 runCatching { image.close() }
                             }
                             if (jpegBytes == null || jpegBytes.isEmpty()) {
-                                errorText = "Could not read camera frame. Try again."
+                                errorText = if (preferBengali) {
+                                    "ক্যামেরার ছবি পড়া যায়নি। আবার চেষ্টা করুন।"
+                                } else {
+                                    "Could not read camera frame. Try again."
+                                }
                                 onActivityEvent?.invoke("Camera frame unreadable", "Try capturing again", true)
                                 return@launch
                             }
@@ -270,12 +414,30 @@ fun CameraVisionScreen(
                             answerText = safeAnswer
                             onCameraObservation?.invoke(effectiveQuery, safeAnswer.take(160), lensLabel)
                             onActivityEvent?.invoke("Camera analysis completed", "$lensLabel lens", false)
+                        } catch (ce: CancellationException) {
+                            throw ce
+                        } catch (ge: GeminiApiException) {
+                            errorText = GeminiModelPolicy.formatFriendlyError(
+                                httpCode = ge.httpCode,
+                                apiMessage = ge.apiMessage,
+                                preferBengali = preferBengali
+                            )
+                            onActivityEvent?.invoke(
+                                "Camera analysis failed",
+                                "HTTP ${ge.httpCode}",
+                                true
+                            )
                         } catch (e: Exception) {
-                            val msg = e.message ?: "network or API error"
-                            errorText = "Vision analysis failed: $msg"
-                            onActivityEvent?.invoke("Camera analysis failed", msg.take(60), true)
+                            val msg = GeminiModelPolicy.redactSecrets(e.message.orEmpty())
+                            errorText = GeminiModelPolicy.formatFriendlyError(
+                                httpCode = null,
+                                apiMessage = msg,
+                                preferBengali = preferBengali
+                            )
+                            onActivityEvent?.invoke("Camera analysis failed", msg.take(60).ifBlank { "network error" }, true)
                         } finally {
                             analyzing = false
+                            activeAnalysisJob = null
                         }
                     }
                 }
@@ -283,7 +445,11 @@ fun CameraVisionScreen(
                 override fun onError(exception: ImageCaptureException) {
                     analyzing = false
                     val msg = exception.message ?: "camera busy"
-                    errorText = "Snapshot failed: $msg"
+                    errorText = if (preferBengali) {
+                        "ছবি তোলা যায়নি: $msg"
+                    } else {
+                        "Snapshot failed: $msg"
+                    }
                     onActivityEvent?.invoke("Snapshot failed", msg.take(60), true)
                 }
             }
@@ -296,7 +462,7 @@ fun CameraVisionScreen(
                 .fillMaxSize()
                 .safeDrawingPadding()
                 .padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             // Top bar with Back, Title, Active Indicator & instant Stop
             Row(
@@ -329,7 +495,6 @@ fun CameraVisionScreen(
                     fontWeight = FontWeight.ExtraBold
                 )
 
-                // Visible Active Indicator + quick Stop
                 Row(
                     modifier = Modifier
                         .clip(RoundedCornerShape(JarvisRadii.pill))
@@ -368,7 +533,7 @@ fun CameraVisionScreen(
                 }
             }
 
-            // Camera Preview Surface
+            // Camera Preview Surface + Optional On-Device Hand Skeleton & Pointer Overlay
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -437,7 +602,14 @@ fun CameraVisionScreen(
                             factory = { previewView },
                             modifier = Modifier.fillMaxSize()
                         )
-                        // Subtle top overlay badge explaining privacy rule
+                        if (handTrackingEnabled && handFrame != null) {
+                            HandLandmarkOverlay(
+                                frame = handFrame!!,
+                                accentCyan = palette.cyan,
+                                accentEmerald = palette.emerald,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
                         Box(
                             modifier = Modifier
                                 .align(Alignment.TopCenter)
@@ -446,25 +618,42 @@ fun CameraVisionScreen(
                                 .background(Color(0xB30F172A))
                                 .padding(horizontal = 12.dp, vertical = 5.dp)
                         ) {
+                            val badgeText = if (handTrackingEnabled) {
+                                val g = handFrame?.gesture?.label ?: "Ready"
+                                "Hand Mouse: ${handStatus.label} · $g · On-device"
+                            } else {
+                                "On-device preview · Sends snapshot only when you tap Ask"
+                            }
                             Text(
-                                text = "On-device preview · Sends snapshot only when you tap Ask",
+                                text = badgeText,
                                 color = Color.White,
                                 fontSize = 11.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
-                        // Floating Flip & Flash controls
                         Row(
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
                                 .padding(bottom = 12.dp),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             CameraControlPill(
                                 label = if (useFrontCamera) "Rear" else "Front",
                                 active = false,
                                 onClick = { useFrontCamera = !useFrontCamera }
+                            )
+                            CameraControlPill(
+                                label = if (handTrackingEnabled) "Hand ON" else "Hand Mouse",
+                                active = handTrackingEnabled,
+                                onClick = {
+                                    handTrackingEnabled = !handTrackingEnabled
+                                    pointerNotice = ""
+                                    if (!handTrackingEnabled) {
+                                        systemPointerEnabled = false
+                                        releaseHandEngineSafely()
+                                    }
+                                }
                             )
                             if (hasFlashUnit) {
                                 CameraControlPill(
@@ -483,6 +672,87 @@ fun CameraVisionScreen(
                                 onClick = { cameraActive = false }
                             )
                         }
+                    }
+                }
+            }
+
+            // Hand Mouse Controls Row (visible only while Hand Mouse is active)
+            AnimatedVisibility(visible = handTrackingEnabled && cameraActive && hasCameraPermission) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        val isUserPaused = handStatus == HandTrackingPolicy.TrackingStatus.PAUSED_BY_USER
+                        HandActionChip(
+                            label = if (isUserPaused) "Resume" else "Pause",
+                            active = isUserPaused,
+                            onClick = {
+                                if (isUserPaused) handEngine?.resumeByUser()
+                                else handEngine?.pauseByUser()
+                            }
+                        )
+                        HandActionChip(
+                            label = "Calibrate",
+                            active = false,
+                            onClick = {
+                                val ok = handEngine?.calibrateToCurrentHand() == true
+                                pointerNotice = if (ok) {
+                                    if (preferBengali) "পয়েন্টার সেন্টার ক্যালিব্রেট হয়েছে।" else "Pointer center calibrated to current hand."
+                                } else {
+                                    if (preferBengali) "ক্যালিব্রেট করতে হাত ক্যামেরার সামনে রাখুন।" else "Hold your hand in view to calibrate center."
+                                }
+                            }
+                        )
+                        HandActionChip(
+                            label = smoothingPreset.label,
+                            active = false,
+                            onClick = {
+                                val values = HandTrackingPolicy.PointerSmoothingPreset.entries
+                                val nextIdx = (values.indexOf(smoothingPreset) + 1) % values.size
+                                smoothingPreset = values[nextIdx]
+                            }
+                        )
+                        HandActionChip(
+                            label = if (systemPointerEnabled) "System Pointer ON" else "System Pointer",
+                            active = systemPointerEnabled,
+                            onClick = {
+                                if (!systemPointerEnabled) {
+                                    val service = JarvisAccessibilityService.instance
+                                    if (service == null) {
+                                        pointerNotice = if (preferBengali) {
+                                            "অন্য অ্যাপের ওপর পয়েন্টার দেখাতে Android Settings থেকে Mirah AI Accessibility চালু করুন।"
+                                        } else {
+                                            "Enable Mirah AI Accessibility in Android Settings for the system pointer overlay."
+                                        }
+                                    } else {
+                                        systemPointerEnabled = true
+                                        pointerNotice = if (preferBengali) {
+                                            "সিস্টেম পয়েন্টার চালু (শুধু ভিজ্যুয়াল ওভারলে; নিরাপদ মোড)।"
+                                        } else {
+                                            "System pointer overlay active (visual cursor via Accessibility)."
+                                        }
+                                    }
+                                } else {
+                                    systemPointerEnabled = false
+                                    pointerNotice = ""
+                                }
+                            }
+                        )
+                    }
+                    val note = handError.ifBlank { pointerNotice }
+                    if (note.isNotBlank()) {
+                        Text(
+                            text = note,
+                            color = if (handError.isNotBlank()) Color(0xFFDC2626) else palette.secondary,
+                            fontSize = 11.sp,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 4.dp)
+                        )
                     }
                 }
             }
@@ -553,7 +823,7 @@ fun CameraVisionScreen(
                 )
             }
 
-            // Loading, API key notice, error, or AI response card
+            // Loading, API key notice, error (+ Retry), or AI response card
             AnimatedVisibility(visible = analyzing || errorText.isNotBlank() || answerText.isNotBlank() || !hasApiKey) {
                 MirahGlassCard(
                     modifier = Modifier
@@ -580,7 +850,11 @@ fun CameraVisionScreen(
                                         color = palette.cyan
                                     )
                                     Text(
-                                        text = "Analyzing snapshot with Gemini Vision…",
+                                        text = if (preferBengali) {
+                                            "Gemini Vision দিয়ে ছবি বিশ্লেষণ হচ্ছে…"
+                                        } else {
+                                            "Analyzing snapshot with Gemini Vision…"
+                                        },
                                         color = palette.primary,
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.Medium
@@ -595,15 +869,23 @@ fun CameraVisionScreen(
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Medium
                                 )
-                                if (!hasApiKey) {
-                                    MirahSecondaryButton(
-                                        text = "Add Gemini API Key",
-                                        textColor = palette.accent,
-                                        onClick = {
-                                            unbindCameraSafely()
-                                            onOpenApiKey()
-                                        }
-                                    )
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    if (!hasApiKey) {
+                                        MirahSecondaryButton(
+                                            text = "Add Gemini API Key",
+                                            textColor = palette.accent,
+                                            onClick = {
+                                                unbindCameraSafely()
+                                                onOpenApiKey()
+                                            }
+                                        )
+                                    } else {
+                                        MirahSecondaryButton(
+                                            text = if (preferBengali) "আবার চেষ্টা" else "Retry",
+                                            textColor = palette.accent,
+                                            onClick = { captureAndAnalyze(lastSubmittedQuery) }
+                                        )
+                                    }
                                 }
                             }
 
@@ -654,6 +936,58 @@ fun CameraVisionScreen(
 }
 
 @Composable
+private fun HandLandmarkOverlay(
+    frame: HandTrackingPolicy.HandTrackingFrame,
+    accentCyan: Color,
+    accentEmerald: Color,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier) {
+        val pts = frame.landmarks
+        if (pts.size < HandTrackingPolicy.LANDMARK_COUNT) return@Canvas
+        for ((fromIdx, toIdx) in HandTrackingPolicy.SKELETON_CONNECTIONS) {
+            val a = pts[fromIdx]
+            val b = pts[toIdx]
+            drawLine(
+                color = accentCyan.copy(alpha = 0.72f),
+                start = Offset(a.x * size.width, a.y * size.height),
+                end = Offset(b.x * size.width, b.y * size.height),
+                strokeWidth = 3f,
+                cap = StrokeCap.Round
+            )
+        }
+        pts.forEachIndexed { idx, p ->
+            drawCircle(
+                color = if (idx == HandTrackingPolicy.INDEX_TIP) accentEmerald else Color.White.copy(alpha = 0.85f),
+                radius = if (idx == HandTrackingPolicy.INDEX_TIP) 7f else 4f,
+                center = Offset(p.x * size.width, p.y * size.height)
+            )
+        }
+        val pointer = Offset(frame.smoothedPointer.x * size.width, frame.smoothedPointer.y * size.height)
+        val pointerColor = when {
+            frame.isDragging || frame.clickTriggered -> accentEmerald
+            else -> accentCyan
+        }
+        drawCircle(
+            color = pointerColor.copy(alpha = if (frame.clickTriggered) 0.45f else 0.25f),
+            radius = if (frame.clickTriggered || frame.isDragging) 28f else 20f,
+            center = pointer
+        )
+        drawCircle(
+            color = Color.White,
+            radius = 12f,
+            center = pointer,
+            style = Stroke(width = 3f)
+        )
+        drawCircle(
+            color = pointerColor,
+            radius = 7f,
+            center = pointer
+        )
+    }
+}
+
+@Composable
 private fun CameraControlPill(
     label: String,
     active: Boolean,
@@ -665,13 +999,43 @@ private fun CameraControlPill(
             .background(if (active) Color(0xFF06B6D4) else Color(0xB80F172A))
             .border(1.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(JarvisRadii.pill))
             .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 7.dp)
+            .padding(horizontal = 12.dp, vertical = 7.dp)
     ) {
         Text(
             text = label,
             color = Color.White,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.SemiBold
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1
+        )
+    }
+}
+
+@Composable
+private fun HandActionChip(
+    label: String,
+    active: Boolean,
+    onClick: () -> Unit
+) {
+    val palette = LocalJarvisPalette.current
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(JarvisRadii.pill))
+            .background(if (active) palette.cyan.copy(alpha = 0.22f) else palette.surfaceElevated)
+            .border(
+                1.dp,
+                if (active) palette.cyan else palette.divider,
+                RoundedCornerShape(JarvisRadii.pill)
+            )
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 11.dp, vertical = 6.dp)
+    ) {
+        Text(
+            text = label,
+            color = if (active) palette.accent else palette.primary,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1
         )
     }
 }

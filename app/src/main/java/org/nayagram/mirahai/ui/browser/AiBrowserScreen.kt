@@ -94,6 +94,8 @@ import org.nayagram.mirahai.data.AssistantPersona
 import org.nayagram.mirahai.data.BrandTypography
 import org.nayagram.mirahai.data.JarvisPreferences
 import org.nayagram.mirahai.firebase.DirectGeminiChatClient
+import org.nayagram.mirahai.firebase.GeminiApiException
+import org.nayagram.mirahai.firebase.GeminiModelPolicy
 import org.nayagram.mirahai.ui.components.MirahGlassBackground
 import org.nayagram.mirahai.ui.components.MirahGlassCard
 import org.nayagram.mirahai.ui.theme.JarvisRadii
@@ -474,10 +476,23 @@ fun AiBrowserScreen(
                 )
                 engine.setAiAnalyzing(false, response = reply.ifBlank { "No summary returned for this page." })
                 onActivityEvent?.invoke("Webpage summary ready", refreshed.title.take(60), false)
+            } catch (ge: GeminiApiException) {
+                val friendly = GeminiModelPolicy.formatFriendlyError(
+                    httpCode = ge.httpCode,
+                    apiMessage = ge.apiMessage,
+                    preferBengali = prefs.getLanguage().startsWith("bn", ignoreCase = true)
+                )
+                engine.setAiAnalyzing(false, error = friendly)
+                onActivityEvent?.invoke("Webpage analysis failed", "HTTP ${ge.httpCode}", true)
             } catch (e: Exception) {
-                val msg = e.message ?: "network or API error"
-                engine.setAiAnalyzing(false, error = "AI analysis failed: $msg")
-                onActivityEvent?.invoke("Webpage analysis failed", msg.take(60), true)
+                val msg = GeminiModelPolicy.redactSecrets(e.message.orEmpty())
+                val friendly = GeminiModelPolicy.formatFriendlyError(
+                    httpCode = null,
+                    apiMessage = msg,
+                    preferBengali = prefs.getLanguage().startsWith("bn", ignoreCase = true)
+                )
+                engine.setAiAnalyzing(false, error = friendly)
+                onActivityEvent?.invoke("Webpage analysis failed", msg.take(60).ifBlank { "network error" }, true)
             }
         }
     }
@@ -662,6 +677,23 @@ fun AiBrowserScreen(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
+                val currentUrl = activeTab?.url.orEmpty()
+                if (BrowserSecurityPolicy.isSignInOrCaptchaUrl(currentUrl)) {
+                    Text(
+                        text = "Open externally",
+                        color = palette.accent,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable {
+                                runCatching {
+                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(currentUrl)))
+                                }
+                            }
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
+                }
                 if (uiState.controlStatus != BrowserControlStatus.USER_CONTROLLED) {
                     Text(
                         text = "Take control",

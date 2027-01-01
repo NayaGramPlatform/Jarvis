@@ -136,6 +136,45 @@ object BrowserSecurityPolicy {
         return SENSITIVE_FORM_KEYWORDS.any { combined.contains(it) }
     }
 
+    private val SIGN_IN_HOST_SUFFIXES = listOf(
+        "accounts.google.com",
+        "login.microsoftonline.com",
+        "login.live.com",
+        "appleid.apple.com",
+        "github.com"
+    )
+
+    private val SIGN_IN_PATH_MARKERS = listOf(
+        "/signin",
+        "/login",
+        "/oauth",
+        "/servicelogin",
+        "/v3/signin",
+        "/challenge",
+        "/recaptcha",
+        "/sorry/"
+    )
+
+    /**
+     * Detects sign-in or CAPTCHA/challenge URLs solely to offer an optional,
+     * user-initiated "Open externally" helper. Never bypasses auth or CAPTCHA.
+     */
+    fun isSignInOrCaptchaUrl(url: String): Boolean {
+        val safe = normalizeSafeWebUrl(url) ?: return false
+        return runCatching {
+            val uri = URI(safe)
+            val host = uri.host?.lowercase(Locale.US).orEmpty()
+            val path = uri.path?.lowercase(Locale.US).orEmpty()
+            val query = uri.rawQuery?.lowercase(Locale.US).orEmpty()
+            val isGoogleAuth = host == "accounts.google.com" || host.endsWith(".accounts.google.com")
+            val isChallengeHost = host == "www.google.com" && (path.startsWith("/sorry/") || path.contains("recaptcha"))
+            val isAuthHostPath = SIGN_IN_HOST_SUFFIXES.any { host == it || host.endsWith(".$it") } &&
+                SIGN_IN_PATH_MARKERS.any { path.contains(it) }
+            val hasCaptchaMarker = path.contains("recaptcha") || path.contains("/challenge") || query.contains("recaptcha")
+            isGoogleAuth || isChallengeHost || isAuthHostPath || hasCaptchaMarker
+        }.getOrDefault(false)
+    }
+
     /** Honest scope description distinguishing visible snippet vs unavailable content. */
     fun formatRetrievalScope(extractedLength: Int, isTruncated: Boolean, isLoaded: Boolean): String = when {
         !isLoaded -> "Page not finished loading yet"

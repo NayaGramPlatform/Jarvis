@@ -124,7 +124,7 @@ class VoiceSessionManager(
     }
 
     fun onUserSpeechChunk(text: String) = synchronized(lock) {
-        val cleaned = text.trim()
+        val cleaned = TranscriptSanityFilter.sanitizeChunk(text)
         if (cleaned.isEmpty()) return@synchronized
         val cur = _state.value
         val combined = if (cur.activeSpeaker == ActiveSpeaker.USER && cur.userText.isNotBlank()) {
@@ -215,6 +215,35 @@ class VoiceSessionManager(
             generationId = generation,
             updatedAtMs = clockMs()
         )
+    }
+
+    /**
+     * Rejects obvious unrelated foreign-script noise hallucinations (e.g., stray Hangul,
+     * Kana, CJK, or Cyrillic emitted on background noise) while preserving Bengali,
+     * English, Banglish, digits, and punctuation completely intact.
+     */
+    object TranscriptSanityFilter {
+        fun isUnexpectedHallucinationChar(ch: Char): Boolean {
+            val code = ch.code
+            return code in 0xAC00..0xD7AF || // Hangul Syllables (Korean)
+                code in 0x1100..0x11FF ||    // Hangul Jamo
+                code in 0x3130..0x318F ||    // Hangul Compatibility Jamo
+                code in 0x3040..0x30FF ||    // Hiragana & Katakana (Japanese)
+                code in 0x4E00..0x9FFF ||    // CJK Unified Ideographs
+                code in 0x0400..0x04FF       // Cyrillic
+        }
+
+        fun shouldAcceptChunk(raw: String): Boolean = sanitizeChunk(raw).isNotEmpty()
+
+        fun sanitizeChunk(raw: String): String {
+            val trimmed = raw.trim()
+            if (trimmed.isEmpty()) return ""
+            val hasUnexpected = trimmed.any(::isUnexpectedHallucinationChar)
+            if (!hasUnexpected) return trimmed
+            val keptTokens = trimmed.split(Regex("\s+"))
+                .filter { token -> token.isNotEmpty() && token.none(::isUnexpectedHallucinationChar) }
+            return keptTokens.joinToString(" ").trim()
+        }
     }
 
     companion object {

@@ -59,3 +59,9 @@
 -dontwarn java.lang.management.**
 -dontwarn kotlinx.coroutines.debug.**
 -keepattributes *Annotation*,EnclosingMethod,Signature
+
+# MediaPipe Tasks Vision (on-device Hand Landmarker)
+-keep class com.google.mediapipe.** { *; }
+-keep class com.google.protobuf.** { *; }
+-dontwarn com.google.mediapipe.**
+-dontwarn com.google.protobuf.**

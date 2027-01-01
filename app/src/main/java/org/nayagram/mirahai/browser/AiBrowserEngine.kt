@@ -321,7 +321,11 @@ class AiBrowserEngine(
         _state.value = cur.copy(
             history = nextHistory,
             controlStatus = nextStatus,
-            statusMessage = if (nextStatus == BrowserControlStatus.AI_COMPLETED) "Loaded $cleanTitle" else cur.statusMessage
+            statusMessage = when {
+                nextStatus == BrowserControlStatus.AI_COMPLETED -> "Loaded $cleanTitle"
+                cur.statusMessage == "Loading…" || cur.statusMessage.startsWith("Opening ") -> "Loaded $cleanTitle"
+                else -> cur.statusMessage
+            }
         )
         onStateObserver?.invoke("loaded", cleanTitle, tabId)
     }
