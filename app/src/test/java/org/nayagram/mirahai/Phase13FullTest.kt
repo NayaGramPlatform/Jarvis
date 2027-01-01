@@ -208,6 +208,6 @@ class Phase13FullTest {
             assertTrue(p.supportsUnifiedVoiceManager)
             assertTrue(p.supportsActionCursor)
         }
-        assertEquals("1.12.0", AssistantIdentity.DEFAULT.versionName)
+        assertEquals("1.13.0", AssistantIdentity.DEFAULT.versionName)
     }
 }

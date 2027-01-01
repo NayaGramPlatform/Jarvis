@@ -11,7 +11,7 @@ data class AssistantIdentityConfig(
     val brandName: String = "NayaGram Platform",
     val packageName: String = "org.nayagram.mirahai",
     val platform: String = "Android",
-    val versionName: String = "1.12.0",
+    val versionName: String = "1.13.0",
     val supportedLanguages: String = "Bengali (বাংলা), English, and Banglish",
     val backendDisclosure: String = "Use only the configured AI backend (Firebase AI Logic or the user's configured Gemini API key). Never invent model names, pretend to be a different assistant, or reveal internal keys."
 )
