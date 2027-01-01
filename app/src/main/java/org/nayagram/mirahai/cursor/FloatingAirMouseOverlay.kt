@@ -925,12 +925,12 @@ class FloatingAirMouseOverlay(
             mainHandler.postDelayed({
                 block()
                 mainHandler.postDelayed({
-                    if (overlapsPanel && panelAttached && panelView === pv && pp != null) {
+                    if (overlapsPanel && panelAttached && pv != null && panelView === pv && pp != null) {
                         pp.flags = oldPanelFlags
                         pv.visibility = View.VISIBLE
                         runCatching { wm.updateViewLayout(pv, pp) }
                     }
-                    if (overlapsHandle && handleAttached && handleView === hv && hp != null) {
+                    if (overlapsHandle && handleAttached && hv != null && handleView === hv && hp != null) {
                         hp.flags = oldHandleFlags
                         hv.visibility = View.VISIBLE
                         runCatching { wm.updateViewLayout(hv, hp) }
