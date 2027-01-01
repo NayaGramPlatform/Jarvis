@@ -395,8 +395,6 @@ class MainActivity : FragmentActivity() {
                                 onOpenProfile = { route = Route.PROFILE },
                                 onOpenCamera = { route = Route.CAMERA_VISION },
                                 onOpenBrowser = { route = Route.BROWSER },
-                                onOpenAirMouse = { route = Route.AIR_MOUSE_SETTINGS },
-                                airMouseThemeLabel = airMouseTheme.displayName,
                                 selectedPersona = selectedPersona,
                                 reducedMotion = reducedMotion,
                                 userName = userName,
@@ -496,6 +494,8 @@ class MainActivity : FragmentActivity() {
                                 onToggleCameraUseFrontDefault = { controller.prefs.setCameraUseFrontDefault(it) },
                                 onOpenCameraVision = { route = Route.CAMERA_VISION },
                                 onOpenBrowser = { route = Route.BROWSER },
+                                onOpenAirMouse = { route = Route.AIR_MOUSE_SETTINGS },
+                                airMouseThemeLabel = airMouseTheme.displayName,
                                 voiceSubtitleState = voiceSubtitleState
                             )
                             Route.MEMORY_PRIVACY -> MemoryPrivacyScreen(
@@ -580,7 +580,34 @@ class MainActivity : FragmentActivity() {
                                 onOpenApiKey = { route = Route.API_KEY },
                                 onBack = { route = Route.HOME },
                                 onActivityEvent = controller::recordCameraActivity,
-                                onCameraObservation = controller::recordCameraObservation
+                                onCameraObservation = controller::recordCameraObservation,
+                                onPlayClickSound = {
+                                    controller.soundEngine.play(
+                                        org.nayagram.mirahai.audio.RoboticSoundCue.AIR_MOUSE_CLICK,
+                                        ignoreLiveVoiceGuard = true
+                                    )
+                                }
+                            )
+                            Route.AIR_MOUSE_SETTINGS -> org.nayagram.mirahai.ui.settings.AirMouseSettingsScreen(
+                                floatingCursorEnabled = floatingCursorEnabled,
+                                systemGesturesEnabled = airMouseGesturesEnabled,
+                                clickSoundEnabled = cursorSoundEnabled,
+                                sparkleEffectsEnabled = airMouseSparkleEnabled,
+                                sparkleTheme = airMouseTheme,
+                                cursorSize = airMouseSize,
+                                smoothingPreset = airMouseSmoothing,
+                                onToggleFloatingCursor = { controller.prefs.setFloatingCursorEnabled(it) },
+                                onToggleSystemGestures = { controller.prefs.setAirMouseGesturesEnabled(it) },
+                                onToggleClickSound = { controller.prefs.setCursorSoundEnabled(it) },
+                                onToggleSparkleEffects = { controller.prefs.setAirMouseSparkleEffectsEnabled(it) },
+                                onSelectSparkleTheme = { controller.prefs.setAirMouseSparkleTheme(it.id) },
+                                onSelectCursorSize = { controller.prefs.setAirMouseCursorSize(it.id) },
+                                onSelectSmoothing = { controller.prefs.setAirMouseSmoothingPreset(it.name) },
+                                onPreviewClickSound = { cue ->
+                                    controller.soundEngine.play(cue, ignoreLiveVoiceGuard = true, preview = true)
+                                },
+                                onOpenCameraHandMouse = { route = Route.CAMERA_VISION },
+                                onBack = { route = Route.SETTINGS }
                             )
                             Route.BROWSER -> org.nayagram.mirahai.ui.browser.AiBrowserScreen(
                                 engine = controller.browserEngine,

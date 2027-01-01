@@ -240,7 +240,7 @@ class VoiceSessionManager(
             if (trimmed.isEmpty()) return ""
             val hasUnexpected = trimmed.any(::isUnexpectedHallucinationChar)
             if (!hasUnexpected) return trimmed
-            val keptTokens = trimmed.split(Regex("\s+"))
+            val keptTokens = trimmed.split(Regex("\\s+"))
                 .filter { token -> token.isNotEmpty() && token.none(::isUnexpectedHallucinationChar) }
             return keptTokens.joinToString(" ").trim()
         }

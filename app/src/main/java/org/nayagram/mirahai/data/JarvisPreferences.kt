@@ -533,6 +533,42 @@ class JarvisPreferences(context: Context) {
         _manualCursorModeFlow.value = enabled
     }
 
+    fun isAirMouseGesturesEnabled(): Boolean = prefs.getBoolean(KEY_AIR_MOUSE_GESTURES, false)
+    fun setAirMouseGesturesEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_AIR_MOUSE_GESTURES, enabled).apply()
+        _airMouseGesturesEnabledFlow.value = enabled
+    }
+
+    fun getAirMouseSparkleTheme(): String =
+        prefs.getString(KEY_AIR_MOUSE_THEME, "STARLIGHT_CYAN") ?: "STARLIGHT_CYAN"
+    fun setAirMouseSparkleTheme(themeId: String) {
+        val clean = themeId.trim().uppercase().ifBlank { "STARLIGHT_CYAN" }
+        prefs.edit().putString(KEY_AIR_MOUSE_THEME, clean).apply()
+        _airMouseSparkleThemeFlow.value = clean
+    }
+
+    fun getAirMouseCursorSize(): String =
+        prefs.getString(KEY_AIR_MOUSE_SIZE, "STANDARD") ?: "STANDARD"
+    fun setAirMouseCursorSize(sizeId: String) {
+        val clean = sizeId.trim().uppercase().ifBlank { "STANDARD" }
+        prefs.edit().putString(KEY_AIR_MOUSE_SIZE, clean).apply()
+        _airMouseCursorSizeFlow.value = clean
+    }
+
+    fun isAirMouseSparkleEffectsEnabled(): Boolean = prefs.getBoolean(KEY_AIR_MOUSE_SPARKLE, true)
+    fun setAirMouseSparkleEffectsEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_AIR_MOUSE_SPARKLE, enabled).apply()
+        _airMouseSparkleEffectsFlow.value = enabled
+    }
+
+    fun getAirMouseSmoothingPreset(): String =
+        prefs.getString(KEY_AIR_MOUSE_SMOOTHING, "BALANCED") ?: "BALANCED"
+    fun setAirMouseSmoothingPreset(presetName: String) {
+        val clean = presetName.trim().uppercase().ifBlank { "BALANCED" }
+        prefs.edit().putString(KEY_AIR_MOUSE_SMOOTHING, clean).apply()
+        _airMouseSmoothingFlow.value = clean
+    }
+
     fun isCameraUseFrontDefault(): Boolean = prefs.getBoolean(KEY_CAMERA_USE_FRONT_DEFAULT, false)
     fun setCameraUseFrontDefault(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_CAMERA_USE_FRONT_DEFAULT, enabled).apply()
