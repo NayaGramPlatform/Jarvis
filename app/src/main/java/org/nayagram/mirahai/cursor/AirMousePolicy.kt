@@ -9,11 +9,16 @@ package org.nayagram.mirahai.cursor
 object AirMousePolicy {
 
     const val BRAND_NAME = "Mirah AirMouse"
-    const val DEFAULT_TAP_COOLDOWN_MS = 240L
+    const val DEFAULT_TAP_COOLDOWN_MS = 220L
+    const val TAP_DURATION_MS = 65L
     const val DEFAULT_SWIPE_DURATION_MS = 260L
     const val LONG_PRESS_DURATION_MS = 650L
     const val SCROLL_DURATION_MS = 320L
     const val SCROLL_DISTANCE_FRACTION = 0.28f
+    const val GESTURE_WATCHDOG_TIMEOUT_MS = 2600L
+    const val PANEL_CLEAR_DELAY_MS = 75L
+    const val PANEL_RESTORE_DELAY_MS = 240L
+    const val OVERLAY_HIT_PADDING_PX = 16
     const val MIN_NORM = 0.02f
     const val MAX_NORM = 0.98f
 
@@ -185,8 +190,20 @@ object AirMousePolicy {
         left: Int,
         top: Int,
         right: Int,
-        bottom: Int
-    ): Boolean = px >= left && px <= right && py >= top && py <= bottom
+        bottom: Int,
+        paddingPx: Int = 0
+    ): Boolean =
+        px >= (left - paddingPx) &&
+            px <= (right + paddingPx) &&
+            py >= (top - paddingPx) &&
+            py <= (bottom + paddingPx)
+
+    /** Returns true when Accessibility rebind should automatically restore the floating AirMouse overlay. */
+    fun shouldAutoRestoreOverlay(
+        floatingCursorEnabled: Boolean,
+        airMouseRequested: Boolean,
+        serviceConnected: Boolean
+    ): Boolean = floatingCursorEnabled && airMouseRequested && serviceConnected
 
     /**
      * Fail-closed guard before dispatching a real system tap via Android's

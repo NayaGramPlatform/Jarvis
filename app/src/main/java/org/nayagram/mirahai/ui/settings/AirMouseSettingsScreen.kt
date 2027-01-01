@@ -315,6 +315,34 @@ fun AirMouseSettingsScreen(
                                 )
                             }
                         }
+                        if (overlaySnap.active && !systemGesturesEnabled) {
+                            MirahSecondaryButton(
+                                text = "Enable Touch Control (Required to Click)",
+                                textColor = Color(0xFFD97706),
+                                onClick = {
+                                    onToggleSystemGestures(true)
+                                    serviceInstance.syncAirMousePreferences()
+                                    actionFeedback = "System Touch Control enabled — now you can click outside Mirah AI!"
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                        if (overlaySnap.active) {
+                            MirahSecondaryButton(
+                                text = "Test on Home Screen (Outside App)",
+                                textColor = palette.accent,
+                                onClick = {
+                                    runCatching {
+                                        context.startActivity(
+                                            Intent(Intent.ACTION_MAIN)
+                                                .addCategory(Intent.CATEGORY_HOME)
+                                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                        )
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
                     } else {
                         MirahSecondaryButton(
                             text = "Refresh Connection",
@@ -433,7 +461,19 @@ fun AirMouseSettingsScreen(
                         checked = floatingCursorEnabled,
                         onCheckedChange = {
                             onToggleFloatingCursor(it)
-                            if (!it) JarvisAccessibilityService.instance?.stopFloatingAirMouse()
+                            if (it) {
+                                val svc = JarvisAccessibilityService.instance
+                                if (svc != null) {
+                                    val ok = svc.startFloatingAirMouse(expandTrackpad = true)
+                                    actionFeedback = if (ok) {
+                                        "Floating AirMouse launched! Switch to any app to steer & click."
+                                    } else {
+                                        "Overlay failed to attach — reconnect Accessibility and retry."
+                                    }
+                                }
+                            } else {
+                                JarvisAccessibilityService.instance?.stopFloatingAirMouse()
+                            }
                         }
                     )
                     HairlineDivider()

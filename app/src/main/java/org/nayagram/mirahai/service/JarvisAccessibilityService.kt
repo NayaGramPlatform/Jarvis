@@ -86,7 +86,10 @@ class JarvisAccessibilityService : AccessibilityService() {
                         localSoundEngine?.play(RoboticSoundCue.AIR_MOUSE_CLICK)
                     }
                 },
-                onRequestPauseChanged = { /* state reflected via snapshotFlow */ }
+                onRequestPauseChanged = { /* state reflected via snapshotFlow */ },
+                onPerformBack = { performGlobalAction(GLOBAL_ACTION_BACK) },
+                onPerformHome = { performGlobalAction(GLOBAL_ACTION_HOME) },
+                onSnapshotChanged = { snap -> _airMouseSnapshotFlow.value = snap }
             ).also { air ->
                 if (prefs != null) {
                     air.applyConfig(
@@ -101,6 +104,15 @@ class JarvisAccessibilityService : AccessibilityService() {
             }
             instance = this
             _serviceConnectedFlow.value = true
+            // Auto-restore persistent floating AirMouse across service rebinds when user left it ON.
+            if (prefs != null && AirMousePolicy.shouldAutoRestoreOverlay(
+                    floatingCursorEnabled = prefs.isFloatingCursorEnabled(),
+                    airMouseRequested = prefs.isAirMouseActiveRequested(),
+                    serviceConnected = true
+                )
+            ) {
+                airMouseOverlay?.start(expandTrackpad = false)
+            }
         }
     }
 
@@ -154,12 +166,16 @@ class JarvisAccessibilityService : AccessibilityService() {
         if (!inspectorActive) return false
         val air = airMouseOverlay ?: return false
         syncAirMousePreferences()
-        air.start(expandTrackpad = expandTrackpad)
+        val ok = air.start(expandTrackpad = expandTrackpad)
+        if (ok) {
+            runCatching { JarvisPreferences(this).setAirMouseActiveRequested(true) }
+        }
         _airMouseSnapshotFlow.value = air.snapshotFlow.value
-        return true
+        return ok
     }
 
     fun stopFloatingAirMouse() {
+        runCatching { JarvisPreferences(this).setAirMouseActiveRequested(false) }
         airMouseOverlay?.stop()
         _airMouseSnapshotFlow.value = FloatingAirMouseOverlay.OverlaySnapshot()
     }
@@ -217,7 +233,7 @@ class JarvisAccessibilityService : AccessibilityService() {
     private fun resolveRealScreenBounds(): Pair<Float, Float> {
         val wm = getSystemService(Context.WINDOW_SERVICE) as? WindowManager
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && wm != null) {
-            val b = wm.currentWindowMetrics.bounds
+            val b = wm.maximumWindowMetrics.bounds
             b.width().toFloat().coerceAtLeast(1f) to b.height().toFloat().coerceAtLeast(1f)
         } else {
             val dm = resources.displayMetrics
@@ -237,7 +253,7 @@ class JarvisAccessibilityService : AccessibilityService() {
         val (w, h) = resolveRealScreenBounds()
         val (px, py) = AirMousePolicy.resolveClickPixels(normX, normY, w, h)
         val path = Path().apply { moveTo(px, py) }
-        val stroke = GestureDescription.StrokeDescription(path, 0L, 48L)
+        val stroke = GestureDescription.StrokeDescription(path, 0L, AirMousePolicy.TAP_DURATION_MS)
         val gesture = GestureDescription.Builder().addStroke(stroke).build()
         return dispatchGestureIfInspectorHandlerCurrent(
             handler = handler,

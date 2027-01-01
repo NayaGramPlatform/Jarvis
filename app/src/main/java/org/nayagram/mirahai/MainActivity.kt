@@ -478,7 +478,13 @@ class MainActivity : FragmentActivity() {
                                 onToggleCursorSound = { controller.prefs.setCursorSoundEnabled(it) },
                                 onToggleFloatingCursor = {
                                     controller.prefs.setFloatingCursorEnabled(it)
-                                    if (!it) org.nayagram.mirahai.service.JarvisAccessibilityService.instance?.hideCursor()
+                                    val svc = org.nayagram.mirahai.service.JarvisAccessibilityService.instance
+                                    if (it) {
+                                        svc?.startFloatingAirMouse(expandTrackpad = true)
+                                    } else {
+                                        svc?.stopFloatingAirMouse()
+                                        svc?.hideCursor()
+                                    }
                                 },
                                 sfxMuted = sfxMuted,
                                 buttonSoundsEnabled = buttonSoundsEnabled,

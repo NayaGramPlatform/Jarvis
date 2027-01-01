@@ -60,7 +60,10 @@ class FloatingAirMouseOverlay(
         onResult: (Boolean) -> Unit
     ) -> Boolean,
     private val onPlayClickSound: () -> Unit,
-    private val onRequestPauseChanged: (Boolean) -> Unit
+    private val onRequestPauseChanged: (Boolean) -> Unit,
+    private val onPerformBack: () -> Boolean = { false },
+    private val onPerformHome: () -> Boolean = { false },
+    private val onSnapshotChanged: ((OverlaySnapshot) -> Unit)? = null
 ) {
     data class OverlaySnapshot(
         val active: Boolean = false,
@@ -115,6 +118,29 @@ class FloatingAirMouseOverlay(
     private var lastFailed = false
     private var normX = 0.5f
     private var normY = 0.45f
+    private var lastAttachError: String = ""
+    private var gestureWatchdog: Runnable? = null
+
+    private fun armGestureWatchdog(label: String) {
+        cancelGestureWatchdog()
+        val r = Runnable {
+            if (gestureRunning) {
+                gestureRunning = false
+                lastFailed = true
+                publishSnapshot(
+                    AirMousePolicy.AirMouseState.ACTION_FAILED.displayLabel,
+                    "$label timed out — ready"
+                )
+            }
+        }
+        gestureWatchdog = r
+        mainHandler.postDelayed(r, AirMousePolicy.GESTURE_WATCHDOG_TIMEOUT_MS)
+    }
+
+    private fun cancelGestureWatchdog() {
+        gestureWatchdog?.let { mainHandler.removeCallbacks(it) }
+        gestureWatchdog = null
+    }
 
     fun applyConfig(
         theme: AirMousePolicy.SparkleTheme,
@@ -136,25 +162,56 @@ class FloatingAirMouseOverlay(
         }
     }
 
-    fun start(expandTrackpad: Boolean = true) {
-        mainHandler.post {
-            val wm = windowManager ?: return@post
-            active = true
-            paused = false
-            gestureRunning = false
-            lastFailed = false
-            dragAnchorNorm = null
-            ensurePointerAttached(wm)
-            ensureHandleAttached(wm)
-            pointerView?.setPosition(normX, normY)
-            pointerView?.setPaused(false)
-            if (expandTrackpad) {
-                showPanel(wm)
+    fun start(expandTrackpad: Boolean = true): Boolean {
+        val action: () -> Boolean = {
+            val wm = windowManager
+            if (wm == null) {
+                lastAttachError = "WindowManager unavailable"
+                lastFailed = true
+                publishSnapshot(AirMousePolicy.AirMouseState.ACTION_FAILED.displayLabel, lastAttachError)
+                false
+            } else {
+                active = true
+                paused = false
+                gestureRunning = false
+                lastFailed = false
+                lastAttachError = ""
+                cancelGestureWatchdog()
+                dragAnchorNorm = null
+                ensurePointerAttached(wm)
+                ensureHandleAttached(wm)
+                val attached = pointerAttached && handleAttached
+                if (!attached) {
+                    active = false
+                    lastFailed = true
+                    publishSnapshot(
+                        AirMousePolicy.AirMouseState.ACTION_FAILED.displayLabel,
+                        lastAttachError.ifBlank { "Overlay blocked by system" }
+                    )
+                    false
+                } else {
+                    pointerView?.setPosition(normX, normY)
+                    pointerView?.setPaused(false)
+                    if (expandTrackpad) {
+                        showPanel(wm)
+                    }
+                    publishSnapshot(
+                        statusText = AirMousePolicy.AirMouseState.POINTER_ACTIVE.displayLabel,
+                        result = if (systemGesturesEnabled) {
+                            "Live over apps · Slide & tap to click"
+                        } else {
+                            "Cursor live · Turn ON Touch Control to click"
+                        }
+                    )
+                    true
+                }
             }
-            publishSnapshot(
-                statusText = AirMousePolicy.AirMouseState.POINTER_ACTIVE.displayLabel,
-                result = "Move on pad · Tap to click in place"
-            )
+        }
+        return if (Looper.myLooper() == Looper.getMainLooper()) {
+            action()
+        } else {
+            mainHandler.post { action() }
+            true
         }
     }
 
@@ -164,6 +221,7 @@ class FloatingAirMouseOverlay(
             paused = false
             dragMode = false
             gestureRunning = false
+            cancelGestureWatchdog()
             dragAnchorNorm = null
             detachPanel()
             detachHandle()
@@ -228,7 +286,7 @@ class FloatingAirMouseOverlay(
     }
 
     private fun publishSnapshot(statusText: String, result: String) {
-        _snapshot.value = OverlaySnapshot(
+        val snap = OverlaySnapshot(
             active = active,
             panelExpanded = panelAttached,
             paused = paused,
@@ -241,6 +299,8 @@ class FloatingAirMouseOverlay(
             lastActionResult = result,
             updatedAtMs = System.currentTimeMillis()
         )
+        _snapshot.value = snap
+        onSnapshotChanged?.invoke(snap)
         statusBadge?.text = statusText
         statusBadge?.setTextColor(
             when {
@@ -268,7 +328,8 @@ class FloatingAirMouseOverlay(
             WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
+                WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
@@ -277,9 +338,11 @@ class FloatingAirMouseOverlay(
                     WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
             }
         }
-        if (runCatching { wm.addView(view, params) }.isSuccess) {
-            pointerAttached = true
-        }
+        runCatching { wm.addView(view, params) }
+            .onSuccess { pointerAttached = true }
+            .onFailure { err ->
+                lastAttachError = "Pointer overlay error: ${err.message?.take(48) ?: err::class.java.simpleName}"
+            }
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -355,9 +418,11 @@ class FloatingAirMouseOverlay(
         }
         handleView = bubble
         handleParams = params
-        if (runCatching { wm.addView(bubble, params) }.isSuccess) {
-            handleAttached = true
-        }
+        runCatching { wm.addView(bubble, params) }
+            .onSuccess { handleAttached = true }
+            .onFailure { err ->
+                lastAttachError = "Handle overlay error: ${err.message?.take(48) ?: err::class.java.simpleName}"
+            }
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -554,17 +619,44 @@ class FloatingAirMouseOverlay(
         row2.addView(pBtn)
         root.addView(row2)
 
+        root.addView(View(context).apply { layoutParams = LinearLayout.LayoutParams(1, dp(6)) })
+
+        // System Navigation Row: ◁ Back | ⌂ Home (authorized Accessibility global actions)
+        val row3 = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+        }
+        row3.addView(buildActionButton("◁ Back", Color.rgb(14, 32, 60), Color.rgb(226, 232, 240)) {
+            val ok = onPerformBack()
+            publishSnapshot(currentStateLabel(), if (ok) "Back pressed" else "Back unavailable")
+        })
+        row3.addView(View(context).apply { layoutParams = LinearLayout.LayoutParams(dp(5), 1) })
+        row3.addView(buildActionButton("⌂ Home", Color.rgb(14, 32, 60), Color.rgb(226, 232, 240)) {
+            val ok = onPerformHome()
+            publishSnapshot(currentStateLabel(), if (ok) "Home pressed" else "Home unavailable")
+        })
+        root.addView(row3)
+
         val params = WindowManager.LayoutParams(
             panelW,
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
+                WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
             x = ((screenW - panelW) / 2).coerceAtLeast(dp(8))
-            y = (screenH - dp(296)).coerceAtLeast(dp(64))
+            y = (screenH - dp(342)).coerceAtLeast(dp(64))
         }
 
         // Allow moving the trackpad panel via its header strip.
@@ -625,10 +717,12 @@ class FloatingAirMouseOverlay(
         if (soundEnabled) {
             runCatching { onPlayClickSound() }
         }
+        armGestureWatchdog("Click")
         publishSnapshot(AirMousePolicy.AirMouseState.GESTURE_RUNNING.displayLabel, "Clicking…")
         runWithPanelClearedAt(normX, normY) {
             val accepted = onDispatchTap(normX, normY) { ok ->
                 mainHandler.post {
+                    cancelGestureWatchdog()
                     gestureRunning = false
                     lastFailed = !ok
                     publishSnapshot(
@@ -639,6 +733,7 @@ class FloatingAirMouseOverlay(
                 }
             }
             if (!accepted) {
+                cancelGestureWatchdog()
                 gestureRunning = false
                 lastFailed = true
                 publishSnapshot(AirMousePolicy.AirMouseState.ACTION_FAILED.displayLabel, "Gesture dispatch rejected")
@@ -658,10 +753,12 @@ class FloatingAirMouseOverlay(
         gestureRunning = true
         pointerView?.triggerClickBurst(normX, normY)
         if (soundEnabled) runCatching { onPlayClickSound() }
+        armGestureWatchdog("Long-press")
         publishSnapshot(AirMousePolicy.AirMouseState.GESTURE_RUNNING.displayLabel, "Long-pressing…")
         runWithPanelClearedAt(normX, normY) {
             val accepted = onDispatchLongPress(normX, normY) { ok ->
                 mainHandler.post {
+                    cancelGestureWatchdog()
                     gestureRunning = false
                     lastFailed = !ok
                     publishSnapshot(
@@ -672,6 +769,7 @@ class FloatingAirMouseOverlay(
                 }
             }
             if (!accepted) {
+                cancelGestureWatchdog()
                 gestureRunning = false
                 lastFailed = true
                 publishSnapshot(AirMousePolicy.AirMouseState.ACTION_FAILED.displayLabel, "Long-press rejected")
@@ -701,6 +799,7 @@ class FloatingAirMouseOverlay(
         refreshPanelButtons()
         lastFailed = false
         gestureRunning = true
+        armGestureWatchdog("Drag")
         publishSnapshot(AirMousePolicy.AirMouseState.GESTURE_RUNNING.displayLabel, "Dragging…")
         val targetX = normX
         val targetY = normY
@@ -713,6 +812,7 @@ class FloatingAirMouseOverlay(
                 AirMousePolicy.DEFAULT_SWIPE_DURATION_MS + 100L
             ) { ok ->
                 mainHandler.post {
+                    cancelGestureWatchdog()
                     gestureRunning = false
                     lastFailed = !ok
                     publishSnapshot(
@@ -723,6 +823,7 @@ class FloatingAirMouseOverlay(
                 }
             }
             if (!accepted) {
+                cancelGestureWatchdog()
                 gestureRunning = false
                 lastFailed = true
                 publishSnapshot(AirMousePolicy.AirMouseState.ACTION_FAILED.displayLabel, "Drag rejected")
@@ -741,6 +842,7 @@ class FloatingAirMouseOverlay(
         val (from, to) = AirMousePolicy.computeScrollEndpoints(normX, normY, scrollDown)
         lastFailed = false
         gestureRunning = true
+        armGestureWatchdog("Scroll")
         publishSnapshot(
             AirMousePolicy.AirMouseState.GESTURE_RUNNING.displayLabel,
             if (scrollDown) "Scrolling down…" else "Scrolling up…"
@@ -754,6 +856,7 @@ class FloatingAirMouseOverlay(
                 AirMousePolicy.SCROLL_DURATION_MS
             ) { ok ->
                 mainHandler.post {
+                    cancelGestureWatchdog()
                     gestureRunning = false
                     lastFailed = !ok
                     publishSnapshot(
@@ -764,6 +867,7 @@ class FloatingAirMouseOverlay(
                 }
             }
             if (!accepted) {
+                cancelGestureWatchdog()
                 gestureRunning = false
                 lastFailed = true
                 publishSnapshot(AirMousePolicy.AirMouseState.ACTION_FAILED.displayLabel, "Scroll rejected")
@@ -777,33 +881,62 @@ class FloatingAirMouseOverlay(
      * lands genuinely on the underlying app instead of hitting our own controller.
      */
     private fun runWithPanelClearedAt(targetNormX: Float, targetNormY: Float, block: () -> Unit) {
-        val pv = panelView
-        val pp = panelParams
         val wm = windowManager
         val (sw, sh) = resolveScreenSizePx()
         val (px, py) = AirMousePolicy.resolveClickPixels(targetNormX, targetNormY, sw.toFloat(), sh.toFloat())
-        val overlapsPanel = pv != null && pp != null && panelAttached &&
-            AirMousePolicy.isPointInsideRect(
-                px, py,
-                pp.x, pp.y,
-                pp.x + pv.width.coerceAtLeast(dp(220)),
-                pp.y + pv.height.coerceAtLeast(dp(220))
-            )
-        if (overlapsPanel && pv != null && pp != null && wm != null) {
-            pv.visibility = View.INVISIBLE
-            val oldFlags = pp.flags
-            pp.flags = oldFlags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
-            runCatching { wm.updateViewLayout(pv, pp) }
+        val pad = AirMousePolicy.OVERLAY_HIT_PADDING_PX
+        val loc = IntArray(2)
+
+        val pv = panelView
+        val pp = panelParams
+        val overlapsPanel = if (pv != null && pp != null && panelAttached) {
+            pv.getLocationOnScreen(loc)
+            val left = if (pv.width > 0) loc[0] else pp.x
+            val top = if (pv.height > 0) loc[1] else pp.y
+            val w = pv.width.coerceAtLeast(dp(220))
+            val h = pv.height.coerceAtLeast(dp(260))
+            AirMousePolicy.isPointInsideRect(px, py, left, top, left + w, top + h, paddingPx = pad)
+        } else false
+
+        val hv = handleView
+        val hp = handleParams
+        val overlapsHandle = if (hv != null && hp != null && handleAttached) {
+            hv.getLocationOnScreen(loc)
+            val left = if (hv.width > 0) loc[0] else hp.x
+            val top = if (hv.height > 0) loc[1] else hp.y
+            val w = hv.width.coerceAtLeast(dp(52))
+            val h = hv.height.coerceAtLeast(dp(52))
+            AirMousePolicy.isPointInsideRect(px, py, left, top, left + w, top + h, paddingPx = pad)
+        } else false
+
+        if ((overlapsPanel || overlapsHandle) && wm != null) {
+            val oldPanelFlags = pp?.flags ?: 0
+            val oldHandleFlags = hp?.flags ?: 0
+            if (overlapsPanel && pv != null && pp != null) {
+                pv.visibility = View.INVISIBLE
+                pp.flags = oldPanelFlags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                runCatching { wm.updateViewLayout(pv, pp) }
+            }
+            if (overlapsHandle && hv != null && hp != null) {
+                hv.visibility = View.INVISIBLE
+                hp.flags = oldHandleFlags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                runCatching { wm.updateViewLayout(hv, hp) }
+            }
             mainHandler.postDelayed({
                 block()
                 mainHandler.postDelayed({
-                    if (panelAttached && panelView === pv) {
-                        pp.flags = oldFlags
+                    if (overlapsPanel && panelAttached && panelView === pv && pp != null) {
+                        pp.flags = oldPanelFlags
                         pv.visibility = View.VISIBLE
                         runCatching { wm.updateViewLayout(pv, pp) }
                     }
-                }, 140L)
-            }, 35L)
+                    if (overlapsHandle && handleAttached && handleView === hv && hp != null) {
+                        hp.flags = oldHandleFlags
+                        hv.visibility = View.VISIBLE
+                        runCatching { wm.updateViewLayout(hv, hp) }
+                    }
+                }, AirMousePolicy.PANEL_RESTORE_DELAY_MS)
+            }, AirMousePolicy.PANEL_CLEAR_DELAY_MS)
         } else {
             block()
         }
@@ -898,7 +1031,7 @@ class FloatingAirMouseOverlay(
     private fun resolveScreenSizePx(): Pair<Int, Int> {
         val wm = windowManager
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && wm != null) {
-            val b = wm.currentWindowMetrics.bounds
+            val b = wm.maximumWindowMetrics.bounds
             b.width().coerceAtLeast(1) to b.height().coerceAtLeast(1)
         } else {
             val dm = DisplayMetrics()
@@ -927,7 +1060,13 @@ class FloatingAirMouseOverlay(
         private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             color = Color.WHITE
-            strokeWidth = 2.0f * density
+            strokeWidth = 2.4f * density
+            strokeJoin = Paint.Join.ROUND
+        }
+        private val outerHaloPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            color = Color.argb(185, 10, 18, 34)
+            strokeWidth = 4.6f * density
             strokeJoin = Paint.Join.ROUND
         }
         private val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
@@ -1061,6 +1200,7 @@ class FloatingAirMouseOverlay(
                 Shader.TileMode.CLAMP
             )
             canvas.drawPath(pointerPath, pointerPaint)
+            canvas.drawPath(pointerPath, outerHaloPaint)
             canvas.drawPath(pointerPath, strokePaint)
             if (sparkleEnabled) {
                 sparklePaint.color = Color.argb(245, 255, 255, 255)

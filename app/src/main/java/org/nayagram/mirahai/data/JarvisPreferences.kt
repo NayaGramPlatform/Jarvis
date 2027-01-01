@@ -536,6 +536,11 @@ class JarvisPreferences(context: Context) {
         _manualCursorModeFlow.value = enabled
     }
 
+    fun isAirMouseActiveRequested(): Boolean = prefs.getBoolean(KEY_AIR_MOUSE_ACTIVE_REQUESTED, false)
+    fun setAirMouseActiveRequested(active: Boolean) {
+        prefs.edit().putBoolean(KEY_AIR_MOUSE_ACTIVE_REQUESTED, active).apply()
+    }
+
     fun isAirMouseGesturesEnabled(): Boolean = prefs.getBoolean(KEY_AIR_MOUSE_GESTURES, false)
     fun setAirMouseGesturesEnabled(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_AIR_MOUSE_GESTURES, enabled).apply()
@@ -678,5 +683,6 @@ class JarvisPreferences(context: Context) {
         private const val KEY_AIR_MOUSE_SPARKLE = "air_mouse_sparkle_effects"
         private const val KEY_AIR_MOUSE_SMOOTHING = "air_mouse_smoothing_preset"
         private const val KEY_AIR_MOUSE_SENSITIVITY = "air_mouse_sensitivity"
+        private const val KEY_AIR_MOUSE_ACTIVE_REQUESTED = "air_mouse_active_requested"
     }
 }
