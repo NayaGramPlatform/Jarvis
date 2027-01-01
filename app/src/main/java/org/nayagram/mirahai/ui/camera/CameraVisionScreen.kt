@@ -366,7 +366,7 @@ fun CameraVisionScreen(
                                     runCatching { JarvisAccessibilityService.instance?.hideCursor() }
                                 }
                             }
-                        }
+                        },
                         onDiagnostics = { diag ->
                             mainExecutor.execute {
                                 if (!disposed) handDiagnostics = diag
