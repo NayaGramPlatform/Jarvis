@@ -113,8 +113,8 @@ class Phase24BlockerRepairTest {
             rawX = 0.25f, rawY = 0.40f, rotationDegrees = 0, isFrontCamera = true
         )
         assertTrue(HandTrackingPolicy.shouldCountPointerMove(backA, backB))
-        assertEquals(0.75f, frontA.x, 0.01f)
-        assertEquals(0.40f, frontA.y, 0.01f)
+        assertEquals(1f - backA.x, frontA.x, 0.01f)
+        assertEquals(backA.y, frontA.y, 0.01f)
     }
 
     @Test
