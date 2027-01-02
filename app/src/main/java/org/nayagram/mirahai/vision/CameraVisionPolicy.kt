@@ -149,4 +149,83 @@ object CameraVisionPolicy {
             "Could not clearly analyze this image. Try better lighting or hold the camera steady."
         }
     }
+
+    const val PROVIDER_DIRECT_GEMINI = "DirectGeminiREST"
+    private val TRACE_API_KEY_REGEX = Regex("""AIza[0-9A-Za-z_\-]{20,}""")
+    private val TRACE_BEARER_REGEX = Regex("""(?i)bearer\s+[A-Za-z0-9._\-]+""")
+
+    enum class VisionStage {
+        CAPTURE_START,
+        IMAGE_ENCODED,
+        REQUEST_SENDING,
+        RESPONSE_RECEIVED,
+        REQUEST_FAILED,
+        CANCELLED,
+        NETWORK_BLOCKED,
+        NO_USABLE_IMAGE
+    }
+
+    /**
+     * Redacted, secret-free structured trace entry for Camera Vision requests (Phase 24).
+     * Never stores API keys, authorization headers, or raw image bytes.
+     */
+    data class VisionTraceEntry(
+        val requestId: String,
+        val timestampMs: Long,
+        val provider: String = PROVIDER_DIRECT_GEMINI,
+        val model: String = "",
+        val httpStatus: Int? = null,
+        val requestStage: VisionStage,
+        val responseStage: VisionStage? = null,
+        val imageBytes: Int = 0,
+        val mimeType: String = "image/jpeg",
+        val latencyMs: Long = 0L,
+        val sanitizedError: String = ""
+    ) {
+        fun toSafeLogLine(): String {
+            val safeErr = sanitizeTraceText(sanitizedError).take(140)
+            return buildString {
+                append("req=").append(requestId)
+                append(" ts=").append(timestampMs)
+                append(" provider=").append(provider)
+                if (model.isNotBlank()) append(" model=").append(model)
+                if (httpStatus != null) append(" http=").append(httpStatus)
+                append(" reqStage=").append(requestStage.name)
+                if (responseStage != null) append(" respStage=").append(responseStage.name)
+                if (imageBytes > 0) append(" bytes=").append(imageBytes).append(" mime=").append(mimeType)
+                if (latencyMs > 0L) append(" ms=").append(latencyMs)
+                if (safeErr.isNotBlank()) append(" err=").append(safeErr)
+            }
+        }
+    }
+
+    fun sanitizeTraceText(raw: String): String = raw
+        .replace(TRACE_API_KEY_REGEX, "[REDACTED_KEY]")
+        .replace(TRACE_BEARER_REGEX, "Bearer [REDACTED]")
+        .replace("\n", " ")
+        .replace("\r", " ")
+        .trim()
+
+    /** Bounded thread-safe ring buffer of safe Vision diagnostic trace records. */
+    class VisionTraceLog(private val maxEntries: Int = 20) {
+        private val lock = Any()
+        private val entries = ArrayDeque<VisionTraceEntry>()
+
+        fun record(entry: VisionTraceEntry): VisionTraceEntry {
+            val safe = entry.copy(sanitizedError = sanitizeTraceText(entry.sanitizedError).take(160))
+            synchronized(lock) {
+                if (entries.size >= maxEntries) entries.removeFirst()
+                entries.addLast(safe)
+            }
+            return safe
+        }
+
+        fun snapshot(): List<VisionTraceEntry> = synchronized(lock) { entries.toList() }
+
+        fun latestSummary(): String = synchronized(lock) { entries.lastOrNull()?.toSafeLogLine().orEmpty() }
+
+        fun clear() {
+            synchronized(lock) { entries.clear() }
+        }
+    }
 }

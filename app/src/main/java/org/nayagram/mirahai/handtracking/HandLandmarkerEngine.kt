@@ -3,7 +3,9 @@ package org.nayagram.mirahai.handtracking
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Matrix
+import android.os.Build
 import android.os.SystemClock
+import android.util.Log
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
 import com.google.mediapipe.framework.image.BitmapImageBuilder
@@ -153,6 +155,39 @@ class HandLandmarkerEngine(
         if (closed.get()) return false
         if (initAttempted) return handLandmarker != null
         initAttempted = true
+        val abis = Build.SUPPORTED_ABIS?.toList().orEmpty()
+        val abiSupported = HandTrackingPolicy.isAbiSupported(abis)
+        if (!abiSupported) {
+            val detail = HandTrackingPolicy.classifyInitFailure(
+                throwable = null,
+                modelAssetPresent = true,
+                supportedAbi = false
+            ) + " ABIs=" + abis.joinToString(",")
+            Log.e(LOG_TAG, detail)
+            stateMachine.markUnavailable()
+            diagnostics = diagnostics.copy(modelInitialized = false, fatalErrorMessage = detail)
+            val snap = diagnostics
+            onResult(null, HandTrackingPolicy.TrackingStatus.UNAVAILABLE, detail)
+            emitDiagnosticsThrottled(snap, force = true)
+            return false
+        }
+        val modelAssetPresent = runCatching {
+            appContext.assets.open(HandTrackingPolicy.MODEL_ASSET_PATH).use { it.available() > 0 }
+        }.getOrDefault(false)
+        if (!modelAssetPresent) {
+            val detail = HandTrackingPolicy.classifyInitFailure(
+                throwable = null,
+                modelAssetPresent = false,
+                supportedAbi = true
+            )
+            Log.e(LOG_TAG, detail)
+            stateMachine.markUnavailable()
+            diagnostics = diagnostics.copy(modelInitialized = false, fatalErrorMessage = detail)
+            val snap = diagnostics
+            onResult(null, HandTrackingPolicy.TrackingStatus.UNAVAILABLE, detail)
+            emitDiagnosticsThrottled(snap, force = true)
+            return false
+        }
         return runCatching {
             val baseOptions = BaseOptions.builder()
                 .setModelAssetPath(HandTrackingPolicy.MODEL_ASSET_PATH)
@@ -168,19 +203,25 @@ class HandLandmarkerEngine(
                 .build()
             handLandmarker = HandLandmarker.createFromOptions(appContext, options)
             diagnostics = diagnostics.copy(modelInitialized = true, fatalErrorMessage = "")
+            Log.i(LOG_TAG, "MediaPipe HandLandmarker initialized OK (delegate=CPU, abis=" + abis.joinToString(",") + ")")
             true
         }.getOrElse { err ->
-            val msg = err.message?.take(80) ?: err::class.java.simpleName
+            val detail = HandTrackingPolicy.classifyInitFailure(
+                throwable = err,
+                modelAssetPresent = true,
+                supportedAbi = true
+            )
+            Log.e(LOG_TAG, detail, err)
             stateMachine.markUnavailable()
             diagnostics = diagnostics.copy(
                 modelInitialized = false,
-                fatalErrorMessage = "Model init failed: $msg"
+                fatalErrorMessage = detail
             )
             val snap = diagnostics
             onResult(
                 null,
                 HandTrackingPolicy.TrackingStatus.UNAVAILABLE,
-                "Hand tracking model unavailable ($msg)."
+                detail
             )
             emitDiagnosticsThrottled(snap, force = true)
             false
@@ -351,7 +392,8 @@ class HandLandmarkerEngine(
             emitDiagnosticsThrottled(snap)
         } catch (err: Throwable) {
             if (!closed.get()) {
-                val msg = err.message?.take(70) ?: err::class.java.simpleName
+                val msg = HandTrackingPolicy.formatExceptionChain(err, maxDepth = 4, maxChars = 220)
+                Log.e(LOG_TAG, "HandLandmarker frame error: $msg", err)
                 val (status, snap) = synchronized(lock) {
                     val nextConsec = diagnostics.consecutiveErrorCount + 1
                     val fatal = HandTrackingPolicy.shouldMarkUnavailable(
@@ -403,5 +445,9 @@ class HandLandmarkerEngine(
             handLandmarker = null
         }
         runCatching { executor.shutdownNow() }
+    }
+
+    companion object {
+        private const val LOG_TAG = "MirahHand"
     }
 }

@@ -660,7 +660,8 @@ class MainActivity : FragmentActivity() {
                             route == Route.API_KEY ||
                             route == Route.SECURITY_CENTER ||
                             route == Route.CAMERA_VISION ||
-                            route == Route.HOME,
+                            route == Route.HOME ||
+                            route == Route.CHAT,
                         avoidBottomControls = route == Route.CAMERA_VISION ||
                             route == Route.HOME ||
                             route == Route.CHAT ||

@@ -12,6 +12,62 @@ import kotlin.math.hypot
 object HandTrackingPolicy {
 
     const val MODEL_ASSET_PATH = "hand_landmarker.task"
+    val SUPPORTED_NATIVE_ABIS: Set<String> = setOf("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
+    private val SECRET_KEY_REGEX = Regex("""AIza[0-9A-Za-z_\-]{20,}""")
+    private val SECRET_BEARER_REGEX = Regex("""(?i)bearer\s+[A-Za-z0-9._\-]+""")
+
+    /** Returns true when at least one device ABI matches packaged MediaPipe native libraries. */
+    fun isAbiSupported(deviceAbis: List<String>): Boolean =
+        deviceAbis.any { it.trim().lowercase(java.util.Locale.US) in SUPPORTED_NATIVE_ABIS }
+
+    /** Redacts credential-like tokens before writing diagnostics to UI or logs. */
+    fun redactSensitive(text: String): String = text
+        .replace(SECRET_KEY_REGEX, "[REDACTED_KEY]")
+        .replace(SECRET_BEARER_REGEX, "Bearer [REDACTED]")
+        .trim()
+
+    /**
+     * Walks the nested Throwable cause chain so ExceptionInInitializerError or
+     * NoClassDefFoundError never hides its true root cause (e.g., UnsatisfiedLinkError
+     * or IllegalStateException from Flogger/R8).
+     */
+    fun formatExceptionChain(
+        throwable: Throwable?,
+        maxDepth: Int = 5,
+        maxChars: Int = 300
+    ): String {
+        if (throwable == null) return "Unknown error"
+        val seen = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<Throwable, Boolean>())
+        val parts = mutableListOf<String>()
+        var current: Throwable? = throwable
+        var depth = 0
+        while (current != null && depth < maxDepth && seen.add(current)) {
+            val cls = current::class.java.simpleName.ifBlank { current::class.java.name }
+            val rawMsg = current.message?.trim().orEmpty()
+            val cleanMsg = redactSensitive(rawMsg).replace("\n", " ").replace("\r", " ")
+            parts.add(if (cleanMsg.isNotEmpty() && cleanMsg != cls) "$cls: $cleanMsg" else cls)
+            current = current.cause
+            depth += 1
+        }
+        val joined = parts.joinToString(" -> ")
+        return if (joined.length <= maxChars) joined else joined.take(maxChars - 1) + "…"
+    }
+
+    /**
+     * Builds an honest, actionable init failure message without masking native/model errors.
+     */
+    fun classifyInitFailure(
+        throwable: Throwable?,
+        modelAssetPresent: Boolean,
+        supportedAbi: Boolean
+    ): String = when {
+        !supportedAbi -> "Unsupported device CPU ABI for MediaPipe hand tracking."
+        !modelAssetPresent -> "Missing hand_landmarker.task asset in APK."
+        else -> {
+            val chain = formatExceptionChain(throwable)
+            "Hand tracking init failed: $chain"
+        }
+    }
     const val MIN_FRAME_INTERVAL_MS = 65L // ~15 FPS cap to keep battery & thermals controlled
     const val MIN_CONFIDENCE = 0.55f
     const val LANDMARK_COUNT = 21

@@ -315,10 +315,11 @@ fun AiActionCursorOverlay(
         if (manualControlActive) {
             Box(
                 modifier = (if (avoidBottomControls) {
+                    val topOffsetDp = if (routeKey == "CAMERA_VISION") 104.dp else 56.dp
                     Modifier
                         .align(Alignment.TopEnd)
                         .statusBarsPadding()
-                        .padding(top = 56.dp, end = 12.dp)
+                        .padding(top = topOffsetDp, end = 12.dp)
                 } else {
                     Modifier
                         .align(Alignment.BottomEnd)

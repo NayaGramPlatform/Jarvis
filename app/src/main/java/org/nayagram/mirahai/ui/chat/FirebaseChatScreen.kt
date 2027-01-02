@@ -94,6 +94,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.collect
@@ -501,7 +502,8 @@ fun FirebaseChatScreen(
                         } else {
                             activeSession.streamMessage(effectivePrompt)
                         }
-                        stream.collect { chunk ->
+                        withTimeout(25_000L) {
+                            stream.collect { chunk ->
                             response.append(chunk)
                             val index = messages.indexOfFirst { it.id == answerId }
                             if (index >= 0) messages[index] = ChatLine(
@@ -515,7 +517,10 @@ fun FirebaseChatScreen(
                             if (messages.isNotEmpty() && lastVisible >= messages.lastIndex - 2) {
                                 listState.scrollToItem(messages.lastIndex)
                             }
+                            }
                         }
+                    } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
+                        firebaseError = java.util.concurrent.TimeoutException("AI response timed out after 25s.")
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {

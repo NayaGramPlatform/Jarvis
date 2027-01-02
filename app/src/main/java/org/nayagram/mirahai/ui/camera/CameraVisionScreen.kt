@@ -11,6 +11,7 @@ import android.graphics.YuvImage
 import android.graphics.Matrix
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.util.Log
 import android.util.Size
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -67,7 +68,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -159,6 +162,12 @@ fun CameraVisionScreen(
     var diagnosticDetail by remember { mutableStateOf("") }
     var lastModelUsed by remember { mutableStateOf("") }
     var lastRequestMeta by remember { mutableStateOf<CameraVisionPolicy.VisionRequestMeta?>(null) }
+    val clipboardManager = LocalClipboardManager.current
+    val visionTraceLog = remember { CameraVisionPolicy.VisionTraceLog(20) }
+    fun logVisionTrace(entry: CameraVisionPolicy.VisionTraceEntry) {
+        val safe = visionTraceLog.record(entry)
+        Log.i("MirahVision", safe.toSafeLogLine())
+    }
     var handDiagnostics by remember { mutableStateOf(HandTrackingPolicy.HandTrackingDiagnostics()) }
     var captureSeqId by remember { mutableStateOf(0L) }
     var analyzedCaptureSeqId by remember { mutableStateOf(0L) }
@@ -498,6 +507,14 @@ fun CameraVisionScreen(
                 "Network unavailable. Connect to Wi-Fi or mobile data and retry."
             }
             diagnosticDetail = "NETWORK UNAVAILABLE · no validated internet connection"
+            logVisionTrace(
+                CameraVisionPolicy.VisionTraceEntry(
+                    requestId = "cam-${captureSeqId + 1L}",
+                    timestampMs = System.currentTimeMillis(),
+                    requestStage = CameraVisionPolicy.VisionStage.NETWORK_BLOCKED,
+                    sanitizedError = "No validated network connection"
+                )
+            )
             onActivityEvent?.invoke("Camera analysis offline", "No network connection", true)
             return
         }
@@ -515,6 +532,14 @@ fun CameraVisionScreen(
         diagnosticDetail = ""
         lastModelUsed = ""
         lastRequestMeta = null
+        val reqId = "cam-$thisSeq"
+        logVisionTrace(
+            CameraVisionPolicy.VisionTraceEntry(
+                requestId = reqId,
+                timestampMs = captureTimestampMs,
+                requestStage = CameraVisionPolicy.VisionStage.CAPTURE_START
+            )
+        )
         visionStatus = CameraVisionPolicy.VisionStatus.CAPTURING
         val executor = ContextCompat.getMainExecutor(context)
         capture.takePicture(
@@ -550,6 +575,14 @@ fun CameraVisionScreen(
                                     "Could not read camera frame. Try again."
                                 }
                                 diagnosticDetail = "Capture #$thisSeq produced no decodable JPEG bytes"
+                                logVisionTrace(
+                                    CameraVisionPolicy.VisionTraceEntry(
+                                        requestId = reqId,
+                                        timestampMs = System.currentTimeMillis(),
+                                        requestStage = CameraVisionPolicy.VisionStage.NO_USABLE_IMAGE,
+                                        sanitizedError = "No decodable JPEG bytes"
+                                    )
+                                )
                                 onActivityEvent?.invoke("Camera frame unreadable", "Try capturing again", true)
                                 return@launch
                             }
@@ -559,6 +592,15 @@ fun CameraVisionScreen(
                                 imageBytes = encoded.bytes.size
                             )
                             lastRequestMeta = capturedMeta
+                            logVisionTrace(
+                                CameraVisionPolicy.VisionTraceEntry(
+                                    requestId = reqId,
+                                    timestampMs = System.currentTimeMillis(),
+                                    requestStage = CameraVisionPolicy.VisionStage.REQUEST_SENDING,
+                                    imageBytes = encoded.bytes.size,
+                                    mimeType = "image/jpeg"
+                                )
+                            )
                             visionStatus = CameraVisionPolicy.VisionStatus.SENDING
                             // Immediately advance to ANALYZING once payload bytes are encoded and dispatched.
                             val resultJob = scope.launch(Dispatchers.Main) {
@@ -593,6 +635,19 @@ fun CameraVisionScreen(
                             )
                             analyzedCaptureSeqId = thisSeq
                             visionStatus = CameraVisionPolicy.VisionStatus.ANALYSIS_COMPLETED
+                            logVisionTrace(
+                                CameraVisionPolicy.VisionTraceEntry(
+                                    requestId = reqId,
+                                    timestampMs = System.currentTimeMillis(),
+                                    model = result.modelUsed,
+                                    httpStatus = result.httpCode,
+                                    requestStage = CameraVisionPolicy.VisionStage.REQUEST_SENDING,
+                                    responseStage = CameraVisionPolicy.VisionStage.RESPONSE_RECEIVED,
+                                    imageBytes = encoded.bytes.size,
+                                    mimeType = "image/jpeg",
+                                    latencyMs = result.latencyMs
+                                )
+                            )
                             onCameraObservation?.invoke(effectiveQuery, safeAnswer.take(200), lensLabel)
                             onActivityEvent?.invoke(
                                 "Camera analysis completed",
@@ -600,6 +655,14 @@ fun CameraVisionScreen(
                                 false
                             )
                         } catch (ce: CancellationException) {
+                            logVisionTrace(
+                                CameraVisionPolicy.VisionTraceEntry(
+                                    requestId = reqId,
+                                    timestampMs = System.currentTimeMillis(),
+                                    requestStage = CameraVisionPolicy.VisionStage.CANCELLED,
+                                    responseStage = CameraVisionPolicy.VisionStage.CANCELLED
+                                )
+                            )
                             if (thisSeq == captureSeqId && cameraActive) {
                                 visionStatus = CameraVisionPolicy.VisionStatus.PREVIEW_READY
                             }
@@ -622,6 +685,19 @@ fun CameraVisionScreen(
                                 httpCode = ge.httpCode,
                                 triedModels = ge.triedModels,
                                 apiMessage = ge.apiMessage
+                            )
+                            logVisionTrace(
+                                CameraVisionPolicy.VisionTraceEntry(
+                                    requestId = reqId,
+                                    timestampMs = System.currentTimeMillis(),
+                                    model = ge.triedModels.joinToString(","),
+                                    httpStatus = ge.httpCode,
+                                    requestStage = CameraVisionPolicy.VisionStage.REQUEST_SENDING,
+                                    responseStage = CameraVisionPolicy.VisionStage.REQUEST_FAILED,
+                                    imageBytes = capturedMeta.imageBytes,
+                                    mimeType = "image/jpeg",
+                                    sanitizedError = ge.apiMessage
+                                )
                             )
                             onActivityEvent?.invoke(
                                 "Camera analysis failed",
@@ -986,14 +1062,39 @@ fun CameraVisionScreen(
                     )
                     val note = handError.ifBlank { pointerNotice }
                     if (note.isNotBlank()) {
-                        Text(
-                            text = note,
-                            color = if (handError.isNotBlank()) Color(0xFFDC2626) else palette.secondary,
-                            fontSize = 11.sp,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = 4.dp)
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                            verticalAlignment = Alignment.Top,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = note,
+                                color = if (handError.isNotBlank()) Color(0xFFDC2626) else palette.secondary,
+                                fontSize = 11.sp,
+                                maxLines = 4,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (handError.isNotBlank()) {
+                                Text(
+                                    text = if (preferBengali) "কপি" else "Copy",
+                                    color = palette.cyan,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(palette.cyan.copy(alpha = 0.14f))
+                                        .clickable {
+                                            clipboardManager.setText(
+                                                AnnotatedString(
+                                                    note + "\n" + handDiagnostics.formatSummaryLine()
+                                                )
+                                            )
+                                        }
+                                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                                )
+                            }
+                        }
                     }
                 }
             }

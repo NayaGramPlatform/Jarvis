@@ -61,7 +61,26 @@
 -keepattributes *Annotation*,EnclosingMethod,Signature
 
 # MediaPipe Tasks Vision (on-device Hand Landmarker)
+# Phase 24 fix: keep MediaPipe, Protobuf, AND Google Flogger intact.
+# Without keeping com.google.common.flogger.**, R8 obfuscates FluentLogger/CallerFinder,
+# causing ExceptionInInitializerError (IllegalStateException: no caller found on the stack)
+# inside com.google.mediapipe.framework.Graph.<clinit>() on release builds.
 -keep class com.google.mediapipe.** { *; }
+-keepclassmembers class com.google.mediapipe.** { *; }
+-keepclassmembers class com.google.mediapipe.**$$ExternalSyntheticLambda* { *; }
+-keepclassmembers class com.google.mediapipe.framework.Graph {
+    native <methods>;
+    *;
+}
+-keep class com.google.mediapipe.proto.** { *; }
 -keep class com.google.protobuf.** { *; }
+-keepclassmembers class com.google.protobuf.** { *; }
+-keepclassmembers class * extends com.google.protobuf.GeneratedMessageLite { *; }
+-keep class com.google.common.flogger.** { *; }
+-keepclassmembers class com.google.common.flogger.** { *; }
+-keep class com.google.flogger.** { *; }
+-keepclassmembers class com.google.flogger.** { *; }
 -dontwarn com.google.mediapipe.**
 -dontwarn com.google.protobuf.**
+-dontwarn com.google.common.flogger.**
+-dontwarn com.google.flogger.**
